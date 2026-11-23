@@ -15,6 +15,18 @@ services:
     labels:
       # Login wall: sso@file (Coolify proxy, see personal-auth-proxy) runs before every request.
       - traefik.http.middlewares.flowplan-sso.chain.middlewares=sso@file
+      # MCP endpoint outside the login wall, for AI clients (they can't follow a browser
+      # login). /api/mcp accepts only personal API tokens (Bearer fp_…), never the session.
+      # The higher priority wins over Coolify's router for this one path. It still strips
+      # X-Auth-Request-* so a client can't hand Flowplan's proxy sign-in a forged user.
+      - traefik.http.routers.flowplan-mcp.rule=Host(`flowplan.odevfagundes.com`) && Path(`/api/mcp`)
+      - traefik.http.routers.flowplan-mcp.priority=1000
+      - traefik.http.routers.flowplan-mcp.entrypoints=https
+      - traefik.http.routers.flowplan-mcp.tls=true
+      - traefik.http.routers.flowplan-mcp.tls.certresolver=letsencrypt
+      - traefik.http.routers.flowplan-mcp.middlewares=sso-strip-identity@file
+      - traefik.http.routers.flowplan-mcp.service=flowplan-mcp
+      - traefik.http.services.flowplan-mcp.loadbalancer.server.port=3000
     environment:
       FLOWPLAN_DATA_DIR: /app/data
       # Public address, e.g. https://flowplan.odevfagundes.com (no trailing slash).
