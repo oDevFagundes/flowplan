@@ -1,0 +1,57 @@
+# Flowplan on Coolify through codeploy (app "flowplan", production → branch prod).
+#
+# Login wall: the Coolify proxy's sso@file middleware (oauth2-proxy + Keycloak realm
+# oauth-proxy, see odevfagundes/personal-auth-proxy) runs before every request. Flowplan
+# signs the person in from the identity headers oauth2-proxy passes on (AUTH_PROXY_*).
+# Those headers are trustworthy only because port 3000 is never published (expose, not
+# ports) and sso@file strips copies sent by browsers.
+#
+# Upstream's own compose file (image pull, Ollama/Whisper profiles) is in git history.
+services:
+  flowplan:
+    # Prebuilt upstream image; upgrade on purpose by changing the tag.
+    image: ghcr.io/yannicschuller/flowplan:0.11.2
+    expose: ["3000"]
+    labels:
+      # Login wall: sso@file (Coolify proxy, see personal-auth-proxy) runs before every request.
+      - traefik.http.middlewares.flowplan-sso.chain.middlewares=sso@file
+    environment:
+      FLOWPLAN_DATA_DIR: /app/data
+      # Public address, e.g. https://flowplan.odevfagundes.com (no trailing slash).
+      APP_URL: ${APP_URL}
+      # Secrets, set per environment with set_env_vars.
+      FLOWPLAN_ENCRYPTION_KEY: ${FLOWPLAN_ENCRYPTION_KEY}
+      FLOWPLAN_SETUP_TOKEN: ${FLOWPLAN_SETUP_TOKEN}
+
+      # Sign-in only through the login wall: no password form, no local accounts.
+      FLOWPLAN_LOCAL_LOGIN: ${FLOWPLAN_LOCAL_LOGIN:-false}
+      AUTH_PROXY_USER_HEADER: X-Auth-Request-Preferred-Username
+      AUTH_PROXY_EMAIL_HEADER: X-Auth-Request-Email
+      AUTH_PROXY_GROUPS_HEADER: X-Auth-Request-Groups
+      # The TCP peer is the Coolify proxy (Traefik) on a Docker network. Narrow this to
+      # that network once AUTH_PROXY_DEBUG has shown the address.
+      AUTH_PROXY_TRUSTED_PROXIES: ${AUTH_PROXY_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      AUTH_PROXY_ONLY: "true"
+      AUTH_PROXY_NAME: Keycloak
+      AUTH_PROXY_LOGOUT_URL: ${AUTH_PROXY_LOGOUT_URL:-https://oauth.odevfagundes.com/oauth2/sign_out}
+      AUTH_PROXY_AUTO_CREATE: ${AUTH_PROXY_AUTO_CREATE:-true}
+      AUTH_PROXY_ADMIN_USERS: ${AUTH_PROXY_ADMIN_USERS:-paulofagundes}
+      AUTH_PROXY_DEBUG: ${AUTH_PROXY_DEBUG:-false}
+    volumes:
+      - flowplan-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  flowplan-data:
