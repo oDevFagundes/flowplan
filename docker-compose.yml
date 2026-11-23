@@ -9,9 +9,11 @@
 # Upstream's own compose file (image pull, Ollama/Whisper profiles) is in git history.
 services:
   flowplan:
-    # Built from this repo: it carries MCP sign-in with Keycloak (lib/mcp-oauth.ts),
-    # which the upstream image doesn't have.
-    build: .
+    # Built from this repo by .github/workflows/image.yml (it carries MCP sign-in with
+    # Keycloak, lib/mcp-oauth.ts, which the upstream image doesn't have). Not built on the
+    # server: the Next.js build runs it out of memory (exit 137). Private package; the
+    # server pulls it with its own GHCR login. Push to prod only after the workflow passed.
+    image: ghcr.io/odevfagundes/flowplan:main
     expose: ["3000"]
     labels:
       # Login wall: sso@file (Coolify proxy, see personal-auth-proxy) runs before every request.
