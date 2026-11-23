@@ -9,17 +9,19 @@
 # Upstream's own compose file (image pull, Ollama/Whisper profiles) is in git history.
 services:
   flowplan:
-    # Prebuilt upstream image; upgrade on purpose by changing the tag.
-    image: ghcr.io/yannicschuller/flowplan:0.11.2
+    # Built from this repo: it carries MCP sign-in with Keycloak (lib/mcp-oauth.ts),
+    # which the upstream image doesn't have.
+    build: .
     expose: ["3000"]
     labels:
       # Login wall: sso@file (Coolify proxy, see personal-auth-proxy) runs before every request.
       - traefik.http.middlewares.flowplan-sso.chain.middlewares=sso@file
       # MCP endpoint outside the login wall, for AI clients (they can't follow a browser
-      # login). /api/mcp accepts only personal API tokens (Bearer fp_…), never the session.
+      # login). /api/mcp accepts personal API tokens (Bearer fp_…) and Keycloak access
+      # tokens (MCP_OAUTH_*), never the session; the metadata document only names Keycloak.
       # The higher priority wins over Coolify's router for this one path. It still strips
       # X-Auth-Request-* so a client can't hand Flowplan's proxy sign-in a forged user.
-      - traefik.http.routers.flowplan-mcp.rule=Host(`flowplan.odevfagundes.com`) && Path(`/api/mcp`)
+      - traefik.http.routers.flowplan-mcp.rule=Host(`flowplan.odevfagundes.com`) && (Path(`/api/mcp`) || PathPrefix(`/.well-known/oauth-protected-resource`))
       - traefik.http.routers.flowplan-mcp.priority=1000
       - traefik.http.routers.flowplan-mcp.entrypoints=https
       - traefik.http.routers.flowplan-mcp.tls=true
@@ -49,6 +51,11 @@ services:
       AUTH_PROXY_AUTO_CREATE: ${AUTH_PROXY_AUTO_CREATE:-true}
       AUTH_PROXY_ADMIN_USERS: ${AUTH_PROXY_ADMIN_USERS:-paulofagundes}
       AUTH_PROXY_DEBUG: ${AUTH_PROXY_DEBUG:-false}
+      # MCP sign-in with Keycloak (lib/mcp-oauth.ts). Empty issuer: API tokens only.
+      MCP_OAUTH_ISSUER: ${MCP_OAUTH_ISSUER:-https://personal-idp.odevfagundes.com/realms/oauth-proxy}
+      MCP_OAUTH_AUDIENCE: ${MCP_OAUTH_AUDIENCE:-flowplan-mcp}
+      MCP_OAUTH_USER_CLAIM: ${MCP_OAUTH_USER_CLAIM:-preferred_username}
+      MCP_OAUTH_WRITE_SCOPE: ${MCP_OAUTH_WRITE_SCOPE:-flowplan:write}
     volumes:
       - flowplan-data:/app/data
     restart: unless-stopped

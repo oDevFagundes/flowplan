@@ -1,10 +1,13 @@
-// MCP endpoint (Streamable HTTP, JSON answers, no sessions). Only personal
-// API tokens sign in here, never the browser session: a site the person
-// visits cannot use it, and every call carries the token's own rights.
+// MCP endpoint (Streamable HTTP, JSON answers, no sessions). Personal API
+// tokens sign in here, and – with MCP_OAUTH_ISSUER – access tokens from the
+// instance's identity provider (lib/mcp-oauth.ts); never the browser session:
+// a site the person visits cannot use it, and every call carries the
+// token's own rights.
 import { currentRequestId, serverError } from "@/lib/request-context";
 import { after } from "next/server";
 import { appUrl, HttpError, refuseWhileReadOnly } from "@/lib/auth";
 import { identityFromApiToken } from "@/lib/api-tokens";
+import { identityFromMcpOAuth, mcpChallenge, mcpOAuthConfig } from "@/lib/mcp-oauth";
 import { recordOpsEvent } from "@/lib/ops-events";
 import { withRequestLocale } from "@/lib/content-locale";
 import { dispatchPush } from "@/lib/push";
@@ -65,11 +68,20 @@ async function handlePOST(req: Request) {
   if (origin && origin !== new URL(appUrl()).origin) return rpcError(403, -32000, "Origin not allowed.");
   // Blocked addresses (Administration → Sicherheit) count as signed out, as
   // on every other route.
-  const user = (await blockedRequest(req.headers)) ? null : await identityFromApiToken(req.headers.get("authorization"));
+  const oauth = mcpOAuthConfig();
+  const authorization = req.headers.get("authorization");
+  const user = (await blockedRequest(req.headers))
+    ? null
+    : ((await identityFromApiToken(authorization)) ?? (await identityFromMcpOAuth(authorization, oauth)));
   if (!user || user.demo)
-    return rpcError(401, -32001, "A personal Flowplan API token is required (Authorization: Bearer fp_…).", {
-      "WWW-Authenticate": 'Bearer realm="flowplan"',
-    });
+    return rpcError(
+      401,
+      -32001,
+      oauth
+        ? "Sign in with the identity provider or use a personal Flowplan API token (Authorization: Bearer fp_…)."
+        : "A personal Flowplan API token is required (Authorization: Bearer fp_…).",
+      { "WWW-Authenticate": mcpChallenge(oauth) },
+    );
   if (limited(user.id)) {
     recordOpsEvent("rate_limited");
     return rpcError(429, -32000, "Too many requests. Please wait a minute.", { "Retry-After": "60" });
