@@ -49,7 +49,9 @@ services:
       AUTH_PROXY_TRUSTED_PROXIES: ${AUTH_PROXY_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       AUTH_PROXY_ONLY: "true"
       AUTH_PROXY_NAME: Keycloak
-      AUTH_PROXY_LOGOUT_URL: ${AUTH_PROXY_LOGOUT_URL:-https://oauth.odevfagundes.com/oauth2/sign_out}
+      # oauth2-proxy also ends the Keycloak session (its BACKEND_LOGOUT_URL), then sends the
+      # browser back here ({return}), where the login wall asks for a fresh sign-in.
+      AUTH_PROXY_LOGOUT_URL: ${AUTH_PROXY_LOGOUT_URL:-https://oauth.odevfagundes.com/oauth2/sign_out?rd={return}}
       AUTH_PROXY_AUTO_CREATE: ${AUTH_PROXY_AUTO_CREATE:-true}
       AUTH_PROXY_ADMIN_USERS: ${AUTH_PROXY_ADMIN_USERS:-paulofagundes}
       AUTH_PROXY_DEBUG: ${AUTH_PROXY_DEBUG:-false}
