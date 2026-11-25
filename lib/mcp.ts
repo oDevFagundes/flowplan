@@ -37,6 +37,9 @@ import { listCollections, runCollection } from "./collections";
 import { extractTasks, myTasks, taskKey } from "./doc-tasks";
 import { lockedPageIds, requireUnlocked } from "./journal-extras";
 import { validateCellPatch } from "./database-operations";
+import { field as fieldSchema } from "./database-schema";
+import { rewriteFormulaReferences } from "./formula";
+import { cleanOptions } from "./option-renames";
 import { readableDatabase, stripHiddenCells } from "./field-access";
 import { ensureRowDocument, requireRow } from "./row-documents";
 import { localizedMessage } from "./i18n-errors";
@@ -887,6 +890,112 @@ async function updateRecord(
   const version = (await one<{ version: number }>("SELECT version FROM rows WHERE id=?", row.id))?.version ?? row.version;
   return { ok: true, id: row.id, version };
 }
+// The settings of a property an AI client may give: name, type and what the
+// type needs. Formulas reference properties as {Name}, like in the browser.
+type PropertySettings = {
+  name?: string;
+  type?: Field["type"];
+  options?: string[];
+  formula?: string;
+  relationDatabaseId?: string;
+  noTime?: boolean;
+  format?: string;
+  decimals?: number;
+  prefix?: string;
+};
+function applyPropertySettings(f: Field, s: PropertySettings): Field {
+  const next: Field = { ...f };
+  if (s.name !== undefined) next.name = s.name;
+  if (s.type !== undefined) next.type = s.type;
+  if (s.options !== undefined) next.options = cleanOptions(s.options);
+  if (s.formula !== undefined) next.formula = s.formula;
+  if (s.relationDatabaseId !== undefined) next.relationPage = s.relationDatabaseId;
+  if (s.noTime !== undefined) next.noTime = s.noTime;
+  if (s.format !== undefined) next.format = s.format;
+  if (s.decimals !== undefined) next.decimals = s.decimals;
+  if (s.prefix !== undefined) next.prefix = s.prefix;
+  // Colours of options no longer there go (#242).
+  if (next.optionColors && next.options)
+    next.optionColors = Object.fromEntries(Object.entries(next.optionColors).filter(([o]) => next.options!.includes(o)));
+  return next;
+}
+// Adds, changes and removes properties (columns) of a database through
+// "database.update", the same command as the browser's property dialog:
+// the server checks rights, formulas, relations and options, keeps a
+// snapshot and counts the version on. Properties hidden from this person
+// stay as they are (mergeHiddenFields).
+async function updateDatabaseProperties(
+  user: Identity,
+  args: {
+    databaseId: string;
+    add?: PropertySettings[];
+    update?: (PropertySettings & { property: string })[];
+    remove?: string[];
+    version?: number;
+  },
+) {
+  if (!args.add?.length && !args.update?.length && !args.remove?.length)
+    throw new HttpError(400, "Nothing to change: pass add, update or remove.");
+  const page = await requirePage(user, args.databaseId, true);
+  await requireUnlocked(user, page);
+  if (page.kind !== "database") throw new HttpError(400, "Keine Datenbank.");
+  const stored = await database(page.id);
+  const visible = await readableDatabase(user, page, stored);
+  let fields = visible.fields.map((f) => ({ ...f }));
+  const find = (key: string) => {
+    const f =
+      fields.find((f) => f.id === key) ||
+      fields.find((f) => f.name.toLocaleLowerCase() === key.toLocaleLowerCase());
+    if (!f) throw new HttpError(400, `Unknown property: ${key}`);
+    return f;
+  };
+  const touched = new Set<string>();
+  for (const key of args.remove ?? []) {
+    const f = find(key);
+    if (f.id === fields[0]?.id) throw new HttpError(400, "The title property cannot be removed.");
+    fields = fields.filter((x) => x.id !== f.id);
+  }
+  for (const change of args.update ?? []) {
+    const { property, ...settings } = change;
+    const f = find(property);
+    if (settings.type !== undefined && settings.type !== f.type && f.id === fields[0]?.id)
+      throw new HttpError(400, "The title property keeps its type.");
+    fields = fields.map((x) => (x.id === f.id ? applyPropertySettings(x, settings) : x));
+    touched.add(f.id);
+  }
+  for (const settings of args.add ?? []) {
+    if (!settings.name || !settings.type) throw new HttpError(400, "A new property needs name and type.");
+    const f = applyPropertySettings({ id: crypto.randomUUID(), name: settings.name, type: settings.type }, settings);
+    fields.push(f);
+    touched.add(f.id);
+  }
+  const names = new Set<string>();
+  for (const f of fields) {
+    const key = f.name.toLocaleLowerCase();
+    if (names.has(key)) throw new HttpError(400, `Two properties named “${f.name}”.`);
+    names.add(key);
+  }
+  // Formulas as written ({Name}) are stored with property ids, like the
+  // browser does before saving.
+  for (const f of fields)
+    if (touched.has(f.id) && f.type === "formula" && f.formula)
+      f.formula = rewriteFormulaReferences(f.formula, fields, "store");
+  await command(user, {
+    action: "database.update",
+    pageId: page.id,
+    // Without a version the current one counts (last write wins).
+    version: args.version ?? stored.version,
+    fields,
+    views: stored.views,
+  });
+  const after = await readableDatabase(user, page, await database(page.id));
+  return {
+    ok: true,
+    databaseId: page.id,
+    version: (await database(page.id)).version,
+    fields: after.fields.map(fieldInfo),
+  };
+}
 
 // ---- Tool catalogue ----
 
@@ -1230,6 +1339,53 @@ const tools: Tool[] = [
     }),
     write: true,
     run: updateRecord as Tool["run"],
+  },
+  {
+    name: "update_database_properties",
+    title: "Add, change or remove database properties",
+    description:
+      "Changes the properties (columns) of a database, like the property dialog in Flowplan: `add` new ones (name and type; select/multiselect take `options`, formula takes `formula` with properties as {Name}, relation takes `relationDatabaseId`), `update` existing ones by name or ID (rename, change type, replace the options – records keep values that are no longer options), `remove` ones by name or ID (the title property stays). Pass `version` from the answer of an earlier call to avoid overwriting a newer change. The state before is kept as a snapshot. Returns the properties as query_database lists them.",
+    input: z.object({
+      databaseId: id("Page ID of the database"),
+      add: z
+        .array(
+          z.object({
+            name: z.string().trim().min(1).max(500),
+            type: z.enum(fieldSchema.shape.type.options),
+            options: z.array(z.string().max(100)).max(100).optional(),
+            formula: z.string().max(2000).optional(),
+            relationDatabaseId: id("Database the relation points to").optional(),
+            noTime: z.boolean().optional().describe("date: without a time of day"),
+            format: z.string().max(40).optional(),
+            decimals: z.number().int().min(0).max(10).optional(),
+            prefix: z.string().max(10).optional().describe("id: ticket prefix, e.g. WEB"),
+          }),
+        )
+        .max(50)
+        .optional(),
+      update: z
+        .array(
+          z.object({
+            property: z.string().min(1).max(500).describe("Name or ID of the property"),
+            name: z.string().trim().min(1).max(500).optional(),
+            type: z.enum(fieldSchema.shape.type.options).optional(),
+            options: z.array(z.string().max(100)).max(100).optional(),
+            formula: z.string().max(2000).optional(),
+            relationDatabaseId: id("Database the relation points to").optional(),
+            noTime: z.boolean().optional(),
+            format: z.string().max(40).optional(),
+            decimals: z.number().int().min(0).max(10).optional(),
+            prefix: z.string().max(10).optional(),
+          }),
+        )
+        .max(50)
+        .optional(),
+      remove: z.array(z.string().min(1).max(500)).max(50).optional().describe("Names or IDs of properties to remove"),
+      version: z.number().int().min(0).optional(),
+    }),
+    write: true,
+    destructive: true,
+    run: updateDatabaseProperties as Tool["run"],
   },
   {
     name: "trash_record",

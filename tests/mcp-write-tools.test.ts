@@ -371,3 +371,45 @@ test("Markdown written through MCP keeps only images uploaded here; remote image
   const doc = (await one<{ html: string }>("SELECT html FROM row_documents WHERE row_id=?", record.id))!.html;
   assert.doesNotMatch(doc, /<img|evil\.example/);
 });
+
+test("update_database_properties adds, changes and removes properties like the property dialog", async () => {
+  assert.ok(mcpToolNames(benWrite).includes("update_database_properties"));
+  assert.equal(mcpToolNames(benRead).includes("update_database_properties"), false);
+  const db = await createPage(wid, teamSpace, ana.id, "Kunden", "database");
+  const before = JSON.parse((await call(benWrite, "query_database", { databaseId: db })).text).fields as { name: string }[];
+  const title = before[0].name;
+
+  const added = await ok(benWrite, "update_database_properties", {
+    databaseId: db,
+    add: [
+      { name: "Stufe", type: "select", options: ["Lead", "Kunde", " Lead "] },
+      { name: "Umsatz", type: "number" },
+      { name: "Doppelt", type: "formula", formula: "{Umsatz} * 2" },
+    ],
+  });
+  const stufe = added.fields.find((f: { name: string }) => f.name === "Stufe");
+  assert.equal(stufe.type, "select");
+  assert.deepEqual(stufe.options, ["Lead", "Kunde"]);
+  // The formula is stored with the property id and still computes.
+  const umsatz = added.fields.find((f: { name: string }) => f.name === "Umsatz");
+  const stored = JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", db))!.fields) as { name: string; formula?: string }[];
+  assert.ok(stored.find((f) => f.name === "Doppelt")!.formula!.includes(umsatz.id));
+  const record = await ok(benWrite, "create_record", { databaseId: db, properties: { [title]: "ACME", Stufe: "Kunde", Umsatz: 21 } });
+  assert.equal((await ok(benWrite, "get_record", { databaseId: db, recordId: record.id })).properties.Doppelt, 42);
+
+  // Rename and new options by name; then remove; a stale version is refused.
+  const changed = await ok(benWrite, "update_database_properties", {
+    databaseId: db,
+    version: added.version,
+    update: [{ property: "stufe", name: "Phase", options: ["Lead", "Kunde", "Partner"] }],
+    remove: ["Doppelt"],
+  });
+  assert.deepEqual(changed.fields.find((f: { name: string }) => f.name === "Phase").options, ["Lead", "Kunde", "Partner"]);
+  assert.equal(changed.fields.some((f: { name: string }) => f.name === "Doppelt"), false);
+  assert.equal((await call(benWrite, "update_database_properties", { databaseId: db, version: added.version, add: [{ name: "X", type: "text" }] })).error, true);
+
+  // The title stays, names stay unique, viewers cannot change the schema.
+  assert.match((await call(benWrite, "update_database_properties", { databaseId: db, remove: [title] })).text, /title/);
+  assert.match((await call(benWrite, "update_database_properties", { databaseId: db, add: [{ name: "phase", type: "text" }] })).text, /Two properties/);
+  assert.equal((await call(cleoWrite, "update_database_properties", { databaseId: db, add: [{ name: "Y", type: "text" }] })).error, true);
+});
