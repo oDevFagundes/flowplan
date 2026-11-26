@@ -565,6 +565,17 @@ export const SETTINGS_SECTIONS: SectionMeta[] = [
     description: { de: "Erfasste Zeiten aller Datenbanken auswerten, abrechnen und exportieren.", en: "Report, bill and export the time tracked in all databases." },
     keywords: { de: "zeiterfassung stunden abrechnung bericht", en: "time tracking hours billing report" },
   },
+  {
+    id: "skills",
+    area: "settings",
+    level: "normal",
+    group: "workspace",
+    icon: "MagicWand",
+    title: { de: "Skills", en: "Skills" },
+    description: { de: "Anweisungen für KI-Assistenten, als Slash-Befehle über MCP.", en: "Instructions for AI assistants, as slash commands over MCP." },
+    keywords: { de: "skill skills prompt prompts slash befehl claude mcp ki assistent anweisungen vorlage", en: "skill skills prompt prompts slash command claude mcp ai assistant instructions template" },
+    entries: [{ title: { de: "Skill anlegen", en: "Create skill" }, anchor: "new" }],
+  },
   // -------------------------------------------------------------------- help
   {
     id: "about",

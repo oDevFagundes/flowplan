@@ -1,5 +1,6 @@
 // The MCP tools that change existing content: update_page, move_page,
-// trash_page, trash_record and set_task (lib/mcp.ts).
+// trash_page, trash_record and set_task (lib/mcp.ts); save_skill,
+// delete_skill and list_manageable_skills for skills (lib/skills.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
@@ -412,4 +413,114 @@ test("update_database_properties adds, changes and removes properties like the p
   assert.match((await call(benWrite, "update_database_properties", { databaseId: db, remove: [title] })).text, /title/);
   assert.match((await call(benWrite, "update_database_properties", { databaseId: db, add: [{ name: "phase", type: "text" }] })).text, /Two properties/);
   assert.equal((await call(cleoWrite, "update_database_properties", { databaseId: db, add: [{ name: "Y", type: "text" }] })).error, true);
+});
+
+// ---- Skills ----
+
+const skillDraft = (workspaceIds: string[]) => ({
+  name: "review-pr",
+  title: "Review a pull request",
+  description: "Use when reviewing a pull request.",
+  body: "Review {{pr}} carefully.",
+  arguments: [{ name: "pr", description: "The pull request", required: true }],
+  workspaceIds,
+});
+const skillPrompts = async (user: Identity) =>
+  (((await handleMcpMessage(user, { jsonrpc: "2.0", id: ++seq, method: "prompts/list" })) as unknown as { result: { prompts: { name: string }[] } }).result.prompts).map((p) => p.name);
+
+test("save_skill creates and changes skills, always as drafts", async () => {
+  const made = await ok(anaWrite, "save_skill", { ...skillDraft([wid]), status: "active" });
+  assert.equal(made.version, 1);
+  assert.equal(made.status, "draft");
+  assert.equal(made.slashName, "mcp__flowplan__review-pr");
+  assert.match(made.note, /Settings → Skills/);
+  assert.ok(!(await skillPrompts(benRead)).includes("review-pr"), "a draft reaches nobody");
+  // A change raises the version and keeps the previous one.
+  const changed = await ok(anaWrite, "save_skill", { ...skillDraft([wid]), skillId: made.id, body: "Review {{pr}} briefly." });
+  assert.equal(changed.version, 2);
+  assert.equal((await one<{ body: string }>("SELECT body FROM skills WHERE id=?", made.id))!.body, "Review {{pr}} briefly.");
+  assert.ok(await one("SELECT 1 FROM skill_versions WHERE skill_id=? AND number=1 AND source='token'", made.id));
+  // Invalid names and taken names are refused.
+  const bad = await call(anaWrite, "save_skill", { ...skillDraft([wid]), name: "Review PR" });
+  assert.equal(bad.error, true);
+  assert.match(bad.text, /name/);
+  const taken = await call(anaWrite, "save_skill", skillDraft([wid]));
+  assert.equal(taken.error, true);
+  assert.equal(Number((await one<{ n: number }>("SELECT COUNT(*) n FROM skills WHERE name='review-pr'"))!.n), 1);
+  // Owners only; a read token may not write at all.
+  const notOwner = await call(benWrite, "save_skill", { ...skillDraft([wid]), name: "by-ben" });
+  assert.equal(notOwner.error, true);
+  assert.equal(await one("SELECT 1 FROM skills WHERE name='by-ben'"), undefined);
+  const readOnly = await call(benRead, "save_skill", { ...skillDraft([wid]), name: "by-reader" });
+  assert.match(readOnly.text, /only read/);
+});
+
+test("save_skill: a skill in two workspaces is changed only by owners of both", async () => {
+  const second = await createWorkspace(ben.id, "Second");
+  await run("INSERT INTO members VALUES(?,?,?)", second, ana.id, "owner");
+  const both = await ok(anaWrite, "save_skill", { ...skillDraft([wid, second]), name: "shared-skill" });
+  await run("UPDATE members SET role='editor' WHERE workspace_id=? AND user_id=?", second, ana.id);
+  const refused = await call(anaWrite, "save_skill", { ...skillDraft([wid, second]), name: "shared-skill", skillId: both.id, body: "Other" });
+  assert.equal(refused.error, true);
+  assert.equal((await one<{ version: number }>("SELECT version FROM skills WHERE id=?", both.id))!.version, 1);
+});
+
+test("an active skill changed through MCP goes offline until an owner activates it", async () => {
+  const made = await ok(anaWrite, "save_skill", { ...skillDraft([wid]), name: "live-skill" });
+  await command(ana, { action: "skill.save", id: made.id, ...skillDraft([wid]), name: "live-skill", status: "active" });
+  assert.ok((await skillPrompts(benRead)).includes("live-skill"));
+  await ok(anaWrite, "save_skill", { ...skillDraft([wid]), name: "live-skill", skillId: made.id, body: "Injected?" });
+  assert.ok(!(await skillPrompts(benRead)).includes("live-skill"));
+});
+
+test("list_manageable_skills: owners see drafts and choices, members nothing", async () => {
+  const listed = await ok(anaWrite, "list_manageable_skills", { workspaceId: wid });
+  const review = listed.skills.find((s: { name: string }) => s.name === "review-pr");
+  assert.ok(review, JSON.stringify(listed.skills.map((s: { name: string }) => s.name)));
+  assert.equal(review.status, "draft");
+  assert.equal(review.lastVersionSource, "token");
+  assert.match(review.body, /briefly/);
+  assert.ok(listed.workspaces.some((w: { id: string }) => w.id === wid));
+  assert.ok(listed.people.some((p: { access: string }) => p.access === `user:${ben.id}`));
+  // Ben (an editor) manages nothing here and learns no access lists.
+  const benList = await ok(benRead, "list_manageable_skills", { workspaceId: wid });
+  assert.deepEqual([benList.skills, benList.workspaces, benList.people, benList.groups], [[], [], [], []]);
+});
+
+test("delete_skill: managers only, marked destructive, gone from the prompts", async () => {
+  const listed = (
+    (await handleMcpMessage(anaWrite, { jsonrpc: "2.0", id: ++seq, method: "tools/list" })) as unknown as {
+      result: { tools: { name: string; annotations: { destructiveHint: boolean; readOnlyHint: boolean } }[] };
+    }
+  ).result.tools;
+  const hint = (name: string) => listed.find((t) => t.name === name)!.annotations;
+  assert.equal(hint("delete_skill").destructiveHint, true);
+  assert.equal(hint("save_skill").destructiveHint, false);
+  assert.equal(hint("list_manageable_skills").readOnlyHint, true);
+  assert.ok(!mcpToolNames(benRead).includes("save_skill") && !mcpToolNames(benRead).includes("delete_skill"));
+  const made = await ok(anaWrite, "save_skill", { ...skillDraft([wid]), name: "to-delete" });
+  await command(ana, { action: "skill.save", id: made.id, ...skillDraft([wid]), name: "to-delete", status: "active" });
+  assert.ok((await skillPrompts(benRead)).includes("to-delete"));
+  assert.equal((await call(benWrite, "delete_skill", { skillId: made.id })).error, true);
+  assert.ok(await one("SELECT 1 FROM skills WHERE id=?", made.id));
+  await ok(anaWrite, "delete_skill", { skillId: made.id });
+  assert.equal(await one("SELECT 1 FROM skills WHERE id=?", made.id), undefined);
+  assert.ok(!(await skillPrompts(benRead)).includes("to-delete"));
+  assert.ok(await one("SELECT 1 FROM audit WHERE action='skill.delete' AND resource_id=?", made.id));
+});
+
+test("with Skills switched off the skill tools are hidden and refused", async () => {
+  const admin = { ...(await person("Admin")), isAdmin: true } as Identity;
+  await command(admin, { action: "admin.settings", settings: { modulesOff: ["skills"] } });
+  try {
+    const names = (
+      (await handleMcpMessage(anaWrite, { jsonrpc: "2.0", id: ++seq, method: "tools/list" })) as unknown as { result: { tools: { name: string }[] } }
+    ).result.tools.map((t) => t.name);
+    for (const name of ["save_skill", "delete_skill", "list_manageable_skills"]) assert.ok(!names.includes(name), name);
+    const refused = await call(anaWrite, "save_skill", { ...skillDraft([wid]), name: "while-off" });
+    assert.equal(refused.error, true);
+    assert.equal(await one("SELECT 1 FROM skills WHERE name='while-off'"), undefined);
+  } finally {
+    await command(admin, { action: "admin.settings", settings: { modulesOff: [] } });
+  }
 });

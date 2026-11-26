@@ -19,6 +19,7 @@ import {
   Info,
   Key,
   ListChecks,
+  MagicWand,
   LinkSimple,
   LockKey,
   Megaphone,
@@ -73,6 +74,7 @@ const TagsSection = dynamic(() => loadView(() => import("./user/tags")), { ssr: 
 const ExtensionsSection = dynamic(() => loadView(() => import("./user/extensions")), { ssr: false, loading: Loading });
 const DataSection = dynamic(() => loadView(() => import("./user/data")), { ssr: false, loading: Loading });
 const TimeSection = dynamic(() => loadView(() => import("./user/time")), { ssr: false, loading: Loading });
+const SkillsSection = dynamic(() => loadView(() => import("./user/skills")), { ssr: false, loading: Loading });
 const MeetingsSection = dynamic(() => loadView(() => import("./user/meetings")), { ssr: false, loading: Loading });
 const AboutSection = dynamic(() => loadView(() => import("./user/about")), { ssr: false, loading: Loading });
 const UsersSection = dynamic(() => loadView(() => import("./admin/users")), { ssr: false, loading: Loading });
@@ -109,6 +111,7 @@ export const ICONS: Record<string, Icon> = {
   Info,
   Key,
   ListChecks,
+  MagicWand,
   LinkSimple,
   LockKey,
   Megaphone,
@@ -156,6 +159,7 @@ const USER_COMPONENTS: Record<string, ComponentType> = {
   data: DataSection,
   time: TimeSection,
   meetings: MeetingsSection,
+  skills: SkillsSection,
   about: AboutSection,
 };
 

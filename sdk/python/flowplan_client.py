@@ -1169,10 +1169,10 @@ CommandProfileSettingsLevelResult = TypedDict("CommandProfileSettingsLevelResult
     "settingsLevel": Required[dict[str, Any]],
 }, total=False)
 
-# Features the caller switches off for a calmer interface. For the caller, on all devices: `hidden` lists the features (flashcards, whiteboards, notebooks, journal, dashboards, workflows, drawio, ai, views, forms, meetings) whose entry points the interface leaves out – the kinds of page in "New page", entries of the "/" menu and the formatting toolbar, quick search commands, sidebar places, home widgets and view types. Only the interface: pages, records and views of a hidden kind stay visible and usable, and nothing about permissions or this API changes. null goes back to the instance's default (what new accounts start with, set by the administration). The bootstrap's `modules` carries the hidden features that apply, whether they are the caller's own choice and the instance's default, and `off` (only when there are any): features the administration switched off for the whole instance – hidden whatever the choice and refused by the server (403) in commands, routes and MCP tools.
+# Features the caller switches off for a calmer interface. For the caller, on all devices: `hidden` lists the features (flashcards, whiteboards, notebooks, journal, dashboards, workflows, drawio, ai, views, forms, meetings, skills) whose entry points the interface leaves out – the kinds of page in "New page", entries of the "/" menu and the formatting toolbar, quick search commands, sidebar places, home widgets and view types. Only the interface: pages, records and views of a hidden kind stay visible and usable, and nothing about permissions or this API changes. null goes back to the instance's default (what new accounts start with, set by the administration). The bootstrap's `modules` carries the hidden features that apply, whether they are the caller's own choice and the instance's default, and `off` (only when there are any): features the administration switched off for the whole instance – hidden whatever the choice and refused by the server (403) in commands, routes and MCP tools.
 CommandProfileModules = TypedDict("CommandProfileModules", {
     "action": Required[Literal["profile.modules"]],
-    "hidden": Required[Optional[list[Literal["flashcards", "whiteboards", "notebooks", "journal", "dashboards", "workflows", "drawio", "ai", "views", "forms", "meetings"]]]],
+    "hidden": Required[Optional[list[Literal["flashcards", "whiteboards", "notebooks", "journal", "dashboards", "workflows", "drawio", "ai", "views", "forms", "meetings", "skills"]]]],
 }, total=False)
 
 CommandProfileModulesResult = TypedDict("CommandProfileModulesResult", {
@@ -2008,6 +2008,49 @@ CommandWebhookDeleteResult = TypedDict("CommandWebhookDeleteResult", {
     "ok": Required[Literal[True]],
 }, total=False)
 
+# Create or change a skill for AI assistants. Owners of every workspace in `workspaceIds` (administrators too). Active skills reach the people of those workspaces as MCP prompts (`prompts/list`) and through the MCP tools `list_skills` and `get_skill`. `body` is Markdown; `{{argument}}` is replaced by an argument's value, `$ARGUMENTS` by all of them. `access` limits who may use it: `user:<id>`, a workspace group id or `dir:<directory group>`; empty means everyone in the workspaces. Every save keeps a version. Without `id` a new skill is created. With an API token a skill is always saved as a draft – `status` is ignored, and a change to an active skill takes it offline – so an AI client cannot put instructions in front of others on its own; an owner activates it in Settings → Skills, signed in in the browser.
+CommandSkillSave = TypedDict("CommandSkillSave", {
+    "action": Required[Literal["skill.save"]],
+    "id": str,  # Change this skill instead of creating one
+    "name": Required[str],  # Slash name: lowercase letters, digits and hyphens
+    "title": str,
+    "description": str,  # Shown in the AI client's slash menu
+    "body": Required[str],  # The instructions, Markdown
+    "arguments": list[dict[str, Any]],
+    "status": Literal["draft", "active"],  # Only active skills reach AI clients. With an API token always draft
+    "workspaceIds": Required[list[str]],
+    "access": list[str],
+}, total=False)
+
+CommandSkillSaveResult = TypedDict("CommandSkillSaveResult", {
+    "id": Required[str],
+    "version": Required[int],
+    "status": Required[Literal["draft", "active"]],  # As saved: draft with an API token
+}, total=False)
+
+# Delete a skill. Owners of every workspace the skill is offered in. Deletes its versions too.
+CommandSkillDelete = TypedDict("CommandSkillDelete", {
+    "action": Required[Literal["skill.delete"]],
+    "id": Required[str],
+}, total=False)
+
+CommandSkillDeleteResult = TypedDict("CommandSkillDeleteResult", {
+    "ok": Required[Literal[True]],
+}, total=False)
+
+# Restore an earlier version of a skill. Saved as a new version; its workspaces and access are checked as on every save. With an API token it is saved as a draft, like skill.save.
+CommandSkillRestore = TypedDict("CommandSkillRestore", {
+    "action": Required[Literal["skill.restore"]],
+    "id": Required[str],
+    "version": Required[int],
+}, total=False)
+
+CommandSkillRestoreResult = TypedDict("CommandSkillRestoreResult", {
+    "id": Required[str],
+    "version": Required[int],
+    "status": Required[Literal["draft", "active"]],  # As saved: draft with an API token
+}, total=False)
+
 # Create or change an inbound e-mail address. Workspace owners only. Mail to the address becomes a page below `pageId` (a document) or a record in it (a database). Only the listed senders (addresses or domains) get in. Without `id` a new address with a fresh token is created (at most 50 per workspace). `secret` sets a signing key for the HMAC check of the webhook ("" removes it).
 CommandInboundSave = TypedDict("CommandInboundSave", {
     "action": Required[Literal["inbound.save"]],
@@ -2185,7 +2228,7 @@ CommandHomeSaveResult = TypedDict("CommandHomeSaveResult", {
 }, total=False)
 
 # One action of the interface, as sent by POST /api/command.
-Command = Union["CommandStudySettings", "CommandStudyQueue", "CommandStudyReview", "CommandStudyReviews", "CommandStudyReminder", "CommandStudyUndo", "CommandStudyPrefs", "CommandStudyHistory", "CommandStudyParams", "CommandStudyOptimize", "CommandStudyDue", "CommandStudyStats", "CommandWorkspaceCreate", "CommandWorkspaceTheme", "CommandWorkspaceLinkRules", "CommandWorkspacePrintPresets", "CommandProfilePrint", "CommandProfilePlainLook", "CommandProfileTextMenu", "CommandProfilePageIcon", "CommandProfileExternalLinkIcon", "CommandProfileQuoteShortcut", "CommandProfileFormattingToolbar", "CommandProfileToolbarLayout", "CommandProfileMotion", "CommandProfileFullWidthPages", "CommandProfileCommentMargin", "CommandProfileWhiteboardCanvas", "CommandProfileNotificationSound", "CommandProfileStartScreen", "CommandProfileUpdateNotes", "CommandProfileSettingsLevel", "CommandProfileModules", "CommandProfileHtmlScripts", "CommandProfileHtmlScriptsClear", "CommandReleaseNotesList", "CommandSpaceCreate", "CommandSpaceUpdate", "CommandSpaceReorder", "CommandPageCreate", "CommandBlockIds", "CommandPageUpdate", "CommandE2eeAppend", "CommandPageOwner", "CommandPageReview", "CommandPageAliases", "CommandPageProperties", "CommandPagesTag", "CommandTagSave", "CommandCollectionCreate", "CommandCollectionUpdate", "CommandPropertySave", "CommandTagScope", "CommandPropertyScope", "CommandMetaUsage", "CommandPageMoveCheck", "CommandTemplateCopy", "CommandTemplateDependencies", "CommandRowRepeat", "CommandDatabaseSettings", "CommandPageMove", "CommandPageDelete", "CommandPageRestore", "CommandPagePurge", "CommandFileDelete", "CommandFilesDeleteUnused", "CommandFileRestore", "CommandFilePurge", "CommandTemplatePurge", "CommandTrashEmpty", "CommandPageDuplicate", "CommandPageFollow", "CommandPageCollapseProperties", "CommandDatabaseCollapseRecordProperties", "CommandJournalCompletedMine", "CommandSidebarState", "CommandTaskAdd", "CommandTasksSeen", "CommandFavorite", "CommandDatabaseUpdate", "CommandRowCreate", "CommandRowUpdate", "CommandRowDelete", "CommandWhiteboardToRecords", "CommandPageTasksToDatabase", "CommandPageTasksToDatabaseUndo", "CommandRowsImport", "CommandCommentCreate", "CommandCommentResolve", "CommandMemberInvite", "CommandInviteLinkCreate", "CommandInviteLinkRevoke", "CommandCalendarFeed", "CommandCalendarFeedRevoke", "CommandDashboardSave", "CommandNotebookSheetAdd", "CommandWebhookDelete", "CommandInboundSave", "CommandInboundRotate", "CommandInboundDelete", "CommandIssueSyncConnect", "CommandIssueSyncDisconnect", "CommandIssueSyncMap", "CommandIssueSyncUnmap", "CommandCalendarSyncMap", "CommandCalendarSyncUnmap", "CommandCalendarSyncDisconnect", "CommandMeetingNote", "CommandNotificationWeekly", "CommandShortcutsSave", "CommandHomeSave", "CommandOther"]
+Command = Union["CommandStudySettings", "CommandStudyQueue", "CommandStudyReview", "CommandStudyReviews", "CommandStudyReminder", "CommandStudyUndo", "CommandStudyPrefs", "CommandStudyHistory", "CommandStudyParams", "CommandStudyOptimize", "CommandStudyDue", "CommandStudyStats", "CommandWorkspaceCreate", "CommandWorkspaceTheme", "CommandWorkspaceLinkRules", "CommandWorkspacePrintPresets", "CommandProfilePrint", "CommandProfilePlainLook", "CommandProfileTextMenu", "CommandProfilePageIcon", "CommandProfileExternalLinkIcon", "CommandProfileQuoteShortcut", "CommandProfileFormattingToolbar", "CommandProfileToolbarLayout", "CommandProfileMotion", "CommandProfileFullWidthPages", "CommandProfileCommentMargin", "CommandProfileWhiteboardCanvas", "CommandProfileNotificationSound", "CommandProfileStartScreen", "CommandProfileUpdateNotes", "CommandProfileSettingsLevel", "CommandProfileModules", "CommandProfileHtmlScripts", "CommandProfileHtmlScriptsClear", "CommandReleaseNotesList", "CommandSpaceCreate", "CommandSpaceUpdate", "CommandSpaceReorder", "CommandPageCreate", "CommandBlockIds", "CommandPageUpdate", "CommandE2eeAppend", "CommandPageOwner", "CommandPageReview", "CommandPageAliases", "CommandPageProperties", "CommandPagesTag", "CommandTagSave", "CommandCollectionCreate", "CommandCollectionUpdate", "CommandPropertySave", "CommandTagScope", "CommandPropertyScope", "CommandMetaUsage", "CommandPageMoveCheck", "CommandTemplateCopy", "CommandTemplateDependencies", "CommandRowRepeat", "CommandDatabaseSettings", "CommandPageMove", "CommandPageDelete", "CommandPageRestore", "CommandPagePurge", "CommandFileDelete", "CommandFilesDeleteUnused", "CommandFileRestore", "CommandFilePurge", "CommandTemplatePurge", "CommandTrashEmpty", "CommandPageDuplicate", "CommandPageFollow", "CommandPageCollapseProperties", "CommandDatabaseCollapseRecordProperties", "CommandJournalCompletedMine", "CommandSidebarState", "CommandTaskAdd", "CommandTasksSeen", "CommandFavorite", "CommandDatabaseUpdate", "CommandRowCreate", "CommandRowUpdate", "CommandRowDelete", "CommandWhiteboardToRecords", "CommandPageTasksToDatabase", "CommandPageTasksToDatabaseUndo", "CommandRowsImport", "CommandCommentCreate", "CommandCommentResolve", "CommandMemberInvite", "CommandInviteLinkCreate", "CommandInviteLinkRevoke", "CommandCalendarFeed", "CommandCalendarFeedRevoke", "CommandDashboardSave", "CommandNotebookSheetAdd", "CommandWebhookDelete", "CommandSkillSave", "CommandSkillDelete", "CommandSkillRestore", "CommandInboundSave", "CommandInboundRotate", "CommandInboundDelete", "CommandIssueSyncConnect", "CommandIssueSyncDisconnect", "CommandIssueSyncMap", "CommandIssueSyncUnmap", "CommandCalendarSyncMap", "CommandCalendarSyncUnmap", "CommandCalendarSyncDisconnect", "CommandMeetingNote", "CommandNotificationWeekly", "CommandShortcutsSave", "CommandHomeSave", "CommandOther"]
 
 # ---- Parameters of the operations ----
 
@@ -2641,6 +2684,10 @@ EmbedQuery = TypedDict("EmbedQuery", {
 }, total=False)
 
 ListWebhooksQuery = TypedDict("ListWebhooksQuery", {
+    "workspace": Required[str],  # Workspace ID
+}, total=False)
+
+ListSkillsQuery = TypedDict("ListSkillsQuery", {
     "workspace": Required[str],  # Workspace ID
 }, total=False)
 
@@ -3345,6 +3392,10 @@ class FlowplanClient:
     def create_webhook(self, body: "WebhookCreate", headers: Optional[dict[str, str]] = None, idempotency_key: Optional[str] = None) -> "WebhookCreated":
         """Register a webhook — Owners with a write token. At most 20 per workspace. Deliveries are signed and retried up to six times; see the WebhookDelivery schema. Removing: `webhook.delete` via POST /api/command. (POST /api/webhooks)"""
         return self._json("POST", "/api/webhooks", json_body=body, headers=headers, idempotent=True, idempotency_key=idempotency_key)
+
+    def list_skills(self, query: "ListSkillsQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Skills offered in a workspace — Members see the active skills they may use; owners all skills of the workspace with their access, versions and what they can choose (their workspaces, people and groups). Changed with `skill.save`, `skill.delete` and `skill.restore`. (GET /api/skills)"""
+        return self._json("GET", "/api/skills", query=dict(query) if query else None, headers=headers)
 
     def list_inbound_mail(self, query: "ListInboundMailQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
         """Inbound e-mail addresses of a workspace — Owners only. Each address with its target, allowed senders, webhook URL, e-mail address (IMAP mode, when INBOUND_MAIL_DOMAIN is set) and the last delivery. Created, rotated and removed with `inbound.save`, `inbound.rotate` and `inbound.delete`. (GET /api/inbound-mail)"""

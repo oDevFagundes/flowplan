@@ -41,7 +41,7 @@ function outsideAsyncTransaction(write: boolean) {
 // PRAGMA user_version: a restore refuses a backup from a newer version
 // (lib/setup-restore.ts); older ones are brought up to date by migrate().
 // Raise it together with the "Schema NN" step at the end of migrate().
-export const SCHEMA_VERSION = 122;
+export const SCHEMA_VERSION = 123;
 // Tables with an explicit insertion order (schema 94): `ORDER BY …,seq`
 // (pages have one as well, filled by the trigger pages_created_at).
 // Schema 97 (workflows): tables created with their seq column (and its
@@ -1666,6 +1666,9 @@ function migrate(d: DatabaseSync) {
   // Schema 122 – a limit for going on after a used-up AI quota
   // (lib/ai/quota.ts): after_limits and the usage of the continuation.
   migrateAiAfterLimits(d);
+  // Schema 123 – skills (lib/skills.ts): instructions for AI assistants,
+  // offered as MCP prompts to the people of the chosen workspaces.
+  migrateSkills(d);
   // A database from a newer version keeps its number.
   if (Number((d.prepare("PRAGMA user_version").get() as { user_version: number }).user_version) < SCHEMA_VERSION)
     d.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
@@ -1683,6 +1686,27 @@ function migrate(d: DatabaseSync) {
 //   instance ceiling). Kept 400 days like ai_quota_usage. An older version
 //   would neither stop at the limit nor count the continuation, hence the
 //   number.
+// Schema 123 – skills (lib/skills.ts):
+// - skills: a skill's slash name, title, description, Markdown body and
+//   arguments (JSON), draft or active, its version number and how often
+//   AI clients fetched it.
+// - skill_workspaces: the workspaces it is offered in.
+// - skill_access: who may use it – "user:<id>" or a group key
+//   (lib/group-keys.ts); no row means everyone in those workspaces.
+// - skill_versions: a snapshot of every save, for the history, and whether
+//   a session or an API token saved it.
+// An older version would not offer skills, hence the number.
+function migrateSkills(d: DatabaseSync) {
+  d.exec(`CREATE TABLE IF NOT EXISTS skills(id TEXT PRIMARY KEY,name TEXT NOT NULL,title TEXT NOT NULL DEFAULT '',description TEXT NOT NULL DEFAULT '',body TEXT NOT NULL DEFAULT '',arguments TEXT NOT NULL DEFAULT '[]',status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','active')),version INTEGER NOT NULL DEFAULT 1,created_by TEXT REFERENCES users(id) ON DELETE SET NULL,updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,last_used_at INTEGER,uses INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS skill_workspaces(skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,PRIMARY KEY(skill_id,workspace_id));
+    CREATE INDEX IF NOT EXISTS skill_workspaces_workspace ON skill_workspaces(workspace_id);
+    CREATE TABLE IF NOT EXISTS skill_access(skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,principal TEXT NOT NULL,PRIMARY KEY(skill_id,principal));
+    CREATE TABLE IF NOT EXISTS skill_versions(id TEXT PRIMARY KEY,skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,number INTEGER NOT NULL,snapshot TEXT NOT NULL,saved_by TEXT REFERENCES users(id) ON DELETE SET NULL,saved_at INTEGER NOT NULL,source TEXT NOT NULL DEFAULT 'browser',UNIQUE(skill_id,number));`);
+  // source: "browser" (a session) or "token" (an AI or API client, saved as
+  // a draft for review). Added after the first local databases had the table.
+  if (!(d.prepare("PRAGMA table_info(skill_versions)").all() as { name: string }[]).some((c) => c.name === "source"))
+    d.exec("ALTER TABLE skill_versions ADD COLUMN source TEXT NOT NULL DEFAULT 'browser'");
+}
 function migrateAiAfterLimits(d: DatabaseSync) {
   if (!(d.prepare("PRAGMA table_info(ai_quota_rules)").all() as { name: string }[]).some((c) => c.name === "after_limits"))
     d.exec("ALTER TABLE ai_quota_rules ADD COLUMN after_limits TEXT");

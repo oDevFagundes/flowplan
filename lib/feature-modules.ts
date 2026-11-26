@@ -31,6 +31,8 @@ export const FEATURE_MODULES = [
   "views",
   "forms",
   "meetings",
+  // Skills for AI assistants (lib/skills.ts): Settings → Skills.
+  "skills",
 ] as const;
 export type FeatureModule = (typeof FEATURE_MODULES)[number];
 
@@ -100,6 +102,10 @@ export const VIEW_MODULE: Partial<Record<View["type"], FeatureModule>> = {
   chart: "views",
   feed: "views",
   sprint: "views",
+};
+// Sections of Settings (lib/settings-sections.ts) that belong to a feature.
+export const SETTINGS_MODULE: Record<string, FeatureModule> = {
+  skills: "skills",
 };
 // Widgets of the start page (the gallery, and placed widgets are skipped).
 export const HOME_WIDGET_MODULE: Partial<Record<HomeWidgetKind, FeatureModule>> = {

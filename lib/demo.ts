@@ -40,6 +40,10 @@ const BLOCKED = new Set([
   "calendar.feed",
   "token.create",
   "webhook.delete",
+  // Skills reach other people's AI assistants.
+  "skill.save",
+  "skill.delete",
+  "skill.restore",
   "sso.mapping.add",
   "sso.mapping.delete",
   // Would push content to a Git server outside the instance.

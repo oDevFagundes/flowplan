@@ -118,6 +118,8 @@ export const commandActionNames = [
   "capture.record", "capture.target", "bookmarks.import",
   "calendar.feed", "calendar.feed.revoke", "calendar.caldav", "calendar.caldav.revoke",
   "webhook.delete", "inbound.save", "inbound.rotate", "inbound.delete",
+  // Skills for AI assistants (lib/skills.ts).
+  "skill.save", "skill.delete", "skill.restore",
   "issueSync.connect", "issueSync.disconnect", "issueSync.map", "issueSync.unmap",
   "calendarSync.map", "calendarSync.unmap", "calendarSync.disconnect", "meeting.note",
   "e2ee.identity.setup", "e2ee.identity.update", "e2ee.identity.reset", "e2ee.member.add", "e2ee.member.remove", "e2ee.rotate",
@@ -1278,6 +1280,39 @@ export const commandActions: ActionDoc[] = [
     result: okResult,
   },
   {
+    action: "skill.save",
+    summary: "Create or change a skill for AI assistants",
+    description:
+      "Owners of every workspace in `workspaceIds` (administrators too). Active skills reach the people of those workspaces as MCP prompts (`prompts/list`) and through the MCP tools `list_skills` and `get_skill`. `body` is Markdown; `{{argument}}` is replaced by an argument's value, `$ARGUMENTS` by all of them. `access` limits who may use it: `user:<id>`, a workspace group id or `dir:<directory group>`; empty means everyone in the workspaces. Every save keeps a version. Without `id` a new skill is created. With an API token a skill is always saved as a draft – `status` is ignored, and a change to an active skill takes it offline – so an AI client cannot put instructions in front of others on its own; an owner activates it in Settings → Skills, signed in in the browser.",
+    input: z.object({
+      action: z.literal("skill.save"),
+      id: uuid.optional().describe("Change this skill instead of creating one"),
+      name: z.string().max(64).describe("Slash name: lowercase letters, digits and hyphens"),
+      title: z.string().max(120).optional(),
+      description: z.string().max(1024).optional().describe("Shown in the AI client's slash menu"),
+      body: z.string().max(100_000).describe("The instructions, Markdown"),
+      arguments: z.array(z.object({ name: z.string().max(32), description: z.string().max(200).optional(), required: z.boolean().optional() })).max(10).optional(),
+      status: z.enum(["draft", "active"]).optional().describe("Only active skills reach AI clients. With an API token always draft"),
+      workspaceIds: z.array(uuid).min(1).max(50),
+      access: z.array(z.string()).max(200).optional(),
+    }),
+    result: z.object({ id: uuid, version: z.number().int(), status: z.enum(["draft", "active"]).describe("As saved: draft with an API token") }),
+  },
+  {
+    action: "skill.delete",
+    summary: "Delete a skill",
+    description: "Owners of every workspace the skill is offered in. Deletes its versions too.",
+    input: z.object({ action: z.literal("skill.delete"), id: uuid }),
+    result: okResult,
+  },
+  {
+    action: "skill.restore",
+    summary: "Restore an earlier version of a skill",
+    description: "Saved as a new version; its workspaces and access are checked as on every save. With an API token it is saved as a draft, like skill.save.",
+    input: z.object({ action: z.literal("skill.restore"), id: uuid, version: z.number().int().min(1) }),
+    result: z.object({ id: uuid, version: z.number().int(), status: z.enum(["draft", "active"]).describe("As saved: draft with an API token") }),
+  },
+  {
     action: "inbound.save",
     summary: "Create or change an inbound e-mail address",
     description:
@@ -2262,6 +2297,7 @@ const operations: { path: string; method: "get" | "post"; op: Op }[] = [
   { path: "/api/tokens", method: "get", op: { id: "listTokens", tag: "Tokens and webhooks", summary: "Your API tokens", description: "Tokens cannot create or revoke tokens (the settings do).", ok: { schema: { type: "array", items: ref("ApiToken") }, description: "Tokens, newest first" }, errors: [401] } },
   { path: "/api/webhooks", method: "get", op: { id: "listWebhooks", tag: "Tokens and webhooks", summary: "Webhooks of a workspace", description: "Owners only.", params: [workspace], ok: { schema: { type: "object", properties: { webhooks: { type: "array", items: ref("Webhook") }, events: { type: "object", additionalProperties: { type: "string" }, description: "Event IDs with their German labels" } }, required: ["webhooks", "events"] }, description: "Webhooks" }, errors: [400, 401, 403] } },
   { path: "/api/webhooks", method: "post", op: { id: "createWebhook", tag: "Tokens and webhooks", summary: "Register a webhook", description: "Owners with a write token. At most 20 per workspace. Deliveries are signed and retried up to six times; see the WebhookDelivery schema. Removing: `webhook.delete` via POST /api/command.", write: true, body: { content: "application/json", schema: ref("WebhookCreate"), required: true }, ok: { schema: ref("WebhookCreated"), description: "ID and secret" }, errors: [400, 401, 403, 409] } },
+  { path: "/api/skills", method: "get", op: { id: "listSkills", tag: "Tokens and webhooks", summary: "Skills offered in a workspace", description: "Members see the active skills they may use; owners all skills of the workspace with their access, versions and what they can choose (their workspaces, people and groups). Changed with `skill.save`, `skill.delete` and `skill.restore`.", params: [workspace], ok: { schema: { type: "object", additionalProperties: true }, description: "Skills" }, errors: [400, 401, 403] } },
   { path: "/api/inbound-mail", method: "get", op: { id: "listInboundMail", tag: "Tokens and webhooks", summary: "Inbound e-mail addresses of a workspace", description: "Owners only. Each address with its target, allowed senders, webhook URL, e-mail address (IMAP mode, when INBOUND_MAIL_DOMAIN is set) and the last delivery. Created, rotated and removed with `inbound.save`, `inbound.rotate` and `inbound.delete`.", params: [workspace], ok: { schema: { type: "object", additionalProperties: true }, description: "Addresses" }, errors: [400, 401, 403] } },
   { path: "/api/workflow-hooks/{token}", method: "post", op: { id: "receiveWorkflowHook", tag: "Tokens and webhooks", summary: "Start a workflow through its inbound webhook", description: "External: the secret token of the webhook trigger is the address; no bearer token. Signed mode (the default) needs `X-Flowplan-Timestamp: <unix seconds>` (at most 5 minutes off) and `X-Flowplan-Signature: sha256=<hex HMAC-SHA256(secret, timestamp + \".\" + body)>`; each signature counts once (a repeat with the same body answers 200 with the first run, another body 409). Token-only mode (chosen deliberately in the trigger) skips the signature and allows 10 calls a minute. `Idempotency-Key` or `X-Delivery-Id` makes a delivery count once. Body up to 256 KB, JSON, a form or text. Answers 202 with the run's id; 409 while the workflow is paused.", security: "none", params: [p("token", "Token of the webhook trigger", { type: "string" })], body: { content: "application/json", schema: { type: "object", additionalProperties: true }, required: false }, ok: { schema: { type: "object", properties: { runId: { type: "string", nullable: true }, duplicate: { type: "boolean" } } }, description: "The run (202), or the earlier run of a repeated delivery (200)" }, errors: [400, 401, 404, 409, 413, 429] } },
   { path: "/api/inbound-mail/{token}", method: "post", op: { id: "receiveInboundMail", tag: "Tokens and webhooks", summary: "Receive an e-mail (for mail providers)", description: "External: the secret token of the address is the authorization; no bearer token. Accepts the generic JSON format (`from`, `to`, `subject`, `text`, `html`, `messageId`, `date`, `attachments[]` with base64 `content`, or `raw` for a whole message), multipart/form-data with the same fields, Mailgun, Postmark and SendGrid Inbound Parse posts, and raw `message/rfc822`. With a signing key the request needs `X-Flowplan-Signature: sha256=<HMAC of the body>` or Mailgun's signature fields. 60 mails per address and hour (429). Answers 200 for stored, duplicate (same Message-ID) and rejected (sender not allowed) mail.", security: "none", params: [p("token", "Token of the inbound address", { type: "string" })], body: { content: "application/json", schema: { type: "object", additionalProperties: true }, required: true }, ok: { schema: { type: "object", additionalProperties: true }, description: "Result: stored, duplicate or rejected" }, errors: [400, 401, 404, 409, 413, 415, 429] } },

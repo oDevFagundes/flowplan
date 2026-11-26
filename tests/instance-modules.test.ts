@@ -273,6 +273,7 @@ test("which commands and tools belong to a feature", () => {
   assert.equal(modules.toolModule("run_workflow"), "workflows");
   assert.equal(modules.toolModule("get_meeting_note"), "meetings");
   assert.equal(modules.toolModule("set_flashcard_parameters"), "flashcards");
+  for (const name of ["list_skills", "get_skill", "save_skill", "delete_skill", "list_manageable_skills"]) assert.equal(modules.toolModule(name), "skills", name);
   assert.equal(modules.toolModule("list_pages"), undefined);
   assert.equal(modules.pageModule({ kind: "document", journal_date: "2026-11-19" }), "journal");
   assert.equal(modules.pageModule({ kind: "database" }), undefined);

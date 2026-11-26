@@ -4167,6 +4167,16 @@ async function runCommand(
       case "webhook.delete":
         await deleteWebhook(user, b);
         break;
+      // Skills for AI assistants (lib/skills.ts): owners of the workspaces.
+      case "skill.save":
+        result = await saveSkill(user, b);
+        break;
+      case "skill.delete":
+        result = await deleteSkill(user, b);
+        break;
+      case "skill.restore":
+        result = await restoreSkillVersion(user, b);
+        break;
       // E-mail inbound capture, by workspace owners (lib/inbound-mail.ts).
       case "inbound.save":
         result = await saveInboundAddress(user, b);
@@ -4559,6 +4569,7 @@ import { ensureRowDocument } from "./row-documents";
 import { createCalendarFeed, revokeCalendarFeed } from "./calendar-feed";
 import { createApiToken, revokeApiToken } from "./api-tokens";
 import { deleteWebhook, emitWebhook, mentionWebhook } from "./webhooks";
+import { deleteSkill, restoreSkillVersion, saveSkill } from "./skills";
 import { addSsoMapping, deleteSsoMapping } from "./sso-mappings";
 import { dispatchMail, mailConfig, queueInviteMail } from "./mail";
 import { documentChanged, documentKey, publishDocumentUpdate, threadsChanged } from "./document-live";

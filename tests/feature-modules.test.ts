@@ -13,7 +13,7 @@ import type { Identity } from "../lib/types";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-modules-"));
 process.env.APP_URL = "https://flowplan.example.test";
 delete process.env.OIDC_ISSUER;
-const { FEATURE_MODULES, HOME_WIDGET_MODULE, PAGE_KIND_MODULE, SLASH_MODULE, VIEW_MODULE, hiddenModulesOf, isFeatureModule, moduleShownIn } = await import("../lib/feature-modules");
+const { FEATURE_MODULES, HOME_WIDGET_MODULE, PAGE_KIND_MODULE, SETTINGS_MODULE, SLASH_MODULE, VIEW_MODULE, hiddenModulesOf, isFeatureModule, moduleShownIn } = await import("../lib/feature-modules");
 const client = await import("../lib/feature-modules-client");
 // The person's side of the browser's copy (without the instance's `off`, #386).
 const choice = ({ hidden, own, standard }: { hidden: unknown; own: boolean; standard: unknown }) => ({ hidden, own, standard });
@@ -30,14 +30,14 @@ test("stored values are read leniently, in a fixed order", () => {
 });
 
 test("every entry point names a known feature; table, list, documents and databases always stay", () => {
-  for (const map of [PAGE_KIND_MODULE, SLASH_MODULE, VIEW_MODULE, HOME_WIDGET_MODULE])
+  for (const map of [PAGE_KIND_MODULE, SLASH_MODULE, VIEW_MODULE, HOME_WIDGET_MODULE, SETTINGS_MODULE])
     for (const [key, module] of Object.entries(map)) assert.ok(isFeatureModule(module), `${key}: ${module}`);
   assert.equal(PAGE_KIND_MODULE.document, undefined);
   assert.equal(PAGE_KIND_MODULE.database, undefined);
   assert.equal(VIEW_MODULE.table, undefined);
   assert.equal(VIEW_MODULE.list, undefined);
   // Every feature has an entry point somewhere (else its switch does nothing).
-  const used = new Set([...Object.values(PAGE_KIND_MODULE), ...Object.values(SLASH_MODULE), ...Object.values(VIEW_MODULE), ...Object.values(HOME_WIDGET_MODULE)]);
+  const used = new Set([...Object.values(PAGE_KIND_MODULE), ...Object.values(SLASH_MODULE), ...Object.values(VIEW_MODULE), ...Object.values(HOME_WIDGET_MODULE), ...Object.values(SETTINGS_MODULE)]);
   for (const module of FEATURE_MODULES) assert.ok(used.has(module), module);
   // The "/" menu ids exist in the editor.
   const editor = readFileSync("components/editor.tsx", "utf8");

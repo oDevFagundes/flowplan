@@ -12,6 +12,8 @@ import { setOwnSettingsLevel, useSettingsLevel } from "@/lib/settings-level-clie
 import { LOCALE_TAG } from "@/lib/locale-tag";
 import { useAiQuota } from "./ai-quota";
 import { quotaPossible } from "@/lib/limits-summary";
+import { useHiddenModules } from "@/lib/feature-modules-client";
+import { moduleShownIn, SETTINGS_MODULE } from "@/lib/feature-modules";
 
 const SECTIONS = sectionDefs("settings");
 const GROUPS = groupsOf("settings");
@@ -23,6 +25,9 @@ export default function Settings(props: UserSettingsProps) {
   const level = useSettingsLevel();
   // The Speicher & KI tile's AI bar.
   const quota = useAiQuota(quotaPossible(boot.ai, !!boot.user.demo));
+  // Sections of hidden features (Skills) are left out.
+  const hidden = useHiddenModules();
+  const sections = SECTIONS.filter((s) => moduleShownIn(hidden, SETTINGS_MODULE[s.id]));
   return (
     <UserSettingsProvider {...props}>
       <SettingsShell
@@ -30,7 +35,7 @@ export default function Settings(props: UserSettingsProps) {
         title={t("Einstellungen", "Settings")}
         description={t(`${boot.user.name} · Arbeitsbereich „${boot.workspace.name}“`, `${boot.user.name} · workspace “${boot.workspace.name}”`)}
         HeaderIcon={GearSix}
-        sections={SECTIONS}
+        sections={sections}
         groups={GROUPS}
         groupTitle={(g) => (g.id === "workspace" ? t(`Arbeitsbereich „${boot.workspace.name}“`, `Workspace “${boot.workspace.name}”`) : t(g.title.de, g.title.en))}
         summaries={userTiles(boot, props.theme, t, quota, LOCALE_TAG)}

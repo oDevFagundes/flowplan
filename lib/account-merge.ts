@@ -235,6 +235,10 @@ export const USER_REFERENCES: Record<string, MergeStrategy> = {
   "workflow_events.actor_id": "move",
   "workflow_approvals.decided_by": "move",
   "workflow_credentials.created_by": "move",
+  // Skills (lib/skills.ts): their authors and the savers of their versions.
+  "skills.created_by": "move",
+  "skills.updated_by": "move",
+  "skill_versions.saved_by": "move",
   // The instance that claimed a step, not a person.
   "workflow_steps.claimed_by": "none",
 };
@@ -435,6 +439,9 @@ async function mergeContent(from: string, to: string) {
     if (!(await columnsOf(table)).has(column)) continue;
     await run(`UPDATE "${table}" SET "${column}"=REPLACE("${column}",?,?) WHERE "${column}" LIKE ?`, from, to, like(from));
   }
+  // Who may use a skill (lib/skills.ts): "user:<id>", no foreign key.
+  await run("UPDATE skill_access SET principal=? WHERE principal=? AND NOT EXISTS (SELECT 1 FROM skill_access x WHERE x.skill_id=skill_access.skill_id AND x.principal=?)", `user:${to}`, `user:${from}`, `user:${to}`);
+  await run("DELETE FROM skill_access WHERE principal=?", `user:${from}`);
   // A record with both accounts in one person property names the target once.
   for (const row of await all<{ id: string; cells: string }>("SELECT id,cells FROM rows WHERE cells LIKE ?", like(to))) {
     try {

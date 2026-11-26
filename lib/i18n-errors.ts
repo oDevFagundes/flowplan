@@ -17,6 +17,19 @@ const exact: Record<string, string> = {
   "Diese Ansichtsart ist auf dieser Instanz ausgeschaltet.": "This view type is switched off on this instance.",
   "Formulare sind auf dieser Instanz ausgeschaltet.": "Forms are switched off on this instance.",
   "Besprechungen sind auf dieser Instanz ausgeschaltet.": "Meetings are switched off on this instance.",
+  "Skills sind auf dieser Instanz ausgeschaltet.": "Skills are switched off on this instance.",
+  // Skills for AI assistants (lib/skills.ts).
+  "Skill nicht gefunden.": "Skill not found.",
+  "Skills bieten nur Eigentümer des Arbeitsbereichs an.": "Only owners of the workspace offer skills.",
+  "Dieser Arbeitsbereich hat schon die höchste Zahl an Skills.": "This workspace already has the highest number of skills.",
+  "Diese Person ist in keinem der gewählten Arbeitsbereiche.": "This person is in none of the chosen workspaces.",
+  "Unbekannte Person oder Gruppe.": "Unknown person or group.",
+  "Diese Gruppe gehört zu keinem der gewählten Arbeitsbereiche.": "This group belongs to none of the chosen workspaces.",
+  "Diesen Skill dürfen nur Eigentümer aller seiner Arbeitsbereiche ändern.": "Only owners of all its workspaces may change this skill.",
+  "Diese Version gibt es nicht mehr.": "This version no longer exists.",
+  "Wähle mindestens einen Arbeitsbereich.": "Choose at least one workspace.",
+  "Der Name eines Skills: Kleinbuchstaben, Ziffern und Bindestriche, höchstens 64 Zeichen.": "A skill's name: lowercase letters, digits and hyphens, at most 64 characters.",
+  "Argumente: Kleinbuchstaben, Ziffern und _, mit einem Buchstaben vorn.": "Arguments: lowercase letters, digits and _, starting with a letter.",
   // Worker threads (lib/worker-pool.ts, #383).
   "Der Server ist gerade ausgelastet. Bitte versuche es gleich noch einmal.": "The server is busy right now. Please try again in a moment.",
   "Zeitüberschreitung bei der Hintergrundarbeit.": "The background work timed out.",
@@ -1620,6 +1633,10 @@ const exact: Record<string, string> = {
   "Kein Beispielbereich vorhanden.": "There is no sample space.",
 };
 const patterns: [RegExp, string][] = [
+  // Skills (lib/skills.ts).
+  [/^Einen Skill „(.+)“ gibt es in diesem Arbeitsbereich schon\.$/, "A skill “$1” already exists in this workspace."],
+  [/^Das Argument „(.+)“ fehlt\.$/, "The argument “$1” is missing."],
+  [/^Das Argument „(.+)“ steht zweimal da\.$/, "The argument “$1” is listed twice."],
   // The instance's AI quota for administrators (lib/ai/quota.ts instanceAlertText).
   [/^Das KI-Kontingent der Instanz für heute ist zu (\d+) % verbraucht\.$/, "$1 % of the instance's AI quota for today is used."],
   [/^Das KI-Kontingent der Instanz für heute ist aufgebraucht – bis (.+) ist KI über den Anbieter der Instanz gesperrt\.$/, "The instance's AI quota for today is used up – AI through the instance's provider is blocked until $1."],

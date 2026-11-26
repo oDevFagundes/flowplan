@@ -121,6 +121,7 @@ import { captureTargets } from "@/lib/capture";
 import { captureUndo, capturePreview, desktopCaptureSave, desktopCaptureTargets } from "@/lib/desktop-capture";
 import { MAX_CAPTURE_FILES } from "@/lib/mobile-capture";
 import { listInboundAddresses } from "@/lib/inbound-mail";
+import { skillSettings } from "@/lib/skills";
 import { endMySessions, mySessions } from "@/lib/my-sessions";
 import { sessionSettings } from "@/lib/session-policy";
 import { mySecurity } from "@/lib/my-security";
@@ -637,6 +638,11 @@ async function handleGET(
         },
         { headers: { "Cache-Control": "no-store" } },
       );
+    }
+    // Skills for AI assistants offered in a workspace (lib/skills.ts).
+    if (path.length === 1 && path[0] === "skills") {
+      await requireModule("skills");
+      return NextResponse.json(await skillSettings(user, z.uuid().parse(url.searchParams.get("workspace"))), { headers: { "Cache-Control": "no-store" } });
     }
     // E-mail inbound addresses of a workspace (owners, lib/inbound-mail.ts).
     if (path.length === 1 && path[0] === "inbound-mail")

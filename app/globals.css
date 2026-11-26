@@ -27238,6 +27238,68 @@ h3 .block-reactions {
 .webhook-item-main small.error {
   color: #a43c3f;
 }
+/* Settings → Skills (components/settings/user/skills.tsx). */
+.skill-argument {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.skill-argument input:not([type="checkbox"]):not(.control-sm) {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.skill-required,
+.skill-checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.skill-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+textarea.skill-body {
+  width: 100%;
+  min-height: 260px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+/* A draft an AI or API client saved: review before activating. */
+.skill-review-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid #9a6700;
+  border-radius: 4px;
+  background: color-mix(in srgb, #9a6700 12%, var(--bg, #fff));
+  color: var(--text);
+}
+.skill-body-view {
+  max-height: 420px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.skill-access,
+.skill-arguments-view {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.skill-access li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
 .webhook-actions {
   display: flex;
   flex-wrap: wrap;
@@ -34187,6 +34249,10 @@ html.split-resizing * {
 .setting-group a.button {
   color: var(--text);
   text-decoration: none;
+}
+/* A primary link button keeps the white text of .button.primary. */
+.setting-group a.button.primary {
+  color: var(--on-accent);
 }
 .ws-buttons {
   display: flex;
