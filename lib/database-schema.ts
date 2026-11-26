@@ -107,6 +107,8 @@ export const view = z
       "sprint",
       // Flashcards (docs/specs/flashcards.md): the deck's overview and session.
       "study",
+      // Test plans (lib/test-runs.ts): runs, Execute and Report.
+      "testrun",
     ]),
     chart: chartSchema.optional(),
     study: studyViewSchema.optional(),

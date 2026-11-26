@@ -66,6 +66,9 @@ export function NewPageDialog({
   onTemplates,
   databaseChoice,
   onDatabaseChoice,
+  databases = [],
+  requirementPage = "",
+  onRequirementPage,
   aiCreate,
   onAiCreate,
   aiProposal,
@@ -96,6 +99,10 @@ export function NewPageDialog({
   onTemplates: () => void;
   databaseChoice: DatabaseChoice;
   onDatabaseChoice: (choice: DatabaseChoice) => void;
+  // A test plan (lib/test-runs.ts): the databases its Requirement may point to.
+  databases?: { id: string; title: string }[];
+  requirementPage?: string;
+  onRequirementPage?: (pageId: string) => void;
   aiCreate: boolean;
   onAiCreate: (on: boolean) => void;
   aiProposal: DatabaseProposal | null;
@@ -273,6 +280,9 @@ export function NewPageDialog({
             ) : (
               <DatabaseKindPicker
                 workspaceId={boot.workspace.id}
+                databases={databases}
+                requirementPage={requirementPage}
+                onRequirementPage={onRequirementPage}
                 value={databaseChoice}
                 onChange={(choice, picked) => {
                   onDatabaseChoice(choice);

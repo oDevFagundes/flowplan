@@ -108,6 +108,8 @@ export const commandActionNames = [
   "domain.add", "domain.remove", "plugin.update", "plugin.delete",
   "form.update", "form.submit", "survey.save",
   "sprint.setup", "sprint.create", "sprint.update", "sprint.start", "sprint.complete", "sprint.delete", "sprint.points",
+  // Test runs of a test plan (lib/test-runs.ts).
+  "testrun.start", "testrun.record", "testrun.complete", "testrun.reopen", "testrun.update", "testrun.delete",
   // Flashcards (docs/specs/flashcards.md, lib/study.ts).
   "study.settings", "study.queue", "study.review", "study.reviews", "study.undo", "study.prefs", "study.reminder", "study.history", "study.params", "study.optimize", "study.due", "study.stats",
   "recordView.save", "recordView.delete", "git.setup", "git.disable", "git.token",
@@ -1280,6 +1282,38 @@ export const commandActions: ActionDoc[] = [
     result: okResult,
   },
   {
+    action: "testrun.start",
+    summary: "Start a run of a test plan",
+    description:
+      "Needs editor rights on the test plan (a database made as kind `testplan`). The run includes every test case of the chosen `suites` (options of the Suite property; \"\" for cases without a suite; all suites when left out) that the caller can see, in suite order, and keeps a copy of each as it is now – later edits don't change the run. Refused with no cases or more than 2,000. `testerId` is a member of the workspace (default: the caller). Read runs with `GET /api/test-runs` and one run with its cases and report with `GET /api/test-run`.",
+    input: z.object({
+      action: z.literal("testrun.start"),
+      pageId: uuid,
+      name: z.string().max(120),
+      build: z.string().max(80).optional(),
+      env: z.enum(["", "DEV", "TST", "ACC", "PRD"]).optional(),
+      testerId: uuid.optional(),
+      suites: z.array(z.string()).optional(),
+    }),
+    result: z.object({ id: uuid, cases: z.number().int() }),
+  },
+  {
+    action: "testrun.record",
+    summary: "Record the result of a test case in a run",
+    description:
+      "Needs editor rights; the run must be in progress. `status` is passed, failed, blocked or skipped; a failed result needs `defect`, a link to the defect. Recording again replaces the earlier result. `version` (from `GET /api/test-run`) refuses the change with 409 when someone else changed the result meanwhile. The test case's Last result property follows the newest run that has a result for it.",
+    input: z.object({
+      action: z.literal("testrun.record"),
+      pageId: uuid,
+      runId: uuid,
+      rowId: uuid,
+      status: z.enum(["passed", "failed", "blocked", "skipped"]),
+      actual: z.string().max(10_000).optional(),
+      defect: z.string().max(2000).optional(),
+      version: z.number().int().optional(),
+    }),
+  },
+  {
     action: "skill.save",
     summary: "Create or change a skill for AI assistants",
     description:
@@ -2231,6 +2265,8 @@ const operations: { path: string; method: "get" | "post"; op: Op }[] = [
   { path: "/api/time-reports", method: "post", op: { id: "timeReportAction", tag: "Records", summary: "Billing status of time entries, hourly rates and currency", description: "`{ action: \"billing\", status: open|billed|unbillable, ids, workspace }` or with `filter` (the GET parameters) for the whole filtered set – marking it billed leaves entries that are not billable as they are. Needs edit rights on the record and its time property; audit-logged. `{ action: \"rate\", workspace, kind: person|project, targetId, rate | null }` and `{ action: \"currency\", workspace, currency }` are for workspace owners.", write: true, body: { content: "application/json", schema: { type: "object", properties: { action: { type: "string", enum: ["billing", "rate", "currency"] }, status: { type: "string", enum: ["open", "billed", "unbillable"] }, ids: { type: "array", items: { type: "string", format: "uuid" } }, filter: { type: "object", additionalProperties: true }, workspace: { type: "string", format: "uuid" }, kind: { type: "string", enum: ["person", "project"] }, targetId: { type: "string", format: "uuid" }, rate: { type: ["number", "null"] }, currency: { type: "string", pattern: "^[A-Z]{3}$" } }, required: ["action"], additionalProperties: false }, required: true }, ok: { schema: { type: "object", additionalProperties: true }, description: "`{ changed, skipped }`, the rates or the currency" }, errors: [400, 401, 403, 404, 413] } },
   { path: "/api/banners", method: "get", op: { id: "listBanners", tag: "Workspace", summary: "Banners of the administration for the signed-in person", description: "Banners each person sees until they close them (Administration → Maintenance & notices). Not with API tokens: the answer is empty. " + noStore, ok: { schema: { type: "object", properties: { banners: { type: "array", items: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, message: { type: "string" }, linkUrl: { type: ["string", "null"] }, linkLabel: { type: ["string", "null"] }, tone: { type: "string", enum: ["info", "promo", "success", "warning"] }, surface: { type: "string", enum: ["everywhere", "browser"] } } } } }, required: ["banners"] }, description: "The banners" }, errors: [401] } },
   { path: "/api/maintenance", method: "get", op: { id: "maintenanceNotice", tag: "Workspace", summary: "Scheduled maintenance announced by the administration", description: "`notice` is null when none is announced or it has ended. " + noStore, ok: { schema: { type: "object", properties: { notice: { type: ["object", "null"], properties: { message: { type: "string" }, start: { type: "integer", description: "Unix time in ms" }, end: { type: "integer", description: "Unix time in ms" } } }, move: { type: "object", description: "Instance move: read-only (changes are refused with 423) and, once moved, the new address", properties: { readOnly: { type: "boolean" }, movedTo: { type: ["string", "null"] }, redirect: { type: "boolean" } } } }, required: ["notice"] }, description: "The notice" }, errors: [401] } },
+  { path: "/api/test-runs", method: "get", op: { id: "testRuns", tag: "Records", summary: "Runs of a test plan, newest first, with their counts and pass rate", params: [q("page", "Page ID of the test plan", { type: "string", format: "uuid" }, true)], ok: { schema: { type: "object", additionalProperties: true }, description: "Runs" }, errors: [400, 401, 403, 404] } },
+  { path: "/api/test-run", method: "get", op: { id: "testRun", tag: "Records", summary: "One run of a test plan: its cases (the copies kept at the start) with their results, and its report", params: [q("page", "Page ID of the test plan", { type: "string", format: "uuid" }, true), q("run", "Run ID", { type: "string" }, true)], ok: { schema: { type: "object", additionalProperties: true }, description: "Run, cases and report" }, errors: [400, 401, 403, 404] } },
   { path: "/api/sprint-charts", method: "get", op: { id: "sprintCharts", tag: "Records", summary: "Burndown of a sprint", params: [q("page", "Page ID", { type: "string", format: "uuid" }, true), q("sprint", "Sprint ID", { type: "string" }, true)], ok: { schema: { type: "object", additionalProperties: true }, description: "Chart data" }, errors: [400, 401, 403, 404] } },
   { path: "/api/ticket-refs", method: "get", op: { id: "ticketPrefixes", tag: "Records", summary: "Ticket prefixes (WEB-123) readable in the workspace of a page", params: [q("page", "Page ID", { type: "string", format: "uuid" }, true)], ok: { schema: { type: "array", items: { type: "object", additionalProperties: true } }, description: "Prefixes" }, errors: [400, 401, 403, 404] } },
   { path: "/api/ticket-ref", method: "get", op: { id: "ticketByKey", tag: "Records", summary: "The record behind a ticket number", params: [q("page", "Page ID (names the workspace)", { type: "string", format: "uuid" }, true), q("key", "e.g. WEB-123", { type: "string" }, true)], ok: { schema: { type: "object", additionalProperties: true }, description: "The record" }, errors: [400, 401, 403, 404] } },

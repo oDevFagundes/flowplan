@@ -72,6 +72,8 @@ export type OfflinePageChange = {
   // Databases: what they start as (lib/database-setup.ts) or a built-in
   // template with the ids of its example records.
   databaseKind?: string;
+  // A test plan: the database its Requirement relation points to.
+  requirementPage?: string;
   starterTemplate?: string;
   rowIds?: string[];
   // Notebooks: the first sheet, drawn on offline.

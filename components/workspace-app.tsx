@@ -638,6 +638,7 @@ export default function WorkspaceApp({
     // "New notebook from PDF": the file the new notebook imports.
     [notebookPdf, setNotebookPdf] = useState<File | null>(null),
     [databaseChoice, setDatabaseChoice] = useState<DatabaseChoice>("tasks"),
+    [requirementPage, setRequirementPage] = useState(""),
     // "Mit KI erstellen": the reviewed proposal (null: not yet proposed).
     [aiCreate, setAiCreate] = useState(false),
     [aiProposal, setAiProposal] = useState<DatabaseProposal | null>(null),
@@ -7188,6 +7189,9 @@ export default function WorkspaceApp({
         }}
         databaseChoice={databaseChoice}
         onDatabaseChoice={setDatabaseChoice}
+        databases={boot.pages.filter((p) => p.kind === "database" && !p.parent_row_id).map((p) => ({ id: p.id, title: p.title }))}
+        requirementPage={requirementPage}
+        onRequirementPage={setRequirementPage}
         aiCreate={aiCreate}
         onAiCreate={setAiCreate}
         aiProposal={aiProposal}
@@ -7238,6 +7242,7 @@ export default function WorkspaceApp({
                 kind,
                 title: newTitle.trim() || starter?.name || t("Ohne Titel", "Untitled"),
                 databaseKind: kind === "database" && !starterTemplate ? databaseChoice : undefined,
+                requirementPage: kind === "database" && !starterTemplate && databaseChoice === "testplan" ? requirementPage || undefined : undefined,
                 starter: starterTemplate && starter ? { key: starterTemplate, template: starter } : undefined,
                 newId: () => crypto.randomUUID(),
                 key: newIdempotencyKey(),
@@ -7280,7 +7285,7 @@ export default function WorkspaceApp({
             ...(newKind === "database" && !starterTemplate && !savedTemplate
               ? aiCreate && aiProposal
                 ? { aiDatabase: proposalPayload(aiProposal) }
-                : databaseChoicePayload(databaseChoice)
+                : databaseChoicePayload(databaseChoice, requirementPage)
               : {}),
           }, () => form.requestSubmit());
           if (result?.id && titleEncrypted && newTitle.trim())

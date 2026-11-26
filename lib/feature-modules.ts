@@ -33,6 +33,8 @@ export const FEATURE_MODULES = [
   "meetings",
   // Skills for AI assistants (lib/skills.ts): Settings → Skills.
   "skills",
+  // Test plans with runs (lib/test-runs.ts): the database kind and the view "Testläufe".
+  "testplans",
 ] as const;
 export type FeatureModule = (typeof FEATURE_MODULES)[number];
 
@@ -94,6 +96,7 @@ export const SLASH_MODULE: Record<string, FeatureModule> = {
 // stay; "views" covers the other display types in one switch.
 export const VIEW_MODULE: Partial<Record<View["type"], FeatureModule>> = {
   study: "flashcards",
+  testrun: "testplans",
   form: "forms",
   board: "views",
   calendar: "views",

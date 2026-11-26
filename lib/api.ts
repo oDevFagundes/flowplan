@@ -54,6 +54,7 @@ import { validateTicketPrefix } from "./ticket-refs";
 import { prepareSubtaskFields } from "./subtasks-server";
 import { timeCommand } from "./time-tracking";
 import { sprintCommand } from "./sprints";
+import { setRequirementPage, testRunCommand } from "./test-runs";
 import { saveStudySettings, studyCommand, studyOptimize } from "./study";
 import { clearHtmlScripts, htmlScriptsHash, setHtmlScripts } from "./html-scripts-trust";
 import { gitSetup } from "./git-integration";
@@ -1697,6 +1698,17 @@ async function runCommand(
           claimed?.id,
         );
         if (firstSheet) await run("UPDATE notebook_sheets SET id=? WHERE page_id=?", firstSheet, created);
+        // A test plan (lib/test-runs.ts): its Requirement relation may point
+        // to a database of stories the person can read in this workspace.
+        if (kind === "database" && b.databaseKind === "testplan") {
+          await requireModule("testplans");
+          if (b.requirementPage !== undefined && b.requirementPage !== null && b.requirementPage !== "") {
+            const target = await requirePage(user, uuid.parse(b.requirementPage));
+            if (target.kind !== "database" || target.workspace_id !== wid())
+              throw new HttpError(400, "Die Anforderungen müssen eine Datenbank in diesem Arbeitsbereich sein.");
+            await setRequirementPage(created, target.id);
+          }
+        }
         if (parentRow) await run("UPDATE pages SET parent_row_id=? WHERE id=?", parentRow, created);
         // A new workflow runs in the creator's time zone (their browser's):
         // "täglich · 23:55" and "today" mean their 23:55 and their day, not UTC's.
@@ -3577,6 +3589,20 @@ async function runCommand(
         if (p.kind !== "database") throw new HttpError(400, "Keine Datenbank.");
         await autoDatabaseSnapshot(user, p);
         result = await sprintCommand(user, p, action, b);
+        break;
+      }
+      // Test runs (lib/test-runs.ts): starting, recording and completing
+      // need write access to the test plan; reading goes through GET
+      // /api/test-runs and /api/test-run (read tokens too).
+      case "testrun.start":
+      case "testrun.record":
+      case "testrun.complete":
+      case "testrun.reopen":
+      case "testrun.update":
+      case "testrun.delete": {
+        const p = await write();
+        if (p.kind !== "database") throw new HttpError(400, "Keine Datenbank.");
+        result = await testRunCommand(user, p, action, b);
         break;
       }
       // Flashcards (docs/specs/flashcards.md, lib/study.ts): the card

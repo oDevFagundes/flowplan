@@ -111,8 +111,42 @@ export function flashcardsSetup(tr: Translate) {
     settings: { study: studySettingsSchema.parse({ version: 1, type: { field: "type" }, front: { field: "title" }, back: { field: "back" }, tags: { field: "tags" } }) },
   };
 }
+// Test plans (openspec/changes/add-test-plans): one record per test case,
+// grouped by suite; runs (lib/test-runs.ts) find Suite and Last result by
+// these fixed ids, and write Last result as an option by its position
+// (TEST_RESULT_ORDER), so renamed or translated options keep working.
+export const TEST_PLAN_FIELDS = { suite: "suite", lastResult: "lastResult", requirement: "requirement", link: "link" } as const;
+export const TEST_RESULT_ORDER = ["passed", "failed", "blocked", "skipped", "notrun"] as const;
+export function testPlanSetup(tr: Translate, requirementPage?: string) {
+  const results = [tr("Bestanden", "Passed"), tr("Fehlgeschlagen", "Failed"), tr("Blockiert", "Blocked"), tr("Übersprungen", "Skipped"), tr("Nicht ausgeführt", "Not run")];
+  const priorities = [tr("Hoch", "High"), tr("Mittel", "Medium"), tr("Niedrig", "Low")];
+  return {
+    fields: [
+      { id: "title", name: tr("Titel", "Title"), type: "text" },
+      { id: "suite", name: tr("Suite", "Suite"), type: "select", options: [tr("Suite 1", "Suite 1")] },
+      { id: "priority", name: tr("Priorität", "Priority"), type: "select", options: priorities, optionColors: { [priorities[0]]: "red", [priorities[1]]: "yellow", [priorities[2]]: "gray" } },
+      { id: "pre", name: tr("Vorbedingungen", "Pre-conditions"), type: "text" },
+      { id: "steps", name: tr("Schritte", "Steps"), type: "text" },
+      { id: "expected", name: tr("Erwartetes Ergebnis", "Expected output"), type: "text" },
+      { id: "requirement", name: tr("Anforderung", "Requirement"), type: "relation", ...(requirementPage ? { relationPage: requirementPage } : {}) },
+      { id: "link", name: tr("Link zur Anforderung", "Requirement link"), type: "url" },
+      {
+        id: "lastResult",
+        name: tr("Letztes Ergebnis", "Last result"),
+        type: "select",
+        options: results,
+        optionColors: { [results[0]]: "green", [results[1]]: "red", [results[2]]: "yellow", [results[3]]: "gray", [results[4]]: "gray" },
+      },
+    ] as Field[],
+    views: [
+      { id: "cases", name: tr("Testfälle", "Test cases"), type: "table", filters: [], sorts: [], groupBy: "suite", default: true },
+      { id: "runs", name: tr("Testläufe", "Runs"), type: "testrun", filters: [], sorts: [] },
+    ] as View[],
+  };
+}
 export function databaseSetup(kind: DatabaseKind, tr: Translate): { fields: Field[]; views: View[]; recordLayout?: object; settings?: object } {
   if (kind === "flashcards") return flashcardsSetup(tr);
+  if (kind === "testplan") return testPlanSetup(tr);
   if (kind === "documents")
     return {
       fields: [

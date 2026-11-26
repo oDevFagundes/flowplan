@@ -244,6 +244,10 @@ const DatabaseSprints = dynamic(() => loadView(() => import("./database-sprints"
   loading: () => <ViewSkeleton type="sprint" />,
 });
 const DatabaseStudy = dynamic(() => loadView(() => import("./database-study")), { ssr: false, loading: () => <ViewSkeleton type="study" /> });
+const DatabaseTestRuns = dynamic(() => loadView(() => import("./database-test-runs").then((m) => ({ default: m.DatabaseTestRuns }))), {
+  ssr: false,
+  loading: () => <ViewSkeleton type="testrun" />,
+});
 const DatabaseFeed = dynamic(() => loadView(() => import("./database-feed")), { ssr: false, loading: () => <ViewSkeleton type="feed" /> });
 const DatabaseCalendar = dynamic(() => loadView(() => import("./database-calendar")), { ssr: false, loading: () => <ViewSkeleton type="calendar" /> });
 const DatabaseTimeline = dynamic(() => loadView(() => import("./database-timeline")), { ssr: false, loading: () => <ViewSkeleton type="timeline" /> });
@@ -368,6 +372,7 @@ const viewTypeNames: Record<View["type"], [string, string]> = {
   feed: ["Feed", "Feed"],
   sprint: ["Sprints", "Sprints"],
   study: ["Lernen", "Study"],
+  testrun: ["Testläufe", "Runs"],
 };
 // i18n-table: 1 – [German, English] pairs
 const viewTypeHints: Record<View["type"], [string, string]> = {
@@ -382,6 +387,7 @@ const viewTypeHints: Record<View["type"], [string, string]> = {
   feed: ["Einträge mit Inhalt untereinander", "Records with their content"],
   sprint: ["Backlog und Sprintplanung", "Backlog and sprint planning"],
   study: ["Karten mit Wiederholung in Abständen lernen", "Learn cards with spaced repetition"],
+  testrun: ["Testläufe mit Ergebnis je Testfall und Bericht", "Test runs with a result per case and a report"],
 };
 const computedTypes = [
   "id",
@@ -4195,6 +4201,23 @@ export default function DatabaseView({
       )}
       {/* Flashcards or forms switched off for the instance (#386): the view
           stays, without its content. */}
+      {view.type === "testrun" && moduleOffHere("testplans") && (
+        <p className="muted empty-state" role="note">
+          {t("Testpläne sind auf dieser Instanz ausgeschaltet. Die Testläufe und ihre Ergebnisse bleiben erhalten.", "Test plans are switched off on this instance. The runs and their results are kept.")}
+        </p>
+      )}
+      {view.type === "testrun" && !moduleOffHere("testplans") && (
+        <DatabaseTestRuns
+          key={view.id}
+          pageId={page.id}
+          database={data.database}
+          rows={data.rows}
+          members={members}
+          editable={editable}
+          onOpenRow={setRowId}
+          onError={onError}
+        />
+      )}
       {(view.type === "study" || view.type === "form") && moduleOffHere(VIEW_MODULE[view.type]) && (
         <p className="muted empty-state" role="note">
           {view.type === "study" ? t("Lernkarten sind auf dieser Instanz ausgeschaltet. Die Karten und dein Lernstand bleiben erhalten.", "Flashcards are switched off on this instance. The cards and your progress are kept.") : t("Formulare sind auf dieser Instanz ausgeschaltet. Das Formular und seine Antworten bleiben erhalten.", "Forms are switched off on this instance. The form and its answers are kept.")}
@@ -4406,7 +4429,7 @@ export default function DatabaseView({
           version={data.database.version}
         />
       )}
-      {shown.length === 0 && view.type !== "form" && view.type !== "chart" && view.type !== "study" && (
+      {shown.length === 0 && view.type !== "form" && view.type !== "chart" && view.type !== "study" && view.type !== "testrun" && (
         <div className="empty-state">
           <Funnel size={30} />
           <h3>{t("Keine Einträge", "No records")}</h3>
@@ -6065,7 +6088,11 @@ export default function DatabaseView({
           <fieldset className="view-type-picker">
             <legend>{t("Darstellung", "Display")}</legend>
             <div role="radiogroup" aria-label={t("Darstellung", "Display")} className="view-type-grid">
-              {(Object.keys(viewIcons) as View["type"][]).filter((type) => moduleShownIn(hiddenModules, VIEW_MODULE[type])).map((type) => {
+              {(Object.keys(viewIcons) as View["type"][])
+                .filter((type) => moduleShownIn(hiddenModules, VIEW_MODULE[type]))
+                // Test runs only where a test plan's Last result is (lib/test-runs.ts).
+                .filter((type) => type !== "testrun" || fields.some((f) => f.id === "lastResult"))
+                .map((type) => {
                 const Icon = viewIcons[type];
                 return (
                   <label key={type} className="view-type-card" data-active={viewType === type}>

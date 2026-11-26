@@ -241,7 +241,9 @@ export type View = {
     | "chart"
     | "feed"
     | "sprint"
-    | "study";
+    | "study"
+    // Test plans: the runs of the plan, Execute and Report (lib/test-runs.ts).
+    | "testrun";
   study?: import("./study-schema").StudyViewConfig;
   gallery?: import("./database-gallery").GalleryConfig;
   feed?: import("./database-feed").FeedConfig;

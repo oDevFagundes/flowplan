@@ -51,6 +51,8 @@ export type NewOfflinePage = {
   kind: OfflinePageKind;
   title: string;
   databaseKind?: string;
+  // A test plan: the database its Requirement relation points to.
+  requirementPage?: string;
   // A built-in template (checked with offlineTemplate) and its catalog entry.
   starter?: { key: string; template: CatalogTemplate };
   // Fresh ids for the template's example records and the notebook's sheet.
@@ -79,7 +81,10 @@ export function pageChange(input: NewOfflinePage): OfflinePageChange {
     change.starterTemplate = input.starter.key;
     if (kind === "database") change.rowIds = (template?.rows || []).map(() => input.newId());
   } else if (kind === "database")
+  {
     change.databaseKind = databaseKinds.includes(input.databaseKind as DatabaseKind) ? input.databaseKind : "tasks";
+    if (change.databaseKind === "testplan" && input.requirementPage) change.requirementPage = input.requirementPage;
+  }
   if (kind === "notebook") change.sheetId = input.newId();
   return change;
 }
@@ -101,6 +106,7 @@ export function createCommand(change: OfflinePageChange, hasContent: boolean): R
   if (change.starterTemplate && !(change.pageKind === "document" && hasContent)) body.starterTemplate = change.starterTemplate;
   if (body.starterTemplate && change.rowIds) body.rowIds = change.rowIds;
   if (change.databaseKind) body.databaseKind = change.databaseKind;
+  if (change.requirementPage) body.requirementPage = change.requirementPage;
   if (change.sheetId) body.sheetId = change.sheetId;
   return body;
 }

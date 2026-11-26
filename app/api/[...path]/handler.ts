@@ -17,6 +17,7 @@ import { teamThread } from "@/lib/service-desk";
 import { readablePrefixes, resolveTicket } from "@/lib/ticket-refs";
 import { recordTime, timeReport } from "@/lib/time-tracking";
 import { sprintCharts } from "@/lib/sprints";
+import { testRunDetail, testRunList } from "@/lib/test-runs";
 import { gitConfig, gitLinks } from "@/lib/git-integration";
 import { crossRecords, recordViews } from "@/lib/cross-records";
 import { hasCalDavAccess } from "@/lib/caldav";
@@ -1042,6 +1043,17 @@ async function handleGET(
       return NextResponse.json(await gitLinks(user, z.uuid().parse(url.searchParams.get("page")), z.uuid().parse(url.searchParams.get("row"))), {
         headers: { "Cache-Control": "no-store" },
       });
+    // Test runs (lib/test-runs.ts): a plan's runs, one run with its cases and report.
+    if (path[0] === "test-runs") {
+      await requireModule("testplans");
+      return NextResponse.json(await testRunList(user, z.uuid().parse(url.searchParams.get("page"))), { headers: { "Cache-Control": "no-store" } });
+    }
+    if (path[0] === "test-run") {
+      await requireModule("testplans");
+      return NextResponse.json(await testRunDetail(user, z.uuid().parse(url.searchParams.get("page")), z.string().max(60).parse(url.searchParams.get("run"))), {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
     if (path[0] === "sprint-charts") {
       return NextResponse.json(
         await sprintCharts(user, z.uuid().parse(url.searchParams.get("page")), z.string().max(60).parse(url.searchParams.get("sprint"))),

@@ -1603,6 +1603,7 @@ function migrate(d: DatabaseSync) {
   if (!(d.prepare("PRAGMA table_info(notifications)").all() as { name: string }[]).some((c) => c.name === "markup"))
     d.exec("ALTER TABLE notifications ADD COLUMN markup TEXT");
   migrateFlashcards(d);
+  migrateTestRuns(d);
   migrateStudyReminders(d);
   migrateServerMetrics(d);
   migrateErrorDetails(d);
@@ -1966,6 +1967,23 @@ function migrateFlashcards(d: DatabaseSync) {
     CREATE TRIGGER IF NOT EXISTS study_row_document_update AFTER UPDATE OF html ON row_documents WHEN EXISTS(SELECT 1 FROM rows r JOIN databases d ON d.page_id=r.page_id WHERE r.id=NEW.row_id AND instr(d.settings,'"study"')>0) BEGIN INSERT INTO study_dirty SELECT r.page_id,r.id FROM rows r WHERE r.id=NEW.row_id AND NOT EXISTS(SELECT 1 FROM study_dirty WHERE page_id=r.page_id AND row_id=r.id); END;
     CREATE TRIGGER IF NOT EXISTS study_database_insert AFTER INSERT ON databases WHEN instr(NEW.settings,'"study"')>0 BEGIN ${dirty("NEW.page_id", "''")} END;
     CREATE TRIGGER IF NOT EXISTS study_database_settings AFTER UPDATE OF settings ON databases WHEN (instr(NEW.settings,'"study"')>0 OR instr(OLD.settings,'"study"')>0) AND NEW.settings IS NOT OLD.settings BEGIN ${dirty("NEW.page_id", "''")} END;`);
+}
+// Test plans (openspec/changes/add-test-plans, lib/test-runs.ts):
+// - test_runs: one run of a test plan (a database page) – name, build,
+//   environment, tester, the chosen suites (JSON), state active|completed
+//   and the totals saved when it was completed (JSON).
+// - test_results: one row per test case of a run, with the copy of the case
+//   taken when the run started (snapshot JSON: what Execute and the report
+//   show) and its result. No foreign key on row_id: a case deleted later
+//   still shows in its runs.
+// New tables only – an older version leaves them alone and ignores views
+// of type "testrun" as it did "study" – so the schema number stays.
+function migrateTestRuns(d: DatabaseSync) {
+  d.exec(`CREATE TABLE IF NOT EXISTS test_runs(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,name TEXT NOT NULL,build TEXT NOT NULL DEFAULT '',env TEXT NOT NULL DEFAULT '',tester_id TEXT REFERENCES users(id) ON DELETE SET NULL,state TEXT NOT NULL CHECK(state IN ('active','completed')),suites TEXT NOT NULL DEFAULT '[]',totals TEXT,started_at INTEGER NOT NULL,completed_at INTEGER,created_by TEXT REFERENCES users(id) ON DELETE SET NULL,version INTEGER NOT NULL DEFAULT 1);
+    CREATE INDEX IF NOT EXISTS test_runs_page ON test_runs(page_id,started_at);
+    CREATE INDEX IF NOT EXISTS test_runs_workspace ON test_runs(workspace_id);
+    CREATE TABLE IF NOT EXISTS test_results(run_id TEXT NOT NULL REFERENCES test_runs(id) ON DELETE CASCADE,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,row_id TEXT NOT NULL,position INTEGER NOT NULL,snapshot TEXT NOT NULL,status TEXT CHECK(status IN ('passed','failed','blocked','skipped')),actual TEXT NOT NULL DEFAULT '',defect TEXT NOT NULL DEFAULT '',recorded_by TEXT REFERENCES users(id) ON DELETE SET NULL,recorded_at INTEGER,version INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(run_id,row_id));
+    CREATE INDEX IF NOT EXISTS test_results_row ON test_results(page_id,row_id);`);
 }
 // Schema 105 – suspended new cards (#341): card_states allows state 0, a
 // new card with a row of its own – only ever suspended (the Anki import

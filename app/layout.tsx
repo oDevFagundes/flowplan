@@ -31,6 +31,7 @@ import "./dead-man-switch.css";
 import "./start-capture.css";
 import "./onboarding-migrate.css";
 import "./study.css";
+import "./test-runs.css";
 import "./ai-quota.css";
 import "./settings-usage.css";
 import "./comment-margin.css";

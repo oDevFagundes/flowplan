@@ -111,5 +111,11 @@ export async function transferPages(
     toWorkspace,
     ...ids,
   );
+  // Test runs of moved test plans (lib/test-runs.ts).
+  await run(
+    `UPDATE test_runs SET workspace_id=? WHERE page_id IN (${placeholders})`,
+    toWorkspace,
+    ...ids,
+  );
   await audit(user.id, "page.transfer", ids[0], toWorkspace);
 }

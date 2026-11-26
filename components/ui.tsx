@@ -26,6 +26,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
   X,
   Cards,
+  ListChecks,
   FileText,
   Table,
   BookOpen,
@@ -136,6 +137,7 @@ export const viewIcons = {
   feed: Article,
   sprint: Flag,
   study: Cards,
+  testrun: ListChecks,
 };
 // Where a Modal with `sheet` is a bottom sheet (app/mobile-ux.css, "Sheets").
 export const SHEET_MEDIA = "(max-width: 600px)";

@@ -21,6 +21,7 @@ import { HttpError, appUrl } from "./auth";
 import { pageRole, requireMember, requirePage, spaceRole } from "./permissions";
 import { studyDecks } from "./study-stats";
 import { studyOptimize } from "./study";
+import { testRunDetail, testRunList } from "./test-runs";
 import { command, database } from "./api";
 import { relatedData } from "./related-data";
 import { computedCells } from "./database";
@@ -1316,6 +1317,35 @@ const tools: Tool[] = [
     run: (async (user: Identity, args: { workspaceId: string; timeZone?: string }) => {
       await requireMember(user, args.workspaceId);
       return { decks: (await studyDecks(user, args.workspaceId, args.timeZone)).map((d) => ({ ...d, link: pageLink(d.pageId) })) };
+    }) as Tool["run"],
+  },
+  // Test plans (lib/test-runs.ts): reading runs and their reports only – an
+  // AI can't record results or mark tests as passed.
+  {
+    name: "list_test_runs",
+    title: "Runs of a test plan",
+    description:
+      "The runs of a test plan (a database of test cases), newest first: name, build, environment, tester, state (active or completed), when it started and completed, the count of passed, failed, blocked, skipped and not run cases, and the pass rate (passed ÷ (passed + failed + blocked), in percent, null when none of those).",
+    input: z.object({ pageId: id("Page ID of the test plan") }),
+    write: false,
+    thirdParty: true,
+    run: (async (user: Identity, args: { pageId: string }) => ({ ...(await testRunList(user, args.pageId)), link: pageLink(args.pageId) })) as Tool["run"],
+  },
+  {
+    name: "test_run_report",
+    title: "Report of a test run",
+    description:
+      "The report of one run of a test plan (runId from list_test_runs): counts per result, cases executed, the pass rate, every failed and blocked case with its actual output, defect link and requirement, the cases fixed and newly failing since the previous run, and the counts per suite. With cases: true also every case's copy (title, suite, steps, expected output …) as the run kept it when it started, and its result.",
+    input: z.object({
+      pageId: id("Page ID of the test plan"),
+      runId: z.string().max(60).describe("Run ID from list_test_runs"),
+      cases: z.boolean().optional().describe("Include every case of the run"),
+    }),
+    write: false,
+    thirdParty: true,
+    run: (async (user: Identity, args: { pageId: string; runId: string; cases?: boolean }) => {
+      const detail = await testRunDetail(user, args.pageId, args.runId);
+      return { run: detail.run, report: detail.report, ...(args.cases ? { cases: detail.cases } : {}), link: pageLink(args.pageId) };
     }) as Tool["run"],
   },
   // FSRS parameters (#344, lib/study.ts study.optimize / study.params):

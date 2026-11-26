@@ -18,6 +18,18 @@ const exact: Record<string, string> = {
   "Formulare sind auf dieser Instanz ausgeschaltet.": "Forms are switched off on this instance.",
   "Besprechungen sind auf dieser Instanz ausgeschaltet.": "Meetings are switched off on this instance.",
   "Skills sind auf dieser Instanz ausgeschaltet.": "Skills are switched off on this instance.",
+  "Testpläne sind auf dieser Instanz ausgeschaltet.": "Test plans are switched off on this instance.",
+  // Test runs (lib/test-runs.ts).
+  "Die Anforderungen müssen eine Datenbank in diesem Arbeitsbereich sein.": "The requirements must be a database in this workspace.",
+  "Testlauf nicht gefunden.": "Run not found.",
+  "Dieser Testlauf ist abgeschlossen.": "This run is completed.",
+  "Dieser Testlauf läuft noch.": "This run is still in progress.",
+  "Diese Person ist kein Mitglied des Arbeitsbereichs.": "This person is not a member of the workspace.",
+  "Wähle mindestens eine Suite mit Testfällen.": "Choose at least one suite with test cases.",
+  "Ein Testlauf kann höchstens 2.000 Testfälle enthalten.": "A run can hold up to 2,000 test cases.",
+  "Für ein fehlgeschlagenes Ergebnis brauchst du einen Link zum Fehler.": "A failed result needs a link to the defect.",
+  "Dieser Testfall gehört nicht zum Testlauf.": "This test case is not part of the run.",
+  "Das Ergebnis wurde inzwischen geändert. Bitte neu laden.": "The result was changed meanwhile. Please reload.",
   // Skills for AI assistants (lib/skills.ts).
   "Skill nicht gefunden.": "Skill not found.",
   "Skills bieten nur Eigentümer des Arbeitsbereichs an.": "Only owners of the workspace offer skills.",

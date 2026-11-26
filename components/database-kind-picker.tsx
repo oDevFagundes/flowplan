@@ -8,7 +8,7 @@ import { Select } from "./select";
 import { moduleShown, useHiddenModules } from "@/lib/feature-modules-client";
 
 export const DATABASE_KIND_KEY = "flowplan-database-kind";
-export type DatabaseChoice = "tasks" | "documents" | "contacts" | "flashcards" | "empty" | `template:${string}`;
+export type DatabaseChoice = "tasks" | "documents" | "contacts" | "flashcards" | "testplan" | "empty" | `template:${string}`;
 type Template = { id: string; name: string; kind: string };
 
 export function rememberedDatabaseKind(): DatabaseChoice {
@@ -16,7 +16,8 @@ export function rememberedDatabaseKind(): DatabaseChoice {
     const stored = localStorage.getItem(DATABASE_KIND_KEY) || "";
     // Flashcards switched off since (#378): the default kind instead.
     if (stored === "flashcards" && !moduleShown("flashcards")) return "tasks";
-    if (["tasks", "documents", "contacts", "flashcards", "empty"].includes(stored) || stored.startsWith("template:")) return stored as DatabaseChoice;
+    if (stored === "testplan" && !moduleShown("testplans")) return "tasks";
+    if (["tasks", "documents", "contacts", "flashcards", "testplan", "empty"].includes(stored) || stored.startsWith("template:")) return stored as DatabaseChoice;
   } catch {}
   return "tasks";
 }
@@ -26,18 +27,26 @@ export function rememberDatabaseKind(choice: DatabaseChoice) {
   } catch {}
 }
 // The fields of page.create for a choice.
-export function databaseChoicePayload(choice: DatabaseChoice) {
-  return choice.startsWith("template:") ? { templateId: choice.slice(9) } : { databaseKind: choice };
+export function databaseChoicePayload(choice: DatabaseChoice, requirementPage = "") {
+  if (choice.startsWith("template:")) return { templateId: choice.slice(9) };
+  return choice === "testplan" && requirementPage ? { databaseKind: choice, requirementPage } : { databaseKind: choice };
 }
 
 export function DatabaseKindPicker({
   workspaceId,
   value,
   onChange,
+  databases = [],
+  requirementPage = "",
+  onRequirementPage,
 }: {
   workspaceId: string;
   value: DatabaseChoice;
   onChange: (choice: DatabaseChoice, template?: Template) => void;
+  // A test plan: the databases its Requirement relation may point to.
+  databases?: { id: string; title: string }[];
+  requirementPage?: string;
+  onRequirementPage?: (pageId: string) => void;
 }) {
   const t = useT();
   const hiddenModules = useHiddenModules();
@@ -73,9 +82,21 @@ export function DatabaseKindPicker({
       label: t("Lernkarten", "Flashcards"),
       hint: t("Vorderseite, Rückseite, Tags – mit der Ansicht „Lernen“ und Wiederholung in Abständen", "Front, back, tags – with the view “Study” and spaced repetition"),
     },
+    {
+      id: "testplan" as const,
+      label: t("Testplan", "Test plan"),
+      hint: t(
+        "Testfälle in Suiten, je mit Anforderung – mit Testläufen, die jedes Ergebnis festhalten, und einem Bericht",
+        "Test cases in suites, each linked to a requirement – with runs that record every result, and a report",
+      ),
+    },
     { id: "empty" as const, label: t("Leer", "Empty"), hint: t("Nur ein Titel", "Only a title") },
-    // Flashcards switched off (#378): no such kind, unless it is chosen.
-  ].filter((kind) => kind.id !== "flashcards" || value === "flashcards" || !hiddenModules.includes("flashcards"));
+    // Flashcards or test plans switched off (#378): no such kind, unless it is chosen.
+  ].filter(
+    (kind) =>
+      (kind.id !== "flashcards" || value === "flashcards" || !hiddenModules.includes("flashcards")) &&
+      (kind.id !== "testplan" || value === "testplan" || !hiddenModules.includes("testplans")),
+  );
   const hint = kinds.find((kind) => kind.id === value)?.hint || (value.startsWith("template:") ? t("Eine deiner gespeicherten Datenbank-Vorlagen", "One of your saved database templates") : undefined);
   const hintId = useId();
   // "Art" as one select – the kinds, then the saved database templates –
@@ -117,6 +138,21 @@ export function DatabaseKindPicker({
         <small id={hintId} className="np-kind-hint">
           {hint}
         </small>
+      )}
+      {value === "testplan" && onRequirementPage && (
+        <>
+          <label className="np-row-label" htmlFor={`${hintId}-requirements`}>
+            {t("Anforderungen", "Requirements")}
+          </label>
+          <Select id={`${hintId}-requirements`} className="np-kind-select" value={requirementPage} onChange={(e) => onRequirementPage(e.target.value)}>
+            <option value="">{t("Später wählen", "Choose later")}</option>
+            {databases.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.title || t("Ohne Titel", "Untitled")}
+              </option>
+            ))}
+          </Select>
+        </>
       )}
     </div>
   );

@@ -1,0 +1,425 @@
+// Test runs (openspec/changes/add-test-plans): a test plan is a database
+// whose records are test cases (lib/database-setup.ts testPlanSetup). A run
+// keeps a copy of each case it includes, taken when it starts, and one
+// result per case; completing it saves the totals (as sprints keep their
+// velocity, lib/sprints.ts). The tables: lib/db.ts migrateTestRuns.
+//
+// Last result: an ordinary select property (fixed id "lastResult") that
+// this module writes after a result changes – the latest run's result for
+// the case, chosen by the option's position (TEST_RESULT_ORDER), so a
+// renamed or translated option keeps working. Written like sprint.complete
+// writes its property: straight into the row, without automations.
+import { z } from "zod";
+import { all, audit, id, one, run, nowText } from "./db";
+import { HttpError } from "./auth";
+import { requirePage } from "./permissions";
+import { hiddenRowIds } from "./row-access";
+import { requireUnlocked } from "./journal-extras";
+import { cellText } from "./cell-text";
+import { TEST_PLAN_FIELDS, TEST_RESULT_ORDER } from "./database-setup";
+import type { Field, Identity, Page } from "./types";
+
+export const TEST_STATUSES = ["passed", "failed", "blocked", "skipped"] as const;
+export type TestStatus = (typeof TEST_STATUSES)[number];
+export const TEST_ENVIRONMENTS = ["", "DEV", "TST", "ACC", "PRD"] as const;
+export const MAX_RUN_CASES = 2000;
+
+// What a run keeps of a case: its title and suite, and every property as
+// text in the order of the database (relations as the linked records'
+// titles), so Execute and the report never need the live record.
+export type CaseSnapshot = {
+  title: string;
+  suite: string;
+  fields: { id: string; name: string; type: Field["type"]; text: string; links?: { id: string; title: string }[] }[];
+};
+export type RunRow = {
+  id: string;
+  page_id: string;
+  workspace_id: string;
+  name: string;
+  build: string;
+  env: string;
+  tester_id: string | null;
+  state: "active" | "completed";
+  suites: string;
+  totals: string | null;
+  started_at: number;
+  completed_at: number | null;
+  created_by: string | null;
+  version: number;
+};
+type ResultRow = {
+  run_id: string;
+  row_id: string;
+  position: number;
+  snapshot: string;
+  status: TestStatus | null;
+  actual: string;
+  defect: string;
+  recorded_by: string | null;
+  recorded_at: number | null;
+  version: number;
+};
+export type Counts = Record<TestStatus | "notrun", number>;
+
+const fieldsOf = async (pageId: string) => JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", pageId))?.fields || "[]") as Field[];
+const emptyCounts = (): Counts => ({ passed: 0, failed: 0, blocked: 0, skipped: 0, notrun: 0 });
+export function countResults(statuses: (TestStatus | null)[]): Counts {
+  const c = emptyCounts();
+  for (const s of statuses) c[s || "notrun"]++;
+  return c;
+}
+// Passed ÷ (Passed + Failed + Blocked); skipped and not run are left out.
+export function passRate(c: Counts): number | null {
+  const judged = c.passed + c.failed + c.blocked;
+  return judged ? Math.round((c.passed / judged) * 100) : null;
+}
+const isProblem = (s: TestStatus | null) => s === "failed" || s === "blocked";
+
+// The Requirement relation of a new test plan (page.create).
+export async function setRequirementPage(pageId: string, target: string) {
+  const fields = await fieldsOf(pageId);
+  const field = fields.find((f) => f.id === TEST_PLAN_FIELDS.requirement && f.type === "relation");
+  if (!field) return;
+  field.relationPage = target;
+  await run("UPDATE databases SET fields=?,version=version+1 WHERE page_id=?", JSON.stringify(fields), pageId);
+}
+
+async function findRun(page: Page, runId: unknown) {
+  const r = await one<RunRow>("SELECT * FROM test_runs WHERE id=? AND page_id=?", z.string().max(60).parse(runId), page.id);
+  if (!r) throw new HttpError(404, "Testlauf nicht gefunden.");
+  return r;
+}
+const activeRun = (r: RunRow) => {
+  if (r.state !== "active") throw new HttpError(409, "Dieser Testlauf ist abgeschlossen.");
+};
+
+// The titles of linked records the person may read, per relation target.
+async function relationTitles(user: Identity, fields: Field[], rows: { cells: Record<string, unknown> }[]) {
+  const titles = new Map<string, Map<string, string>>();
+  for (const f of fields) {
+    if (f.type !== "relation" || !f.relationPage || titles.has(f.relationPage)) continue;
+    const wanted = new Set(rows.flatMap((r) => (Array.isArray(r.cells[f.id]) ? (r.cells[f.id] as string[]) : [])));
+    const found = new Map<string, string>();
+    titles.set(f.relationPage, found);
+    if (!wanted.size) continue;
+    try {
+      const target = await requirePage(user, f.relationPage);
+      const hidden = await hiddenRowIds(user, target);
+      const targetFields = await fieldsOf(target.id);
+      for (const r of await all<{ id: string; cells: string }>("SELECT id,cells FROM rows WHERE page_id=?", target.id))
+        if (wanted.has(r.id) && !hidden.has(r.id)) found.set(r.id, cellText((JSON.parse(r.cells) as Record<string, unknown>)[targetFields[0]?.id || "title"]) || "");
+    } catch {
+      // Not readable for this person: the copy keeps no titles.
+    }
+  }
+  return titles;
+}
+
+function snapshotOf(fields: Field[], cells: Record<string, unknown>, titles: Map<string, Map<string, string>>, names: Map<string, string>): CaseSnapshot {
+  const suite = fields.find((f) => f.id === TEST_PLAN_FIELDS.suite);
+  return {
+    title: cellText(cells[fields[0]?.id || "title"]),
+    suite: suite ? cellText(cells[suite.id]) : "",
+    fields: fields.map((f) => {
+      const value = cells[f.id];
+      if (f.type === "relation") {
+        const ids = Array.isArray(value) ? (value as string[]) : [];
+        const known = titles.get(f.relationPage || "") || new Map<string, string>();
+        const links = ids.filter((x) => known.has(x)).map((x) => ({ id: x, title: known.get(x) || "" }));
+        return { id: f.id, name: f.name, type: f.type, text: links.map((l) => l.title).join(", "), links };
+      }
+      if (f.type === "person") {
+        const ids = Array.isArray(value) ? (value as string[]) : typeof value === "string" && value ? [value] : [];
+        return { id: f.id, name: f.name, type: f.type, text: ids.map((x) => names.get(x) || "").filter(Boolean).join(", ") };
+      }
+      return { id: f.id, name: f.name, type: f.type, text: cellText(value) };
+    }),
+  };
+}
+
+// Last result of these cases: the newest run's result for each, or "Not run".
+export async function syncLastResult(pageId: string, rowIds: string[], userId: string | null) {
+  if (!rowIds.length) return;
+  const fields = await fieldsOf(pageId);
+  const field = fields.find((f) => f.id === TEST_PLAN_FIELDS.lastResult);
+  if (!field || field.type !== "select" || (field.options?.length || 0) < TEST_RESULT_ORDER.length) return;
+  for (const rowId of new Set(rowIds)) {
+    const latest = await one<{ status: TestStatus }>(
+      "SELECT r.status FROM test_results r JOIN test_runs t ON t.id=r.run_id WHERE r.page_id=? AND r.row_id=? AND r.status IS NOT NULL ORDER BY t.started_at DESC,t.id DESC LIMIT 1",
+      pageId,
+      rowId,
+    );
+    const option = field.options![TEST_RESULT_ORDER.indexOf(latest?.status || "notrun")];
+    const row = await one<{ cells: string }>("SELECT cells FROM rows WHERE id=? AND page_id=?", rowId, pageId);
+    if (!row) continue;
+    const cells = JSON.parse(row.cells) as Record<string, unknown>;
+    if (cells[field.id] === option) continue;
+    cells[field.id] = option;
+    await run("UPDATE rows SET cells=?,version=version+1,updated_at=?,updated_by=? WHERE id=?", JSON.stringify(cells), nowText(), userId, rowId);
+  }
+}
+
+const startInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  build: z.string().trim().max(80).default(""),
+  env: z.enum(TEST_ENVIRONMENTS).default(""),
+  testerId: z.string().max(60).optional(),
+  // Option names of Suite; "" is "No suite". Missing: every suite.
+  suites: z.array(z.string().max(200)).max(500).optional(),
+});
+
+export async function testRunCommand(user: Identity, page: Page, action: string, b: Record<string, unknown>) {
+  if (action === "testrun.start") {
+    const input = startInput.parse(b);
+    const tester = input.testerId || user.id;
+    if (!(await one("SELECT 1 FROM members WHERE workspace_id=? AND user_id=?", page.workspace_id, tester)))
+      throw new HttpError(400, "Diese Person ist kein Mitglied des Arbeitsbereichs.");
+    const fields = await fieldsOf(page.id);
+    const suiteField = fields.find((f) => f.id === TEST_PLAN_FIELDS.suite);
+    const order = suiteField?.options || [];
+    const hidden = await hiddenRowIds(user, page);
+    const chosen = input.suites ? new Set(input.suites) : null;
+    const rows = (await all<{ id: string; cells: string; position: number | null }>("SELECT id,cells,position FROM rows WHERE page_id=? ORDER BY position,created_at", page.id))
+      .filter((r) => !hidden.has(r.id))
+      .map((r, i) => ({ id: r.id, cells: JSON.parse(r.cells) as Record<string, unknown>, i }))
+      .map((r) => ({ ...r, suite: suiteField ? cellText(r.cells[suiteField.id]) : "" }))
+      .filter((r) => !chosen || chosen.has(r.suite));
+    if (!rows.length) throw new HttpError(400, "Wähle mindestens eine Suite mit Testfällen.");
+    if (rows.length > MAX_RUN_CASES) throw new HttpError(400, "Ein Testlauf kann höchstens 2.000 Testfälle enthalten.");
+    const rank = (suite: string) => {
+      const at = order.indexOf(suite);
+      return at < 0 ? order.length + (suite ? 0 : 1) : at;
+    };
+    rows.sort((a, c) => rank(a.suite) - rank(c.suite) || a.i - c.i);
+    const titles = await relationTitles(user, fields, rows);
+    const people = fields.some((f) => f.type === "person")
+      ? new Map((await all<{ id: string; name: string }>("SELECT u.id,u.name FROM users u JOIN members m ON m.user_id=u.id WHERE m.workspace_id=?", page.workspace_id)).map((u) => [u.id, u.name]))
+      : new Map<string, string>();
+    // Started after every earlier run of the plan, also within one millisecond.
+    const last = await one<{ at: number | null }>("SELECT MAX(started_at) AS at FROM test_runs WHERE page_id=?", page.id);
+    const startedAt = Math.max(Date.now(), Number(last?.at ?? 0) + 1);
+    const runId = id();
+    await run(
+      "INSERT INTO test_runs(id,workspace_id,page_id,name,build,env,tester_id,state,suites,started_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+      runId,
+      page.workspace_id,
+      page.id,
+      input.name,
+      input.build,
+      input.env,
+      tester,
+      "active",
+      JSON.stringify(input.suites ?? null),
+      startedAt,
+      user.id,
+    );
+    let position = 0;
+    for (const r of rows)
+      await run(
+        "INSERT INTO test_results(run_id,page_id,row_id,position,snapshot) VALUES(?,?,?,?,?)",
+        runId,
+        page.id,
+        r.id,
+        position++,
+        JSON.stringify(snapshotOf(fields, r.cells, titles, people)),
+      );
+    await audit(user.id, "testrun.start", page.id, `${input.name} (${rows.length})`);
+    return { id: runId, cases: rows.length };
+  }
+  if (action === "testrun.record") {
+    const r = await findRun(page, b.runId);
+    activeRun(r);
+    const input = z
+      .object({
+        rowId: z.string().max(60),
+        status: z.enum(TEST_STATUSES),
+        actual: z.string().max(10_000).default(""),
+        defect: z.union([z.literal(""), z.string().trim().url().max(2000)]).default(""),
+        version: z.number().int().optional(),
+      })
+      .parse(b);
+    if (input.status === "failed" && !input.defect) throw new HttpError(400, "Für ein fehlgeschlagenes Ergebnis brauchst du einen Link zum Fehler.");
+    const current = await one<ResultRow>("SELECT * FROM test_results WHERE run_id=? AND row_id=?", r.id, input.rowId);
+    if (!current) throw new HttpError(404, "Dieser Testfall gehört nicht zum Testlauf.");
+    if (input.version !== undefined && input.version !== current.version)
+      throw new HttpError(409, "Das Ergebnis wurde inzwischen geändert. Bitte neu laden.");
+    const at = Date.now();
+    await run(
+      "UPDATE test_results SET status=?,actual=?,defect=?,recorded_by=?,recorded_at=?,version=version+1 WHERE run_id=? AND row_id=?",
+      input.status,
+      input.actual,
+      input.defect,
+      user.id,
+      at,
+      r.id,
+      input.rowId,
+    );
+    await syncLastResult(page.id, [input.rowId], user.id);
+    return { rowId: input.rowId, status: input.status, recordedAt: at, recordedBy: user.id, version: current.version + 1 };
+  }
+  if (action === "testrun.complete") {
+    const r = await findRun(page, b.runId);
+    activeRun(r);
+    const statuses = await all<{ status: TestStatus | null }>("SELECT status FROM test_results WHERE run_id=?", r.id);
+    const totals = countResults(statuses.map((s) => s.status));
+    await run("UPDATE test_runs SET state='completed',totals=?,completed_at=?,version=version+1 WHERE id=?", JSON.stringify(totals), Date.now(), r.id);
+    await audit(user.id, "testrun.complete", page.id, r.name);
+    return { id: r.id, totals };
+  }
+  if (action === "testrun.reopen") {
+    const r = await findRun(page, b.runId);
+    if (r.state !== "completed") throw new HttpError(409, "Dieser Testlauf läuft noch.");
+    await run("UPDATE test_runs SET state='active',totals=NULL,completed_at=NULL,version=version+1 WHERE id=?", r.id);
+    await audit(user.id, "testrun.reopen", page.id, r.name);
+    return { id: r.id };
+  }
+  if (action === "testrun.update") {
+    const r = await findRun(page, b.runId);
+    const input = startInput.pick({ name: true, build: true, env: true }).partial().parse(b);
+    await run(
+      "UPDATE test_runs SET name=?,build=?,env=?,version=version+1 WHERE id=?",
+      input.name ?? r.name,
+      input.build ?? r.build,
+      input.env ?? r.env,
+      r.id,
+    );
+    return { id: r.id };
+  }
+  if (action === "testrun.delete") {
+    const r = await findRun(page, b.runId);
+    const rowIds = (await all<{ row_id: string }>("SELECT row_id FROM test_results WHERE run_id=? AND status IS NOT NULL", r.id)).map((x) => x.row_id);
+    await run("DELETE FROM test_results WHERE run_id=?", r.id);
+    await run("DELETE FROM test_runs WHERE id=?", r.id);
+    await syncLastResult(page.id, rowIds, user.id);
+    await audit(user.id, "testrun.delete", page.id, r.name);
+    return { ok: true };
+  }
+  throw new HttpError(400, "Unbekannte Aktion.");
+}
+
+// ---- Reading (GET /api/test-runs, /api/test-run; MCP) ----
+
+async function readablePlan(user: Identity, pageId: string) {
+  const page = await requirePage(user, pageId);
+  await requireUnlocked(user, page);
+  if (page.kind !== "database") throw new HttpError(400, "Keine Datenbank.");
+  return page;
+}
+async function namesOf(ids: (string | null)[]) {
+  const wanted = [...new Set(ids.filter((x): x is string => !!x))];
+  if (!wanted.length) return new Map<string, string>();
+  const rows = await all<{ id: string; name: string }>(`SELECT id,name FROM users WHERE id IN (${wanted.map(() => "?").join(",")})`, ...wanted);
+  return new Map(rows.map((u) => [u.id, u.name]));
+}
+function runOut(r: RunRow, names: Map<string, string>, counts: Counts, cases: number) {
+  return {
+    id: r.id,
+    name: r.name,
+    build: r.build,
+    env: r.env,
+    state: r.state,
+    tester: r.tester_id ? { id: r.tester_id, name: names.get(r.tester_id) || "" } : null,
+    suites: (JSON.parse(r.suites || "null") as string[] | null) ?? null,
+    startedAt: r.started_at,
+    completedAt: r.completed_at,
+    counts,
+    cases,
+    passRate: passRate(counts),
+  };
+}
+
+export async function testRunList(user: Identity, pageId: string) {
+  const page = await readablePlan(user, pageId);
+  const runs = await all<RunRow>("SELECT * FROM test_runs WHERE page_id=? ORDER BY started_at DESC,id DESC", page.id);
+  const live = await all<{ run_id: string; status: TestStatus | null; n: number }>(
+    "SELECT r.run_id,r.status,COUNT(*) AS n FROM test_results r JOIN test_runs t ON t.id=r.run_id WHERE t.page_id=? GROUP BY r.run_id,r.status",
+    page.id,
+  );
+  const names = await namesOf(runs.map((r) => r.tester_id));
+  return {
+    runs: runs.map((r) => {
+      const counts = r.totals ? ({ ...emptyCounts(), ...JSON.parse(r.totals) } as Counts) : emptyCounts();
+      if (!r.totals) for (const x of live.filter((x) => x.run_id === r.id)) counts[x.status || "notrun"] += Number(x.n);
+      return runOut(r, names, counts, Object.values(counts).reduce((a, n) => a + n, 0));
+    }),
+  };
+}
+
+type CaseOut = {
+  rowId: string;
+  position: number;
+  snapshot: CaseSnapshot;
+  status: TestStatus | null;
+  actual: string;
+  defect: string;
+  recordedBy: { id: string; name: string } | null;
+  recordedAt: number | null;
+  version: number;
+};
+
+// One run with its cases and its report. Cases hidden from the reader by
+// record permissions are left out, also from the report.
+export async function testRunDetail(user: Identity, pageId: string, runId: string) {
+  const page = await readablePlan(user, pageId);
+  const r = await findRun(page, runId);
+  const hidden = await hiddenRowIds(user, page);
+  const rows = (await all<ResultRow>("SELECT * FROM test_results WHERE run_id=? ORDER BY position", r.id)).filter((x) => !hidden.has(x.row_id));
+  const names = await namesOf([r.tester_id, ...rows.map((x) => x.recorded_by)]);
+  const cases: CaseOut[] = rows.map((x) => ({
+    rowId: x.row_id,
+    position: x.position,
+    snapshot: JSON.parse(x.snapshot) as CaseSnapshot,
+    status: x.status,
+    actual: x.actual,
+    defect: x.defect,
+    recordedBy: x.recorded_by ? { id: x.recorded_by, name: names.get(x.recorded_by) || "" } : null,
+    recordedAt: x.recorded_at,
+    version: x.version,
+  }));
+  const counts = countResults(cases.map((c) => c.status));
+  // The run before this one (by start), for what changed since.
+  const previous = await one<RunRow>(
+    "SELECT * FROM test_runs WHERE page_id=? AND (started_at<? OR (started_at=? AND id<?)) ORDER BY started_at DESC,id DESC LIMIT 1",
+    page.id,
+    r.started_at,
+    r.started_at,
+    r.id,
+  );
+  let comparison: { id: string; name: string; fixed: { rowId: string; title: string }[]; newFailures: { rowId: string; title: string }[] } | null = null;
+  if (previous) {
+    const before = new Map(
+      (await all<{ row_id: string; status: TestStatus | null }>("SELECT row_id,status FROM test_results WHERE run_id=?", previous.id)).map((x) => [x.row_id, x.status]),
+    );
+    comparison = {
+      id: previous.id,
+      name: previous.name,
+      fixed: cases.filter((c) => isProblem(before.get(c.rowId) ?? null) && c.status === "passed").map((c) => ({ rowId: c.rowId, title: c.snapshot.title })),
+      newFailures: cases.filter((c) => before.get(c.rowId) === "passed" && isProblem(c.status)).map((c) => ({ rowId: c.rowId, title: c.snapshot.title })),
+    };
+  }
+  const suites: { name: string; counts: Counts }[] = [];
+  for (const c of cases) {
+    let s = suites.find((x) => x.name === c.snapshot.suite);
+    if (!s) suites.push((s = { name: c.snapshot.suite, counts: emptyCounts() }));
+    s.counts[c.status || "notrun"]++;
+  }
+  const requirement = (c: CaseOut) => c.snapshot.fields.find((f) => f.id === TEST_PLAN_FIELDS.requirement)?.links || [];
+  const link = (c: CaseOut) => c.snapshot.fields.find((f) => f.id === TEST_PLAN_FIELDS.link)?.text || "";
+  return {
+    run: runOut(r, names, counts, cases.length),
+    cases,
+    report: {
+      counts,
+      executed: cases.length - counts.notrun,
+      total: cases.length,
+      passRate: passRate(counts),
+      problems: cases
+        .filter((c) => isProblem(c.status))
+        .sort((a, c) => (a.status === "failed" ? 0 : 1) - (c.status === "failed" ? 0 : 1) || a.position - c.position)
+        .map((c) => ({ rowId: c.rowId, title: c.snapshot.title, status: c.status, actual: c.actual, defect: c.defect, requirement: requirement(c), link: link(c) })),
+      comparison,
+      suites,
+    },
+  };
+}

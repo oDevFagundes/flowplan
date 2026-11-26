@@ -239,6 +239,10 @@ export const USER_REFERENCES: Record<string, MergeStrategy> = {
   "skills.created_by": "move",
   "skills.updated_by": "move",
   "skill_versions.saved_by": "move",
+  // Test runs (lib/test-runs.ts): who started a run, tests it and recorded a result.
+  "test_runs.tester_id": "move",
+  "test_runs.created_by": "move",
+  "test_results.recorded_by": "move",
   // The instance that claimed a step, not a person.
   "workflow_steps.claimed_by": "none",
 };

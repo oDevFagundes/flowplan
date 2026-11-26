@@ -30,6 +30,7 @@ export function moduleTexts(t: T): Record<FeatureModule, { label: string; descri
     forms: { label: t("Formulare", "Forms"), description: t("Die Ansicht „Formular“ mit Umfragen.", "The view “Form” with surveys.") },
     meetings: { label: t("Besprechungen", "Meetings"), description: t("Der Block „Besprechung“ und „Besprechungsnotiz anlegen“ im Journal.", "The “Meeting” block and “Create meeting note” in the journal.") },
     skills: { label: t("Skills", "Skills"), description: t("Anweisungen für KI-Assistenten, als Slash-Befehle über MCP.", "Instructions for AI assistants, as slash commands over MCP.") },
+    testplans: { label: t("Testpläne", "Test plans"), description: t("Die Datenbankart „Testplan“ und die Ansicht „Testläufe“ mit Bericht.", "The database kind “Test plan” and the view “Runs” with its report.") },
   };
 }
 

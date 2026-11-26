@@ -39,6 +39,7 @@ export const MODULE_OFF_TEXT: Record<FeatureModule, string> = {
   forms: "Formulare sind auf dieser Instanz ausgeschaltet.",
   meetings: "Besprechungen sind auf dieser Instanz ausgeschaltet.",
   skills: "Skills sind auf dieser Instanz ausgeschaltet.",
+  testplans: "Testpläne sind auf dieser Instanz ausgeschaltet.",
 };
 export const moduleOffError = (module: FeatureModule) => new HttpError(403, MODULE_OFF_TEXT[module]);
 
@@ -64,6 +65,7 @@ const COMMAND_PREFIXES: [string, FeatureModule][] = [
   ["journal.", "journal"],
   ["workflow.", "workflows"],
   ["skill.", "skills"],
+  ["testrun.", "testplans"],
 ];
 const COMMANDS: Record<string, FeatureModule> = {
   "whiteboard.sync": "whiteboards",
@@ -88,6 +90,7 @@ export function toolModule(name: string): FeatureModule | undefined {
   if (name.endsWith("_meeting_note")) return "meetings";
   if (/(^|_)workflows?(_|$)/.test(name)) return "workflows";
   if (/(^|_)skills?$/.test(name)) return "skills";
+  if (/(^|_)test_runs?(_|$)/.test(name)) return "testplans";
   return undefined;
 }
 
