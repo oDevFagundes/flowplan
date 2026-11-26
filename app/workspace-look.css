@@ -77,6 +77,15 @@
   line-height: 1.1;
   letter-spacing: -0.01em;
 }
+/* The signal colour, as the greeting's dot on the start page. */
+.look-preview-signal {
+  display: inline-block;
+  width: 0.22em;
+  height: 0.22em;
+  margin-left: 0.08em;
+  border-radius: 50%;
+  background: var(--signal);
+}
 .look-preview-page p {
   margin: 0;
 }
@@ -242,4 +251,26 @@
   font-size: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Brand presets (Team Resilience): a row of buttons with the brand's colours. */
+.look-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.look-preset.active {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.look-preset-swatches {
+  display: inline-flex;
+}
+.look-preset-swatches span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+}
+.look-preset-swatches span + span {
+  margin-left: -4px;
 }

@@ -1,0 +1,8 @@
+ResilienceDisplay – Team Resilience proprietary typeface
+
+Copyright (c) Team Resilience. All rights reserved.
+
+This typeface is the property of Team Resilience. It is not licensed under
+the SIL Open Font License and may not be redistributed, modified or used
+outside Team Resilience workspaces of this Flowplan instance. It is served
+only to workspaces whose appearance selects it.

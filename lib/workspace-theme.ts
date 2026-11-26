@@ -111,6 +111,13 @@ export const BACKGROUND_PRESETS = [
     light: { bg: "#fcf9f2", surface: "#f7f2e8", sidebar: "#f5efe3", hover: "#ede5d5", border: "#e5dbc7" },
     dark: { bg: "#1a1713", surface: "#221e19", sidebar: "#15130f", hover: "#2e2921", border: "#352f26" },
   },
+  // Team Resilience: the brand's warm off-white (#F7F1EC) with white cards,
+  // and Deep Indigo (#170632) in the dark.
+  {
+    id: "resilience",
+    light: { bg: "#f7f1ec", surface: "#fffaf6", sidebar: "#f5efea", hover: "#ebe3dd", border: "#ded8d5" },
+    dark: { bg: "#170632", surface: "#1f0c3f", sidebar: "#11042a", hover: "#2a1650", border: "#33205c" },
+  },
 ] as const satisfies readonly BackgroundPreset[];
 export type BackgroundId = (typeof BACKGROUND_PRESETS)[number]["id"];
 export const BACKGROUND_IDS = BACKGROUND_PRESETS.map((p) => p.id) as [BackgroundId, ...BackgroundId[]];
@@ -182,6 +189,18 @@ export function derivePalette(accent: string, mode: Mode, background: Background
   };
 }
 
+// The signal colour for one mode: as picked if it reads at 4.5:1 as text on
+// the mode's page, card and sidebar; otherwise darker (light) or lighter
+// (dark), the hue kept. #ff4d4d on the Team Resilience off-white becomes a
+// deeper red; on Deep Indigo it stays.
+export function signalColour(signal: string, mode: Mode, background: BackgroundId | string = "standard") {
+  const s = backgroundPreset(background)[mode];
+  const ok = (hex: string) => [s.bg, s.surface, s.sidebar].every((b) => contrast(hex, b) >= MIN_CONTRAST);
+  const picked = toHex(parseHex(signal));
+  if (ok(picked)) return picked;
+  return fitLightness(hexToOklch(picked), mode === "light" ? -0.005 : 0.005, ok).hex;
+}
+
 // ---- The accent beyond text: logo, favicon, default avatars (#277) ----
 
 // Flowplan's ink (--text in light mode), the dark alternative to white.
@@ -242,6 +261,9 @@ const fontRef = z
 export const workspaceThemeSchema = z
   .object({
     accent: hex.nullable().optional(),
+    // A brand's second colour (greeting dot, destructive actions …): set by
+    // a brand preset, made readable as text in each mode (signalColour).
+    signal: hex.nullable().optional(),
     background: z.enum(BACKGROUND_IDS).optional(),
     fonts: z
       .object({ ui: fontRef.optional(), display: fontRef.optional(), mono: fontRef.optional() })
@@ -251,10 +273,23 @@ export const workspaceThemeSchema = z
   .strict();
 export type WorkspaceTheme = z.infer<typeof workspaceThemeSchema>;
 
+// Ready-made looks an owner applies in one click (as a draft: they can
+// adjust it before saving). Team Resilience: brand colours and typefaces
+// from its style guide; the code face stays Flowplan's.
+export type BrandPreset = { id: string; name: string; theme: WorkspaceTheme };
+export const BRAND_PRESETS: BrandPreset[] = [
+  {
+    id: "team-resilience",
+    name: "Team Resilience",
+    theme: { accent: "#3626ef", signal: "#ff4d4d", background: "resilience", fonts: { ui: "resilience-text", display: "resilience-display" } },
+  },
+];
+
 // Without what equals the default; null when nothing is left.
 export function normalizeTheme(theme: WorkspaceTheme): WorkspaceTheme | null {
   const out: WorkspaceTheme = {};
   if (theme.accent) out.accent = theme.accent.toLowerCase();
+  if (theme.signal) out.signal = theme.signal.toLowerCase();
   if (theme.background && theme.background !== "standard") out.background = theme.background;
   const fonts: Partial<Record<FontSlot, string>> = {};
   for (const slot of FONT_SLOTS) {
@@ -333,6 +368,7 @@ export function themeVariables(theme: WorkspaceTheme | null, mode: Mode, fonts: 
       "--avatar-ink": avatar.ink,
     });
   }
+  if (theme.signal) vars["--signal"] = signalColour(theme.signal, mode, theme.background);
   for (const slot of FONT_SLOTS) {
     const ref = theme.fonts?.[slot];
     if (!ref || ref === DEFAULT_FONTS[slot]) continue;

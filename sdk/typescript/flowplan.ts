@@ -1633,7 +1633,8 @@ export type CommandWorkspaceTheme = {
   workspaceId: string;
   theme: {
     accent?: string | null;
-    background?: "standard" | "neutral" | "cool" | "sepia";
+    signal?: string | null;
+    background?: "standard" | "neutral" | "cool" | "sepia" | "resilience";
     fonts?: {
       ui?: string;
       display?: string;
@@ -1645,7 +1646,8 @@ export type CommandWorkspaceTheme = {
 export type CommandWorkspaceThemeResult = {
   theme: {
     accent?: string | null;
-    background?: "standard" | "neutral" | "cool" | "sepia";
+    signal?: string | null;
+    background?: "standard" | "neutral" | "cool" | "sepia" | "resilience";
     fonts?: {
       ui?: string;
       display?: string;

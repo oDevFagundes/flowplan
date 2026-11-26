@@ -215,6 +215,47 @@ test("the theme schema takes hex colours, preset ids and known font ids only", (
   assert.equal(theme.parseTheme(JSON.stringify({ accent: "nope" })), null);
 });
 
+test("a look may carry a signal colour; older looks without one still parse", () => {
+  assert.equal(theme.workspaceThemeSchema.parse({ signal: "#FF4D4D" }).signal, "#ff4d4d");
+  for (const bad of [{ signal: "red" }, { signal: "#f00" }, { signal: "#ff4d4d;}" }]) assert.equal(theme.workspaceThemeSchema.safeParse(bad).success, false, JSON.stringify(bad));
+  assert.deepEqual(theme.normalizeTheme({ signal: "#FF4D4D" }), { signal: "#ff4d4d" });
+  assert.deepEqual(theme.parseTheme(JSON.stringify({ accent: "#0f766e", background: "sepia" })), { accent: "#0f766e", background: "sepia" });
+  // No signal: Flowplan's own stays (no variable).
+  assert.ok(!("--signal" in theme.themeVariables({ accent: "#0f766e" }, "light")));
+});
+
+test("the signal colour reads at 4.5:1 as text: Team Resilience red darker on the off-white, as picked on Deep Indigo", () => {
+  const bg = theme.backgroundPreset("resilience");
+  const light = theme.signalColour("#ff4d4d", "light", "resilience");
+  assert.notEqual(light, "#ff4d4d");
+  for (const s of [bg.light.bg, bg.light.surface, bg.light.sidebar]) assert.ok(theme.contrast(light, s) >= 4.5, `light on ${s}`);
+  const hue = (h: string) => theme.hexToOklch(h).h;
+  assert.ok(Math.abs(hue(light) - hue("#ff4d4d")) < 3, "the hue stays");
+  assert.equal(theme.signalColour("#ff4d4d", "dark", "resilience"), "#ff4d4d");
+  // Every preset, both modes.
+  for (const preset of theme.BACKGROUND_PRESETS)
+    for (const mode of ["light", "dark"] as const) {
+      const c = theme.signalColour("#ff4d4d", mode, preset.id);
+      for (const s of [preset[mode].bg, preset[mode].surface, preset[mode].sidebar]) assert.ok(theme.contrast(c, s) >= 4.5, `${preset.id} ${mode}`);
+    }
+  assert.match(theme.themeCss({ theme: { signal: "#ff4d4d", background: "resilience" }, fonts: [] }, theme.appFontUrl), /html:root\[data-theme="dark"\]\{[^}]*--signal:#ff4d4d/);
+});
+
+test("the Team Resilience preset: brand accent, background, signal and typefaces, a valid look as it stands", () => {
+  const preset = theme.BRAND_PRESETS.find((p) => p.id === "team-resilience")!;
+  assert.deepEqual(theme.workspaceThemeSchema.parse(preset.theme), preset.theme);
+  assert.deepEqual(theme.normalizeTheme(preset.theme), preset.theme);
+  assert.equal(preset.theme.fonts?.mono, undefined, "the code face stays Flowplan's");
+  const css = theme.themeCss({ theme: preset.theme, fonts: [] }, theme.appFontUrl);
+  assert.match(css, /html:root\{[^}]*--blue:#3626ef/);
+  assert.match(css, /--bg:#f7f1ec/);
+  assert.match(css, /html:root\[data-theme="dark"\]\{[^}]*--bg:#170632/);
+  assert.match(css, /--font-ui:"ResilienceText"/);
+  assert.match(css, /--font-display:"ResilienceDisplay"/);
+  assert.ok(css.includes('url("/fonts/theme/resilience-display-600-normal.woff2")'));
+  assert.ok(!/inter|lora|plex/i.test(css), "no other bundled face");
+});
+
 test("the default look writes no CSS; a look sets variables for light and dark and only the faces it uses", () => {
   assert.equal(theme.themeCss(null, theme.appFontUrl), "");
   assert.equal(theme.themeCss({ theme: null, fonts: [] }, theme.appFontUrl), "");
@@ -258,11 +299,36 @@ test("every bundled face has its files and licence; nothing else lies in public/
   for (const name of present.filter((n) => n.endsWith(".woff2"))) assert.ok(listed.has(name), `${name} not in the catalogue`);
   const licences = present.filter((n) => n.startsWith("LICENSE-"));
   assert.equal(licences.length, catalogue.BUNDLED_FONTS.filter((f) => !f.builtin).length);
-  for (const name of licences) assert.match(readFileSync(join(FONT_DIR, name), "utf8"), /SIL Open Font License, Version 1\.1/);
+  // OFL for every face, except the Team Resilience brand faces: a
+  // proprietary notice, named after the face.
+  const proprietary = new Set(catalogue.BUNDLED_FONTS.filter((f) => f.licence === "proprietary").map((f) => `LICENSE-${f.name}.txt`));
+  assert.ok(proprietary.size >= 2);
+  for (const name of proprietary) assert.ok(licences.includes(name), `${name} missing`);
+  for (const name of licences) {
+    const text = readFileSync(join(FONT_DIR, name), "utf8");
+    if (proprietary.has(name)) assert.match(text, /Team Resilience proprietary typeface/, name);
+    else assert.match(text, /SIL Open Font License, Version 1\.1/, name);
+  }
   assert.ok(catalogue.BUNDLED_FONTS.length >= 18);
   // The handwriting and ink faces are not part of it (lib/ink/fonts.ts).
   assert.ok(!catalogue.BUNDLED_FONT_IDS.some((f) => /caveat|patrick/.test(f)));
   assert.ok(existsSync("public/fonts.css") && !readFileSync("public/fonts.css", "utf8").includes("/fonts/theme/"), "fonts.css loads no theme face");
+});
+
+test("the Team Resilience faces: static cuts, one file each, without a unicode-range", () => {
+  const text = catalogue.bundledFontFaces("resilience-text");
+  const rules = text.split("\n");
+  assert.equal(rules.length, 4);
+  for (const weight of ["400", "500", "600", "700"]) assert.ok(text.includes(`font-weight:${weight};src:url("/fonts/theme/resilience-text-${weight}-normal.woff2")`), weight);
+  assert.ok(!text.includes("unicode-range"));
+  assert.equal(catalogue.bundledFontFaces("resilience-display").split("\n").length, 2);
+  for (const rule of [...rules, ...catalogue.bundledFontFaces("resilience-display").split("\n")]) {
+    const file = /theme\/([^"]+)"/.exec(rule)![1];
+    assert.ok(existsSync(join(FONT_DIR, file)), file);
+  }
+  assert.match(catalogue.fontStack("ui", "resilience-text")!, /^"ResilienceText", ui-sans-serif/);
+  // Subset faces keep their latin / latin-ext split.
+  assert.equal(catalogue.bundledFontFaces("inter").split("\n").filter((r) => r.includes("unicode-range")).length, 4);
 });
 
 // ---- Font files ----

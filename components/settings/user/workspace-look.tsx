@@ -14,6 +14,7 @@ import { api } from "../../ui";
 import { idempotencyHeaders } from "@/lib/idempotency-key";
 import {
   BACKGROUND_PRESETS,
+  BRAND_PRESETS,
   appFontUrl,
   backgroundPreset,
   derivePalette,
@@ -33,9 +34,9 @@ import { PublishButton } from "../../marketplace";
 // A few accents to start from; any other colour through the picker.
 const SWATCHES = ["#3b3fd8", "#2563eb", "#0e7490", "#0f766e", "#15803d", "#a16207", "#c2410c", "#be123c", "#be185d", "#7c3aed", "#475569"];
 // Flowplan's own colours (app/globals.css), for the preview of the default.
-const DEFAULT_COLOURS: Record<Mode, { text: string; muted: string; blue: string; blueLight: string; onAccent: string }> = {
-  light: { text: "#1d1c22", muted: "#6f6b78", blue: "#3b3fd8", blueLight: "#ecebfc", onAccent: "#ffffff" },
-  dark: { text: "#ecebf1", muted: "#8e8a98", blue: "#959bff", blueLight: "#2a2a55", onAccent: "#121117" },
+const DEFAULT_COLOURS: Record<Mode, { text: string; muted: string; blue: string; blueLight: string; onAccent: string; signal: string }> = {
+  light: { text: "#1d1c22", muted: "#6f6b78", blue: "#3b3fd8", blueLight: "#ecebfc", onAccent: "#ffffff", signal: "#f0663a" },
+  dark: { text: "#ecebf1", muted: "#8e8a98", blue: "#959bff", blueLight: "#2a2a55", onAccent: "#121117", signal: "#ff8a5c" },
 };
 
 const sameTheme = (a: WorkspaceTheme | null, b: WorkspaceTheme | null) => JSON.stringify(normalizeTheme(a ?? {})) === JSON.stringify(normalizeTheme(b ?? {}));
@@ -125,6 +126,24 @@ export default function WorkspaceLookSection() {
           <LookPreview theme={draft} fonts={look.fonts} mode="light" label={t("Hell", "Light")} />
           <LookPreview theme={draft} fonts={look.fonts} mode="dark" label={t("Dunkel", "Dark")} />
         </div>
+        <SettingRow label={t("Vorlagen", "Presets")} description={t("Farben und Schriften einer Marke auf einmal – vor dem Speichern noch anpassbar.", "A brand's colours and typefaces in one go – still adjustable before saving.")} wide>
+          <div className="look-presets">
+            {BRAND_PRESETS.map((p) => {
+              const active = sameTheme(draft, p.theme);
+              return (
+                <button key={p.id} type="button" className={`button compact look-preset${active ? " active" : ""}`} aria-pressed={active} disabled={!owner} onClick={() => setDraft(p.theme)}>
+                  <span className="look-preset-swatches" aria-hidden>
+                    <span style={{ background: p.theme.accent ?? undefined }} />
+                    <span style={{ background: p.theme.signal ?? undefined }} />
+                    <span style={{ background: backgroundPreset(p.theme.background).light.bg }} />
+                    <span style={{ background: backgroundPreset(p.theme.background).dark.bg }} />
+                  </span>
+                  {p.name}
+                </button>
+              );
+            })}
+          </div>
+        </SettingRow>
         <SettingRow label={t("Akzentfarbe", "Accent colour")} description={t("Für Links, Schaltflächen, Auswahl und Markierungen.", "For links, buttons, selections and highlights.")} wide>
           <div className="look-accent">
             <div className="look-swatches" role="radiogroup" aria-label={t("Akzentfarbe", "Accent colour")}>
@@ -271,7 +290,15 @@ export default function WorkspaceLookSection() {
 
 type Say = (de: string, en: string) => string;
 function backgroundName(id: string, t: Say) {
-  return id === "neutral" ? t("Neutral", "Neutral") : id === "cool" ? t("Kühl", "Cool") : id === "sepia" ? t("Sepia", "Sepia") : t("Standard (warm)", "Standard (warm)");
+  return id === "neutral"
+    ? t("Neutral", "Neutral")
+    : id === "cool"
+      ? t("Kühl", "Cool")
+      : id === "sepia"
+        ? t("Sepia", "Sepia")
+        : id === "resilience"
+          ? t("Team Resilience", "Team Resilience")
+          : t("Standard (warm)", "Standard (warm)");
 }
 function slotLabel(slot: FontSlot, t: Say) {
   return slot === "ui" ? t("Schrift der Oberfläche", "Interface font") : slot === "display" ? t("Schrift für Überschriften", "Heading font") : t("Schrift für Code", "Code font");
@@ -335,6 +362,7 @@ function LookPreview({ theme, fonts, mode, label }: { theme: WorkspaceTheme; fon
     "--blue": vars["--blue"] ?? base.blue,
     "--blue-light": vars["--blue-light"] ?? base.blueLight,
     "--on-accent": vars["--on-accent"] ?? base.onAccent,
+    "--signal": vars["--signal"] ?? base.signal,
     "--font-ui": vars["--font-ui"] ?? fontStack("ui", DEFAULT_FONTS.ui),
     "--font-display": vars["--font-display"] ?? fontStack("display", DEFAULT_FONTS.display),
     "--font-mono": vars["--font-mono"] ?? fontStack("mono", DEFAULT_FONTS.mono),
@@ -351,7 +379,10 @@ function LookPreview({ theme, fonts, mode, label }: { theme: WorkspaceTheme; fon
         <span className="look-preview-item">{t("Aufgaben", "Tasks")}</span>
       </div>
       <div className="look-preview-page">
-        <span className="look-preview-title">{t("Frühjahrsplanung", "Spring planning")}</span>
+        <span className="look-preview-title">
+          {t("Frühjahrsplanung", "Spring planning")}
+          <span className="look-preview-signal" aria-hidden />
+        </span>
         <p>{t("Nächste Schritte und Termine", "Next steps and dates")}</p>
         <span className="look-preview-link">{t("Zur Roadmap", "Open the roadmap")}</span>
         <code>{"const ready = true;"}</code>

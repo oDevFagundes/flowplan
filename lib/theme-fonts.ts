@@ -22,12 +22,18 @@ export type BundledFont = {
   faces: Face[];
   // Flowplan's own faces (already in fonts.css) and the system's fonts.
   builtin?: boolean;
+  // Every bundled face is SIL OFL, except the Team Resilience brand faces
+  // (proprietary, for Team Resilience workspaces only; see DESIGN.md).
+  licence?: "ofl" | "proprietary";
 };
 
 const variable = (prefix: string, weight: string, italic = true): Face[] => [
   { style: "normal", weight, file: `${prefix}-{subset}-wght-normal` },
   ...(italic ? [{ style: "italic" as const, weight, file: `${prefix}-{subset}-wght-italic` }] : []),
 ];
+
+// Static cuts delivered as one file per weight (no latin/latin-ext split).
+const staticFaces = (prefix: string, weights: string[]): Face[] => weights.map((weight) => ({ style: "normal", weight, file: `${prefix}-${weight}-normal` }));
 
 export const SYSTEM_FONT = "system";
 export const BUNDLED_FONTS: BundledFont[] = [
@@ -61,6 +67,9 @@ export const BUNDLED_FONTS: BundledFont[] = [
   },
   { id: "fira-code", name: "Fira Code", category: "mono", faces: variable("fira-code", "300 700", false) },
   { id: "source-code-pro", name: "Source Code Pro", category: "mono", faces: variable("source-code-pro", "200 900") },
+  // Team Resilience brand faces: static cuts, one file each (no subsets).
+  { id: "resilience-text", name: "ResilienceText", category: "sans", licence: "proprietary", faces: staticFaces("resilience-text", ["400", "500", "600", "700"]) },
+  { id: "resilience-display", name: "ResilienceDisplay", category: "sans", licence: "proprietary", faces: staticFaces("resilience-display", ["600", "700"]) },
 ];
 export const BUNDLED_FONT_IDS = BUNDLED_FONTS.map((f) => f.id);
 export const bundledFont = (id: string | null | undefined) => BUNDLED_FONTS.find((f) => f.id === id);
@@ -104,24 +113,27 @@ const LATIN = "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U
 const LATIN_EXT = "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF";
 export const FONT_DIR = "/fonts/theme";
 
+// A face's files: one per subset, or a single file when the name has no
+// "{subset}" (static brand cuts) – then without a unicode-range.
+const SUBSETS = [
+  ["latin", LATIN],
+  ["latin-ext", LATIN_EXT],
+] as const;
+const faceFiles = (face: Face): { file: string; range?: string }[] =>
+  face.file.includes("{subset}") ? SUBSETS.map(([subset, range]) => ({ file: face.file.replace("{subset}", subset), range })) : [{ file: face.file }];
+
 // The @font-face rules of a bundled face (none for the built-in ones).
 export function bundledFontFaces(id: string) {
   const font = bundledFont(id);
   if (!font) return "";
   return font.faces
     .flatMap((face) =>
-      (
-        [
-          ["latin", LATIN],
-          ["latin-ext", LATIN_EXT],
-        ] as const
-      ).map(
-        ([subset, range]) =>
-          `@font-face{font-family:"${font.name}";font-style:${face.style};font-display:swap;font-weight:${face.weight};src:url("${FONT_DIR}/${face.file.replace("{subset}", subset)}.woff2") format("woff2");unicode-range:${range}}`,
+      faceFiles(face).map(
+        ({ file, range }) =>
+          `@font-face{font-family:"${font.name}";font-style:${face.style};font-display:swap;font-weight:${face.weight};src:url("${FONT_DIR}/${file}.woff2") format("woff2")${range ? `;unicode-range:${range}` : ""}}`,
       ),
     )
     .join("\n");
 }
 // Every file of public/fonts/theme the catalogue names (tests check both ways).
-export const bundledFontFiles = () =>
-  BUNDLED_FONTS.flatMap((f) => f.faces.flatMap((face) => ["latin", "latin-ext"].map((subset) => `${face.file.replace("{subset}", subset)}.woff2`)));
+export const bundledFontFiles = () => BUNDLED_FONTS.flatMap((f) => f.faces.flatMap((face) => faceFiles(face).map(({ file }) => `${file}.woff2`)));

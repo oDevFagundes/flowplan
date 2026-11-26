@@ -66,6 +66,14 @@ Regeln:
   nutzen `font-variant-numeric: tabular-nums`.
 - Die Seitenoption „Serif“ im Editor bleibt Georgia (Lesetext des Nutzers,
   kein Markenelement).
+- **Ausnahme Team Resilience:** Die Schriften **ResilienceText** (400–700)
+  und **ResilienceDisplay** (600, 700) in `public/fonts/theme/` sind
+  proprietär (nicht SIL OFL), gehören Team Resilience und sind nur für
+  Arbeitsbereiche von Team Resilience gedacht. Sie sind im Katalog
+  (`lib/theme-fonts.ts`) als `licence: "proprietary"` markiert, liegen mit
+  einem Hinweis `LICENSE-Resilience*.txt` bei und werden nur geladen, wenn
+  das Erscheinungsbild eines Arbeitsbereichs sie wählt. Nie in einen
+  Upstream-Beitrag übernehmen.
 
 ## Logo
 
