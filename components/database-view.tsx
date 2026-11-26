@@ -232,6 +232,7 @@ import { DraftInput } from "./draft-input";
 import dynamic from "next/dynamic";
 import { loadView } from "@/components/view-fallback";
 import { rememberViewShape, ViewSkeleton } from "./skeleton";
+import { TEST_PLAN_FIELDS } from "@/lib/database-setup";
 import { showToast, showUndo, toastSerial, undoShownSince } from "./toast";
 import { colorLabel } from "./color-label";
 import { OptionColorList } from "./option-color-list";
@@ -2217,6 +2218,31 @@ export default function DatabaseView({
     );
     return !!saved;
   }
+  // Test plans (lib/test-runs.ts): "Neue Suite" adds an option to Suite and
+  // shows empty suites in the views grouped by it, so the new suite appears
+  // as a group at once and takes its first test cases there.
+  const testPlanSuite = fields.find((f) => f.id === TEST_PLAN_FIELDS.suite && f.type === "select" && hasOwnOptions(f));
+  const isTestPlan = !!testPlanSuite && fields.some((f) => f.id === TEST_PLAN_FIELDS.lastResult);
+  const [newSuite, setNewSuite] = useState<string | null>(null);
+  const [newSuiteError, setNewSuiteError] = useState("");
+  async function addSuite(name: string) {
+    const current = databaseRef.current;
+    const suite = current.fields.find((x) => x.id === TEST_PLAN_FIELDS.suite);
+    if (!suite) return false;
+    if (suite.options?.some((o) => foldOption(o) === foldOption(name))) {
+      setNewSuiteError(t(`Die Suite „${name}“ gibt es schon.`, `The suite “${name}” already exists.`));
+      return false;
+    }
+    const saved = await updateSchema(
+      current.fields.map((x) => (x.id === suite.id ? { ...x, options: [...(x.options || []), name] } : x)),
+      current.views.map((v) =>
+        v.groupBy === suite.id ? { ...v, groupSettings: { sort: "manual" as const, collapsed: [], ...v.groupSettings, hideEmpty: false } } : v,
+      ),
+      undefined,
+      Math.max(current.version, expectedVersion.current),
+    );
+    return !!saved;
+  }
   // The search of select and multi-select values; creating only for people
   // who may change the properties.
   const optionPicker = (f: Field) => ({
@@ -3518,6 +3544,57 @@ export default function DatabaseView({
               >
                 <UploadSimple size={17} />
               </button>
+              {isTestPlan && optionsEditable && (view.type === "table" || view.type === "list" || view.type === "board") && (
+                <button
+                  className="button compact"
+                  onClick={() => {
+                    setNewSuiteError("");
+                    setNewSuite("");
+                  }}
+                >
+                  <Plus size={16} />
+                  {t("Neue Suite", "New suite")}
+                </button>
+              )}
+              <Modal open={newSuite !== null} onClose={() => setNewSuite(null)} title={t("Neue Suite", "New suite")}>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const name = (newSuite || "").trim();
+                    if (!name) return;
+                    if (await addSuite(name)) setNewSuite(null);
+                  }}
+                >
+                  <label>
+                    {t("Name", "Name")}
+                    <input
+                      required
+                      autoFocus
+                      maxLength={200}
+                      placeholder={t("z. B. Reklamation erfassen", "e.g. Complaint intake")}
+                      value={newSuite || ""}
+                      onChange={(e) => {
+                        setNewSuite(e.target.value);
+                        setNewSuiteError("");
+                      }}
+                    />
+                  </label>
+                  <p className="muted">
+                    {t(
+                      "Eine Suite fasst Testfälle zusammen. Beim Start eines Testlaufs wählst du, welche Suiten er enthält.",
+                      "A suite groups test cases. When you start a run, you choose which suites it includes.",
+                    )}
+                  </p>
+                  {newSuiteError && (
+                    <p className="testrun-error" role="alert">
+                      {newSuiteError}
+                    </p>
+                  )}
+                  <button className="button primary" disabled={schemaBusy}>
+                    {t("Suite anlegen", "Create suite")}
+                  </button>
+                </form>
+              </Modal>
               <button
                 className="button primary compact"
                 onClick={() => createRow()}

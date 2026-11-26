@@ -40,7 +40,15 @@ All of them SHALL be ordinary database fields. People can rename, hide, reorder 
 - **THEN** the field is saved like in any other database, and runs started afterwards copy its value with each case
 
 ### Requirement: Suites
-A suite SHALL be an option of the Suite field. Adding an option adds a suite, and renaming an option renames the suite in the table views. A test case without a suite SHALL belong to "No suite".
+A suite SHALL be an option of the Suite field. A test plan SHALL offer a New suite button that adds one. Adding an option adds a suite, and renaming an option renames the suite in the table views. A test case without a suite SHALL belong to "No suite".
+
+#### Scenario: Add a suite with the New suite button
+- **WHEN** a person who may change the plan's properties selects New suite in a table, list or board view of a test plan and enters "Closing and reporting"
+- **THEN** "Closing and reporting" is added as an option of Suite, the views grouped by Suite show it as an empty group at once, and test cases can be added to it there
+
+#### Scenario: A suite that already exists
+- **WHEN** a person enters a suite name that already exists (ignoring case)
+- **THEN** no suite is added and the dialog says that the suite already exists
 
 #### Scenario: Cases without a suite
 - **WHEN** a test case has an empty Suite
