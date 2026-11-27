@@ -7,12 +7,24 @@
     {
       "de": "Testläufe: Starte einen Lauf für einen Build und eine Umgebung, halte je Testfall Bestanden, Fehlgeschlagen, Blockiert oder Übersprungen fest (auch mit den Tasten P, F, B, S) und sieh am Ende einen Bericht mit Erfolgsquote und den Änderungen seit dem letzten Lauf.",
       "en": "Test runs: start a run for a build and an environment, record Passed, Failed, Blocked or Skipped for each test case (also with the keys P, F, B, S), and get a report with the pass rate and the changes since the previous run."
+    },
+    {
+      "de": "Automatisierte Tests: Pipelines senden JUnit-Berichte (Playwright, pytest, Jest, Cypress, .NET …) an einen Testplan – mit einem eigenen Token nur für Testergebnisse; Tests finden ihren Testfall über die ID im Namen (TC-12).",
+      "en": "Automated tests: pipelines send JUnit reports (Playwright, pytest, Jest, Cypress, .NET …) to a test plan – with a token of its own that can only send test results; tests find their case by the ID in their name (TC-12)."
+    },
+    {
+      "de": "Testpläne können ihre GitHub-Actions- oder Azure-Pipelines-Pipeline aus Flowplan starten, und KI-Assistenten richten automatisierte Tests über MCP ein (Anleitung, Testfälle, Prüfung der Verknüpfung).",
+      "en": "Test plans can start their GitHub Actions or Azure Pipelines pipeline from Flowplan, and AI assistants set up automated tests over MCP (setup guide, test cases, checking the link)."
     }
   ],
   "improvements": [
     {
       "de": "Das letzte Ergebnis jedes Testfalls steht als Eigenschaft im Testplan – zum Filtern, Gruppieren und für Dashboards.",
       "en": "Each test case's last result is a property of the test plan, for filters, grouping and dashboards."
+    },
+    {
+      "de": "Testläufe zeigen, was aus einer Pipeline kam, wackelige Tests (erst beim Wiederholen bestanden) und Tests ohne Testfall; Testfälle haben eine ID und lassen sich nach manuell oder automatisiert auswählen.",
+      "en": "Test runs show what came from a pipeline, flaky tests (passed only on a retry) and tests without a test case; test cases have an ID and runs can take only manual or only automated cases."
     }
   ]
 }

@@ -31,6 +31,18 @@ services:
       - traefik.http.routers.flowplan-mcp.middlewares=sso-strip-identity@file
       - traefik.http.routers.flowplan-mcp.service=flowplan-mcp
       - traefik.http.services.flowplan-mcp.loadbalancer.server.port=3000
+      # Test results from CI pipelines outside the login wall too (they can't
+      # sign in with Keycloak): exactly this one path, never a prefix. It only
+      # takes a Test results token for one test plan (Bearer fpr_…, lib/test-
+      # result-tokens.ts) and ignores cookies and X-Auth-Request-* headers;
+      # sso-strip-identity removes those headers anyway. Same service as MCP.
+      - traefik.http.routers.flowplan-testimport.rule=Host(`flowplan.odevfagundes.com`) && Path(`/api/test-runs/import`)
+      - traefik.http.routers.flowplan-testimport.priority=1000
+      - traefik.http.routers.flowplan-testimport.entrypoints=https
+      - traefik.http.routers.flowplan-testimport.tls=true
+      - traefik.http.routers.flowplan-testimport.tls.certresolver=letsencrypt
+      - traefik.http.routers.flowplan-testimport.middlewares=sso-strip-identity@file
+      - traefik.http.routers.flowplan-testimport.service=flowplan-mcp
     environment:
       FLOWPLAN_DATA_DIR: /app/data
       # Public address, e.g. https://flowplan.odevfagundes.com (no trailing slash).
