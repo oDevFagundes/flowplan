@@ -444,3 +444,90 @@ test("a Test results token: made for one plan, listed and revoked, refused every
   await run("DELETE FROM pages WHERE id=?", p);
   assert.equal(await one("SELECT 1 FROM test_result_tokens WHERE id=?", again.id), undefined);
 });
+
+test("import: a pipeline's report makes a CI run, fills a tester's run, and is refused without the plan's token", async () => {
+  const { POST } = await import("../app/api/test-runs/import/handler");
+  const p = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "Imported plan", databaseKind: "testplan" })).id as string;
+  const prefix = (await database(p)).fields.find((f) => f.id === "key")!.prefix!;
+  const rowIds: string[] = [];
+  for (let i = 1; i <= 40; i++) rowIds.push((await act({ action: "row.create", pageId: p, cells: { title: `Case ${i}`, suite: i <= 20 ? "Suite 1" : "" } })).id as string);
+  const number = async (rowId: string) => (await one<{ number: number }>("SELECT number FROM rows WHERE id=?", rowId))!.number;
+  const { token } = await act({ action: "token.create", name: "Pipeline", scope: "testresults", pageId: p }, tester);
+  const send = async (body: string, query: string, headers: Record<string, string> = { authorization: `Bearer ${token}` }) => {
+    const response = await POST(new Request(`https://flowplan.example.test/api/test-runs/import?page=${p}${query}`, { method: "POST", headers: { "content-type": "application/xml", ...headers }, body }));
+    return { status: response.status, body: (await response.json()) as any };
+  };
+  const report = async (cases: { rowId: string; status?: "passed" | "failed" | "skipped" }[], extra = "") => {
+    const parts = [];
+    for (const c of cases) {
+      const n = await number(c.rowId);
+      const inner = c.status === "failed" ? `<failure message="expected 400, got 500">stack ${n}</failure>` : c.status === "skipped" ? "<skipped/>" : "";
+      parts.push(`<testcase classname="plan.spec.ts" name="${prefix}-${n} case ${n}">${inner}</testcase>`);
+    }
+    return `<testsuites><testsuite name="plan">${parts.join("")}${extra}</testsuite></testsuites>`;
+  };
+
+  // 38 of 40 tests match; the 2 others are named in the answer.
+  const unknown = `<testcase classname="x" name="smoke without an ID"/><testcase classname="x" name="JIRA-7 is not ours"/>`;
+  const first = await send(
+    await report(rowIds.slice(0, 38).map((rowId, i) => ({ rowId, status: i === 0 ? "failed" : i === 1 ? "skipped" : "passed" })), unknown),
+    "&name=Nightly&build=1.6.0%2B512&env=tst&pipeline=GitHub%20Actions&job=https%3A%2F%2Fgithub.com%2Facme%2Fapp%2Factions%2Fruns%2F1",
+  );
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.deepEqual([first.body.recorded, first.body.passed, first.body.failed, first.body.skipped], [38, 36, 1, 1]);
+  assert.deepEqual(first.body.unmatched, ["x › smoke without an ID", "x › JIRA-7 is not ours"]);
+  const ciRun = await one<{ name: string; build: string; env: string; source: string; pipeline: string; tester_id: string }>("SELECT * FROM test_runs WHERE id=?", first.body.run);
+  assert.deepEqual([ciRun!.name, ciRun!.build, ciRun!.env, ciRun!.source, ciRun!.tester_id], ["Nightly", "1.6.0+512", "TST", "ci", tester.id]);
+  assert.equal(JSON.parse(ciRun!.pipeline).name, "GitHub Actions");
+  const detail = await testRunDetail(owner, p, first.body.run);
+  assert.equal(detail.cases.length, 38);
+  const failed = detail.cases.find((c) => c.rowId === rowIds[0])!;
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.defect, "https://github.com/acme/app/actions/runs/1");
+  assert.match(failed.actual, /^expected 400, got 500\n\nstack/);
+  const stored = await one<{ source: string; automation_ref: string; recorded_by: string }>("SELECT source,automation_ref,recorded_by FROM test_results WHERE run_id=? AND row_id=?", first.body.run, rowIds[0]);
+  assert.deepEqual([stored!.source, stored!.recorded_by], ["ci", tester.id]);
+  assert.match(stored!.automation_ref, /case/);
+  // Last result follows.
+  const R2 = (await database(p)).fields.find((f) => f.id === "lastResult")!.options!;
+  assert.equal(JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", rowIds[0]))!.cells).lastResult, R2[1]);
+
+  // Into a tester's open run of "Suite 1": cases outside it are listed, not added.
+  const mine = await act({ action: "testrun.start", pageId: p, name: "Release check", suites: ["Suite 1"] }, tester);
+  const into = await send(await report([{ rowId: rowIds[2] }, { rowId: rowIds[25] }]), `&run=${mine.id}`);
+  assert.equal(into.status, 200, JSON.stringify(into.body));
+  assert.equal(into.body.run, mine.id);
+  assert.equal(into.body.recorded, 1);
+  assert.deepEqual(into.body.notInRun, [`${prefix}-${await number(rowIds[25])}`]);
+  assert.equal((await testRunDetail(owner, p, mine.id)).run.state, "active");
+  // Completed: refused.
+  await act({ action: "testrun.complete", pageId: p, runId: mine.id }, tester);
+  assert.equal((await send(await report([{ rowId: rowIds[2] }]), `&run=${mine.id}`)).status, 409);
+  // Nothing matched: 400 with the names seen, and no run.
+  const runsBefore = (await all("SELECT 1 FROM test_runs WHERE page_id=?", p)).length;
+  const none = await send(`<testsuite><testcase classname="a" name="nothing here"/></testsuite>`, "");
+  assert.equal(none.status, 400);
+  assert.deepEqual(none.body.tests, ["a › nothing here"]);
+  assert.equal((await all("SELECT 1 FROM test_runs WHERE page_id=?", p)).length, runsBefore);
+
+  // Other tokens, no token, a forged proxy header, another plan: refused.
+  for (const scope of ["read", "write"]) {
+    const other = await act({ action: "token.create", name: `Other ${scope}`, scope });
+    assert.equal((await send(await report([{ rowId: rowIds[2] }]), "", { authorization: `Bearer ${other.token}` })).status, 401);
+  }
+  assert.equal((await send(await report([{ rowId: rowIds[2] }]), "", { "x-auth-request-user": owner.id, "x-auth-request-email": owner.email })).status, 401);
+  assert.equal((await send(await report([{ rowId: rowIds[2] }]), "", { cookie: "flowplan_session=whatever" })).status, 401);
+  const otherPlan = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "Another imported plan", databaseKind: "testplan" })).id as string;
+  const foreign = await act({ action: "token.create", name: "Other plan", scope: "testresults", pageId: otherPlan });
+  assert.equal((await send(await report([{ rowId: rowIds[2] }]), "", { authorization: `Bearer ${foreign.token}` })).status, 403);
+  // Unsafe XML: 400.
+  assert.equal((await send(`<!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><testsuite/>`, "")).status, 400);
+
+  // 30 imports a minute per token; the 31st waits.
+  const { token: busy } = await act({ action: "token.create", name: "Busy", scope: "testresults", pageId: p }, tester);
+  const small = await report([{ rowId: rowIds[3] }]);
+  for (let i = 0; i < 30; i++) assert.equal((await send(small, "&dryRun=true", { authorization: `Bearer ${busy}` })).status, 200);
+  const limited = await POST(new Request(`https://flowplan.example.test/api/test-runs/import?page=${p}&dryRun=true`, { method: "POST", headers: { authorization: `Bearer ${busy}` }, body: small }));
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "60");
+});

@@ -38,6 +38,7 @@ import * as banners from "../banners/handler";
 import * as calendarProfile from "../calendar-profile/handler";
 import * as calendarSyncPath from "../calendar-sync/[...path]/handler";
 import * as clipperAction from "../clipper/[action]/handler";
+import * as testRunsImport from "../test-runs/import/handler";
 import * as contacts from "../contacts/handler";
 import * as exportConfluence from "../export/confluence/handler";
 import * as exportDocx from "../export/docx/handler";
@@ -175,6 +176,7 @@ const routes = apiRoutes([
   ["share/[token]", shareToken],
   ["share/[token]/unlock", shareTokenUnlock],
   ["site-info", siteInfo],
+  ["test-runs/import", testRunsImport],
   ["tickets/[token]", ticketsToken],
   ["time-reports", timeReports],
   ["transcribe/[...path]", transcribePath],

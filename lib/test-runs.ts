@@ -19,6 +19,8 @@ import { cellText } from "./cell-text";
 import { TEST_AUTOMATION_ORDER, TEST_PLAN_FIELDS, TEST_RESULT_ORDER, testPlanSetup } from "./database-setup";
 import { ct } from "./content-locale";
 import { ticketId } from "./ticket-ids";
+import { matchTests } from "./test-match";
+import type { ImportedTest } from "./test-import";
 import type { Field, Identity, Page } from "./types";
 
 export const TEST_STATUSES = ["passed", "failed", "blocked", "skipped"] as const;
@@ -63,6 +65,9 @@ export type RunRow = {
   completed_at: number | null;
   created_by: string | null;
   version: number;
+  // Where the run came from (test-plans-automation): manual, ci, pipeline.
+  source?: string;
+  pipeline?: string | null;
 };
 type ResultRow = {
   run_id: string;
@@ -200,65 +205,79 @@ const startInput = z.object({
   automation: z.enum(AUTOMATION_FILTERS).default("all"),
 });
 
-export async function testRunCommand(user: Identity, page: Page, action: string, b: Record<string, unknown>) {
-  if (action === "testrun.start") {
-    const input = startInput.parse(b);
-    const tester = input.testerId || user.id;
-    if (!(await one("SELECT 1 FROM members WHERE workspace_id=? AND user_id=?", page.workspace_id, tester)))
-      throw new HttpError(400, "Diese Person ist kein Mitglied des Arbeitsbereichs.");
-    const fields = await fieldsOf(page.id);
-    const suiteField = fields.find((f) => f.id === TEST_PLAN_FIELDS.suite);
-    const order = suiteField?.options || [];
-    const hidden = await hiddenRowIds(user, page);
-    const chosen = input.suites ? new Set(input.suites) : null;
-    const rows = (await all<{ id: string; cells: string; position: number | null; number: number | null }>("SELECT id,cells,position,number FROM rows WHERE page_id=? ORDER BY position,created_at", page.id))
-      .filter((r) => !hidden.has(r.id))
-      .map((r, i) => ({ id: r.id, cells: JSON.parse(r.cells) as Record<string, unknown>, number: r.number, i }))
-      .map((r) => ({ ...r, suite: suiteField ? cellText(r.cells[suiteField.id]) : "" }))
-      .filter((r) => !chosen || chosen.has(r.suite))
-      .filter((r) => inAutomationFilter(input.automation, automationOf(fields, r.cells)));
-    if (!rows.length) throw new HttpError(400, "Wähle mindestens eine Suite mit Testfällen.");
-    if (rows.length > MAX_RUN_CASES) throw new HttpError(400, "Ein Testlauf kann höchstens 2.000 Testfälle enthalten.");
-    const rank = (suite: string) => {
-      const at = order.indexOf(suite);
-      return at < 0 ? order.length + (suite ? 0 : 1) : at;
-    };
-    rows.sort((a, c) => rank(a.suite) - rank(c.suite) || a.i - c.i);
-    const titles = await relationTitles(user, fields, rows);
-    const people = fields.some((f) => f.type === "person")
-      ? new Map((await all<{ id: string; name: string }>("SELECT u.id,u.name FROM users u JOIN members m ON m.user_id=u.id WHERE m.workspace_id=?", page.workspace_id)).map((u) => [u.id, u.name]))
-      : new Map<string, string>();
-    // Started after every earlier run of the plan, also within one millisecond.
-    const last = await one<{ at: number | null }>("SELECT MAX(started_at) AS at FROM test_runs WHERE page_id=?", page.id);
-    const startedAt = Math.max(Date.now(), Number(last?.at ?? 0) + 1);
-    const runId = id();
+export type StartInput = z.infer<typeof startInput>;
+export type RunPipeline = { name?: string; url?: string; provider?: string; state?: "waiting" | "received" | "error"; error?: string; unmatched?: string[] };
+
+// A new run of the plan's visible cases (testrun.start, and the import with
+// `only` the matched cases and source "ci").
+export async function startRun(
+  user: Identity,
+  page: Page,
+  input: StartInput,
+  options: { only?: Set<string>; source?: "manual" | "ci" | "pipeline"; pipeline?: RunPipeline } = {},
+) {
+  const tester = input.testerId || user.id;
+  if (!(await one("SELECT 1 FROM members WHERE workspace_id=? AND user_id=?", page.workspace_id, tester)))
+    throw new HttpError(400, "Diese Person ist kein Mitglied des Arbeitsbereichs.");
+  const fields = await fieldsOf(page.id);
+  const suiteField = fields.find((f) => f.id === TEST_PLAN_FIELDS.suite);
+  const order = suiteField?.options || [];
+  const hidden = await hiddenRowIds(user, page);
+  const chosen = input.suites ? new Set(input.suites) : null;
+  const rows = (await all<{ id: string; cells: string; position: number | null; number: number | null }>("SELECT id,cells,position,number FROM rows WHERE page_id=? ORDER BY position,created_at", page.id))
+    .filter((r) => !hidden.has(r.id))
+    .map((r, i) => ({ id: r.id, cells: JSON.parse(r.cells) as Record<string, unknown>, number: r.number, i }))
+    .map((r) => ({ ...r, suite: suiteField ? cellText(r.cells[suiteField.id]) : "" }))
+    .filter((r) => !chosen || chosen.has(r.suite))
+    .filter((r) => inAutomationFilter(input.automation, automationOf(fields, r.cells)))
+    .filter((r) => !options.only || options.only.has(r.id));
+  if (!rows.length) throw new HttpError(400, "Wähle mindestens eine Suite mit Testfällen.");
+  if (rows.length > MAX_RUN_CASES) throw new HttpError(400, "Ein Testlauf kann höchstens 2.000 Testfälle enthalten.");
+  const rank = (suite: string) => {
+    const at = order.indexOf(suite);
+    return at < 0 ? order.length + (suite ? 0 : 1) : at;
+  };
+  rows.sort((a, c) => rank(a.suite) - rank(c.suite) || a.i - c.i);
+  const titles = await relationTitles(user, fields, rows);
+  const people = fields.some((f) => f.type === "person")
+    ? new Map((await all<{ id: string; name: string }>("SELECT u.id,u.name FROM users u JOIN members m ON m.user_id=u.id WHERE m.workspace_id=?", page.workspace_id)).map((u) => [u.id, u.name]))
+    : new Map<string, string>();
+  // Started after every earlier run of the plan, also within one millisecond.
+  const last = await one<{ at: number | null }>("SELECT MAX(started_at) AS at FROM test_runs WHERE page_id=?", page.id);
+  const startedAt = Math.max(Date.now(), Number(last?.at ?? 0) + 1);
+  const runId = id();
+  await run(
+    "INSERT INTO test_runs(id,workspace_id,page_id,name,build,env,tester_id,state,suites,started_at,created_by,source,pipeline) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    runId,
+    page.workspace_id,
+    page.id,
+    input.name,
+    input.build,
+    input.env,
+    tester,
+    "active",
+    JSON.stringify(input.suites ?? null),
+    startedAt,
+    user.id,
+    options.source || "manual",
+    options.pipeline ? JSON.stringify(options.pipeline) : null,
+  );
+  let position = 0;
+  for (const r of rows)
     await run(
-      "INSERT INTO test_runs(id,workspace_id,page_id,name,build,env,tester_id,state,suites,started_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+      "INSERT INTO test_results(run_id,page_id,row_id,position,snapshot) VALUES(?,?,?,?,?)",
       runId,
-      page.workspace_id,
       page.id,
-      input.name,
-      input.build,
-      input.env,
-      tester,
-      "active",
-      JSON.stringify(input.suites ?? null),
-      startedAt,
-      user.id,
+      r.id,
+      position++,
+      JSON.stringify(snapshotOf(fields, r.cells, titles, people, r.number)),
     );
-    let position = 0;
-    for (const r of rows)
-      await run(
-        "INSERT INTO test_results(run_id,page_id,row_id,position,snapshot) VALUES(?,?,?,?,?)",
-        runId,
-        page.id,
-        r.id,
-        position++,
-        JSON.stringify(snapshotOf(fields, r.cells, titles, people, r.number)),
-      );
-    await audit(user.id, "testrun.start", page.id, `${input.name} (${rows.length})`);
-    return { id: runId, cases: rows.length };
-  }
+  await audit(user.id, "testrun.start", page.id, `${input.name} (${rows.length})`);
+  return { id: runId, cases: rows.length };
+}
+
+export async function testRunCommand(user: Identity, page: Page, action: string, b: Record<string, unknown>) {
+  if (action === "testrun.start") return await startRun(user, page, startInput.parse(b));
   if (action === "testrun.record") {
     const r = await findRun(page, b.runId);
     activeRun(r);
@@ -278,7 +297,7 @@ export async function testRunCommand(user: Identity, page: Page, action: string,
       throw new HttpError(409, "Das Ergebnis wurde inzwischen geändert. Bitte neu laden.");
     const at = Date.now();
     await run(
-      "UPDATE test_results SET status=?,actual=?,defect=?,recorded_by=?,recorded_at=?,version=version+1 WHERE run_id=? AND row_id=?",
+      "UPDATE test_results SET status=?,actual=?,defect=?,recorded_by=?,recorded_at=?,source='manual',attempts=1,automation_ref=NULL,version=version+1 WHERE run_id=? AND row_id=?",
       input.status,
       input.actual,
       input.defect,
@@ -481,5 +500,136 @@ export async function testRunDetail(user: Identity, pageId: string, runId: strin
       comparison,
       suites,
     },
+  };
+}
+
+// ---- Import from a pipeline (openspec test-plans-automation, design §5) ----
+
+// Nothing in the report matched a case: refused, with the names seen.
+export class NothingMatched extends HttpError {
+  constructor(public names: string[]) {
+    super(400, "Kein Test im Bericht passt zu einem Testfall dieses Plans.");
+  }
+}
+
+const importInput = z.object({
+  runId: z.string().max(60).optional(),
+  name: z.string().trim().min(1).max(120).optional(),
+  build: z.string().trim().max(80).default(""),
+  env: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .default("")
+    .transform((v) => ((TEST_ENVIRONMENTS as readonly string[]).includes(v) ? (v as (typeof TEST_ENVIRONMENTS)[number]) : "")),
+  // The pipeline job: the defect link of failed cases.
+  job: z.union([z.literal(""), z.string().trim().url().max(2000)]).default(""),
+  pipeline: z.string().trim().max(120).default(""),
+  dryRun: z.boolean().default(false),
+});
+export type ImportInput = z.input<typeof importInput>;
+
+// The plan's cases as the matcher needs them (visible to the person only).
+async function matchCases(user: Identity, page: Page) {
+  const fields = await fieldsOf(page.id);
+  const hidden = await hiddenRowIds(user, page);
+  const rows = (await all<{ id: string; cells: string; number: number | null }>("SELECT id,cells,number FROM rows WHERE page_id=? ORDER BY position,created_at", page.id)).filter(
+    (r) => !hidden.has(r.id),
+  );
+  const parsed = rows.map((r) => ({ ...r, cells: JSON.parse(r.cells) as Record<string, unknown> }));
+  return {
+    fields,
+    prefix: fields.find((f) => f.type === "id")?.prefix || null,
+    rows: parsed,
+    cases: parsed.map((r) => ({ rowId: r.id, number: r.number, automationId: cellText(r.cells[TEST_PLAN_FIELDS.automationId]) })),
+  };
+}
+
+const MAX_NAMES = 50;
+
+// Records a report's results: into the open run `runId`, or into a new run
+// of the matched cases marked CI. With dryRun only the matching is answered
+// (nothing is written), including the Automated cases no test reported on.
+export async function importResults(user: Identity, page: Page, tests: ImportedTest[], raw: ImportInput) {
+  const input = importInput.parse(raw);
+  const plan = await matchCases(user, page);
+  const { results, unmatched } = matchTests(tests, plan.cases, plan.prefix);
+  const matchedIds = new Set(results.map((r) => r.rowId));
+  const caseId = (rowId: string) => {
+    const row = plan.rows.find((r) => r.id === rowId);
+    const field = plan.fields.find((f) => f.type === "id");
+    return field && row ? ticketId(field, row.number) : "";
+  };
+  const titleOf = (rowId: string) => cellText(plan.rows.find((r) => r.id === rowId)?.cells[titleFieldId(plan.fields)]);
+  if (input.dryRun)
+    return {
+      dryRun: true,
+      matched: results.map((r) => ({ rowId: r.rowId, caseId: caseId(r.rowId), title: titleOf(r.rowId), status: r.status, tests: r.tests })),
+      unmatched: unmatched.slice(0, MAX_NAMES),
+      unmatchedCount: unmatched.length,
+      // Automated (or Both) cases that no test reported on.
+      missing: plan.rows
+        .filter((r) => automationOf(plan.fields, r.cells) !== "manual" && !matchedIds.has(r.id))
+        .map((r) => ({ rowId: r.id, caseId: caseId(r.id), title: titleOf(r.id) })),
+    };
+  if (!results.length) throw new NothingMatched(tests.map((t) => t.name).slice(0, MAX_NAMES));
+
+  let runId: string;
+  let notInRun: string[] = [];
+  if (input.runId) {
+    const r = await findRun(page, input.runId);
+    activeRun(r);
+    runId = r.id;
+    const inRun = new Set((await all<{ row_id: string }>("SELECT row_id FROM test_results WHERE run_id=?", r.id)).map((x) => x.row_id));
+    notInRun = results.filter((x) => !inRun.has(x.rowId)).map((x) => caseId(x.rowId) || titleOf(x.rowId));
+    const pipeline = r.pipeline ? (JSON.parse(r.pipeline) as RunPipeline) : null;
+    // A pipeline started from Flowplan has now reported (lib/test-pipelines.ts).
+    await run(
+      "UPDATE test_runs SET pipeline=?,version=version+1 WHERE id=?",
+      JSON.stringify({ ...(pipeline || {}), ...(input.pipeline ? { name: input.pipeline } : {}), ...(input.job ? { url: input.job } : {}), state: "received", unmatched: unmatched.slice(0, MAX_NAMES) }),
+      r.id,
+    );
+  } else {
+    const name = input.name || (input.pipeline ? `${input.pipeline}${input.build ? ` · ${input.build}` : ""}` : `CI ${new Date().toISOString().slice(0, 16).replace("T", " ")}`);
+    const started = await startRun(
+      user,
+      page,
+      { name, build: input.build, env: input.env, automation: "all" },
+      { only: matchedIds, source: "ci", pipeline: { name: input.pipeline || undefined, url: input.job || undefined, unmatched: unmatched.slice(0, MAX_NAMES) } },
+    );
+    runId = started.id;
+  }
+  const at = Date.now();
+  const recorded: string[] = [];
+  for (const x of results) {
+    const actual =
+      x.status === "failed" ? [x.message, x.details].filter(Boolean).join("\n\n").slice(0, 10_000) : x.message.slice(0, 10_000);
+    const changed = await run(
+      "UPDATE test_results SET status=?,actual=?,defect=?,recorded_by=?,recorded_at=?,source='ci',attempts=?,automation_ref=?,version=version+1 WHERE run_id=? AND row_id=?",
+      x.status,
+      actual,
+      x.status === "failed" ? input.job : "",
+      user.id,
+      at,
+      x.attempts,
+      x.tests.join("\n").slice(0, 2000),
+      runId,
+      x.rowId,
+    );
+    if (changed.changes) recorded.push(x.rowId);
+  }
+  await syncLastResult(page.id, recorded, user.id);
+  await audit(user.id, "testrun.import", page.id, `${recorded.length} results${input.pipeline ? ` · ${input.pipeline}` : ""}`);
+  const count = (s: string) => results.filter((x) => recorded.includes(x.rowId) && x.status === s).length;
+  return {
+    run: runId,
+    recorded: recorded.length,
+    passed: count("passed"),
+    failed: count("failed"),
+    skipped: count("skipped"),
+    flaky: results.filter((x) => recorded.includes(x.rowId) && x.flaky).length,
+    unmatched: unmatched.slice(0, MAX_NAMES),
+    unmatchedCount: unmatched.length,
+    notInRun,
   };
 }
