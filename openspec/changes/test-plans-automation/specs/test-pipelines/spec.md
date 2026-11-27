@@ -25,7 +25,7 @@ The connection SHALL use only `api.github.com` and `dev.azure.com` (and `*.visua
 - **THEN** the connection is refused and names the setting that allows it
 
 ### Requirement: Start the pipeline for a run
-With a connected pipeline, the Start run dialog SHALL offer "Run automated tests". It SHALL start the run with the chosen suites and filter, then start the pipeline on its branch with the inputs `flowplan_run` (run ID), `flowplan_plan` (test plan ID), `environment` and `suites`. The run SHALL show "Waiting for pipeline" with a link to the pipeline until the first import into it arrives.
+With a connected pipeline, the Start run dialog SHALL offer "Run automated tests". It SHALL start the run with the chosen suites and filter, then start the pipeline on its branch with the inputs `flowplan_run` (run ID) and `environment` (when chosen) – the two the setup guide's workflow declares, since GitHub and Azure refuse inputs a pipeline does not declare. The run SHALL show "Waiting for pipeline" with a link to the pipeline until the first import into it arrives.
 
 #### Scenario: Start from Flowplan
 - **WHEN** a tester chooses Run automated tests for the suite "Complaint intake" on TST

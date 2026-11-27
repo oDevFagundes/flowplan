@@ -209,7 +209,8 @@ const startInput = z.object({
 });
 
 export type StartInput = z.infer<typeof startInput>;
-export type RunPipeline = { name?: string; url?: string; provider?: string; state?: "waiting" | "received" | "error"; error?: string; unmatched?: string[] };
+export const parseStartInput = (b: unknown) => startInput.parse(b);
+export type RunPipeline = { name?: string; url?: string; provider?: string; state?: "starting" | "waiting" | "received" | "error"; error?: string; unmatched?: string[] };
 
 // A new run of the plan's visible cases (testrun.start, and the import with
 // `only` the matched cases and source "ci").

@@ -84,8 +84,8 @@ test_pipelines(page_id PK → pages CASCADE, provider 'github'|'azure',
 
 ### 7. Starting a pipeline
 `testrun.trigger` runs `testrun.start` with the dialog's choices and `source='pipeline'`, then calls the provider:
-- **GitHub**: `POST /repos/{owner}/{repo}/actions/workflows/{file}/dispatches` with `{ ref, inputs: { flowplan_run, flowplan_plan, environment, suites } }`. The answer is 204 and has no run URL, so the run links to the workflow's runs page.
-- **Azure Pipelines**: `POST https://dev.azure.com/{org}/{project}/_apis/pipelines/{id}/runs?api-version=7.1` with `{ resources: { repositories: { self: { refName } } }, templateParameters: {...} }`, using Basic auth with the PAT. The answer contains `_links.web.href`, which is stored as the run's pipeline URL.
+- **GitHub**: `POST /repos/{owner}/{repo}/actions/workflows/{file}/dispatches` with `{ ref, inputs: { flowplan_run, environment } }` (*changed during apply:* GitHub answers 422 for inputs the workflow does not declare, and Azure refuses undeclared template parameters, so only the two inputs the setup guide's workflow declares are sent). The answer is 204 and has no run URL, so the run links to the workflow's runs page.
+- **Azure Pipelines**: `POST https://dev.azure.com/{org}/{project}/_apis/pipelines/{id}/runs?api-version=7.1` with `{ resources: { repositories: { self: { refName } } }, templateParameters: { flowplan_run, environment } }`, using Basic auth with the PAT. The answer contains `_links.web.href`, which is stored as the run's pipeline URL.
 
 The call goes through `safeFetch` with a 15-second timeout, outside the database transaction. Its outcome is written to `test_runs.pipeline` as either `state: waiting` with a URL, or `state: error` with a short error such as "the token was refused" for 401 or 403. The first import into the run sets `state: received`. Try again calls the provider again for the same run.
 

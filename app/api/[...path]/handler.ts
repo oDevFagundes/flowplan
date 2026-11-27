@@ -67,6 +67,7 @@ import { watchWorkspace } from "@/lib/workspace-live";
 import { calendarFeed, hasCalendarFeed } from "@/lib/calendar-feed";
 import { listApiTokens } from "@/lib/api-tokens";
 import { editableTestPlans, listTestResultTokens } from "@/lib/test-result-tokens";
+import { pipelineSettings } from "@/lib/test-pipelines";
 import { createWebhook, listWebhooks, testWebhook, updateWebhook, webhookEvents } from "@/lib/webhooks";
 import { listSsoMappings, ssoSources } from "@/lib/sso-mappings";
 import { mailStatus, sendTestMail } from "@/lib/mail";
@@ -286,6 +287,11 @@ async function handleGET(
     // page only asks, its button checks in.
     if (path.length === 2 && path[0] === "deadman" && path[1] === "here") return await deadmanHerePage(url.searchParams.get("token") || "");
     const user = await requireUser();
+    // A test plan's pipeline connection, without its token (lib/test-pipelines.ts).
+    if (path.length === 1 && path[0] === "test-pipeline") {
+      await requireModule("testplans");
+      return NextResponse.json(await pipelineSettings(user, z.string().uuid().parse(url.searchParams.get("page"))));
+    }
     // The test plans a Test results token can be made for (Settings → API).
     if (path.length === 1 && path[0] === "test-plans") return NextResponse.json({ plans: await editableTestPlans(user) });
     if (path.length === 1 && path[0] === "tokens")

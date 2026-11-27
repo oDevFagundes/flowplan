@@ -54,9 +54,10 @@ import { validateTicketPrefix } from "./ticket-refs";
 import { prepareSubtaskFields } from "./subtasks-server";
 import { timeCommand } from "./time-tracking";
 import { sprintCommand } from "./sprints";
-import { setRequirementPage, testRunCommand } from "./test-runs";
+import { parseStartInput, setRequirementPage, startRun, testRunCommand } from "./test-runs";
 import { claimTicketPrefix } from "./ticket-refs";
-import { createTestResultToken, revokeTestResultToken } from "./test-result-tokens";
+import { createTestResultToken, requireTestPlan, revokeTestResultToken } from "./test-result-tokens";
+import { dispatchAndRecord, testPipelineCommand } from "./test-pipelines";
 import { saveStudySettings, studyCommand, studyOptimize } from "./study";
 import { clearHtmlScripts, htmlScriptsHash, setHtmlScripts } from "./html-scripts-trust";
 import { gitSetup } from "./git-integration";
@@ -3607,6 +3608,41 @@ async function runCommand(
         const p = await write();
         if (p.kind !== "database") throw new HttpError(400, "Keine Datenbank.");
         result = await testRunCommand(user, p, action, b);
+        break;
+      }
+      // Automated tests (lib/test-pipelines.ts): the plan's pipeline
+      // connection, and starting it for a run – the provider is asked after
+      // the commit, never inside the transaction.
+      case "testpipeline.connect":
+      case "testpipeline.disconnect": {
+        const p = await write();
+        result = await testPipelineCommand(user, p, action, b);
+        break;
+      }
+      case "testrun.trigger": {
+        const p = await write();
+        await requireModule("testplans");
+        await requireTestPlan(user, p.id);
+        if (!(await one("SELECT 1 FROM test_pipelines WHERE page_id=?", p.id))) throw new HttpError(400, "Für diesen Testplan ist keine Pipeline verbunden.");
+        let runId: string, env: string;
+        if (b.runId !== undefined) {
+          // Try again: the same run, still open and started for a pipeline.
+          const r = await one<{ id: string; state: string; source: string; env: string; pipeline: string | null }>("SELECT id,state,source,env,pipeline FROM test_runs WHERE id=? AND page_id=?", z.string().max(60).parse(b.runId), p.id);
+          if (!r || r.source !== "pipeline") throw new HttpError(404, "Testlauf nicht gefunden.");
+          if (r.state !== "active") throw new HttpError(409, "Dieser Testlauf ist abgeschlossen.");
+          const { error: _error, ...pipeline } = r.pipeline ? (JSON.parse(r.pipeline) as Record<string, unknown>) : {};
+          await run("UPDATE test_runs SET pipeline=?,version=version+1 WHERE id=?", JSON.stringify({ ...pipeline, state: "starting" }), r.id);
+          runId = r.id;
+          env = r.env;
+          result = { id: r.id };
+        } else {
+          const input = parseStartInput(b);
+          const started = await startRun(user, p, input, { source: "pipeline", pipeline: { state: "starting" } });
+          runId = started.id;
+          env = input.env;
+          result = started;
+        }
+        afterCommit.push(async () => await dispatchAndRecord(p.id, runId, env, user));
         break;
       }
       // Flashcards (docs/specs/flashcards.md, lib/study.ts): the card
