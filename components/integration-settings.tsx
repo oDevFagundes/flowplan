@@ -10,11 +10,15 @@ import { api } from "./ui";
 import { Select } from "./select";
 import { CONTROL, EmptyState, ResponsiveTable, SettingGroup, SettingRow, StatusBadge, type Tone } from "./settings-ui";
 
+type Scope = "read" | "write" | "clipper" | "testresults";
 type Token = {
   id: string;
   name: string;
-  scope: "read" | "write" | "clipper";
+  scope: Scope;
   prefix: string;
+  // A Test results token: the one test plan it may send results to.
+  page_id?: string;
+  page_title?: string | null;
   created_at: number;
   last_used_at: number | null;
   expires_at: number | null;
@@ -151,7 +155,12 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
   const t = useT();
   const [tokens, setTokens] = useState<Token[] | null>(null),
     [tokenName, setTokenName] = useState(""),
-    [scope, setScope] = useState<"read" | "write" | "clipper">("read"),
+    [scope, setScope] = useState<Scope>("read"),
+    // Test results tokens (lib/test-result-tokens.ts): the plan and the expiry.
+    [plans, setPlans] = useState<{ id: string; title: string; workspace: string }[] | null>(null),
+    [planId, setPlanId] = useState(""),
+    [days, setDays] = useState(90),
+    [freshPlan, setFreshPlan] = useState(""),
     // Off unless chosen (#199): AI, transcription and meeting notes.
     [ai, setAi] = useState(false),
     // Off unless chosen: the import check of marketplace packages only.
@@ -166,11 +175,22 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
     }
   }, [onError]);
   useEffect(() => void load(), [load]);
+  // The plans load when "Test results" is chosen.
+  useEffect(() => {
+    if (scope !== "testresults" || plans) return;
+    api<{ plans: { id: string; title: string; workspace: string }[] }>("/api/test-plans")
+      .then((r) => {
+        setPlans(r.plans);
+        if (r.plans[0]) setPlanId((current) => current || r.plans[0].id);
+      })
+      .catch((e) => onError((e as Error).message));
+  }, [scope, plans, onError]);
   const origin = typeof location === "undefined" ? "" : location.origin;
   const scopes: Record<Token["scope"], { label: string; tone: Tone }> = {
     read: { label: t("Nur lesen", "Read only"), tone: "info" },
     write: { label: t("Lesen und schreiben", "Read and write"), tone: "warn" },
     clipper: { label: t("Nur Browser-Erweiterung", "Browser extension only"), tone: "off" },
+    testresults: { label: t("Nur Testergebnisse", "Test results only"), tone: "off" },
   };
   const revoke = async (token: Token) => {
     await api("/api/command", { action: "token.revoke", id: token.id }).catch((e) => onError((e as Error).message));
@@ -219,6 +239,7 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
                   { key: "scope", header: t("Rechte", "Permissions"), render: (token) => (
                       <span className="api-token-badges">
                         <StatusBadge tone={scopes[token.scope].tone}>{scopes[token.scope].label}</StatusBadge>
+                        {token.scope === "testresults" && <span className="muted">{token.page_title || t("Gelöschter Testplan", "Deleted test plan")}</span>}
                         {!!token.ai && <StatusBadge tone="info">{t("KI und Transkription", "AI and transcription")}</StatusBadge>}
                         {!!token.marketplace_check && <StatusBadge tone="info">{t("Marketplace-Prüfung", "Marketplace check")}</StatusBadge>}
                       </span>
@@ -248,8 +269,14 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
             e.preventDefault();
             setBusy(true);
             try {
-              const r = await api<{ token: string }>("/api/command", { action: "token.create", name: tokenName, scope, ai: ai && scope !== "clipper", marketplaceCheck: marketplaceCheck && scope !== "clipper" });
+              const r = await api<{ token: string }>(
+                "/api/command",
+                scope === "testresults"
+                  ? { action: "token.create", name: tokenName, scope, pageId: planId, days }
+                  : { action: "token.create", name: tokenName, scope, ai: ai && scope !== "clipper", marketplaceCheck: marketplaceCheck && scope !== "clipper" },
+              );
               setFresh({ label: t(`Token „${tokenName}“`, `Token “${tokenName}”`), value: r.token });
+              setFreshPlan(scope === "testresults" ? planId : "");
               setTokenName("");
               setAi(false);
               setMarketplaceCheck(false);
@@ -267,12 +294,41 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
           </label>
           <label>
             {t("Rechte", "Permissions")}
-            <Select className={CONTROL.md} value={scope} onChange={(e) => setScope(e.target.value as "read" | "write" | "clipper")} aria-label={t("Rechte des Tokens", "Token permissions")}>
+            <Select className={CONTROL.md} value={scope} onChange={(e) => setScope(e.target.value as Scope)} aria-label={t("Rechte des Tokens", "Token permissions")}>
               <option value="read">{t("Nur lesen", "Read only")}</option>
               <option value="write">{t("Lesen und schreiben", "Read and write")}</option>
               <option value="clipper">{t("Nur Browser-Erweiterung (Web-Clipper)", "Browser extension only (web clipper)")}</option>
+              <option value="testresults">{t("Nur Testergebnisse senden (CI)", "Send test results only (CI)")}</option>
             </Select>
           </label>
+          {scope === "testresults" && (
+            <>
+              <label>
+                {t("Testplan", "Test plan")}
+                <Select className={CONTROL.md} required value={planId} onChange={(e) => setPlanId(e.target.value)} aria-label={t("Testplan des Tokens", "Token's test plan")}>
+                  {!plans?.length && <option value="">{plans ? t("Kein Testplan, den du bearbeiten darfst", "No test plan you can edit") : "…"}</option>}
+                  {plans?.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title || t("Ohne Titel", "Untitled")}
+                      {p.workspace ? ` · ${p.workspace}` : ""}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <label>
+                {t("Gültig", "Valid for")}
+                <Select className={CONTROL.md} value={String(days)} onChange={(e) => setDays(Number(e.target.value))} aria-label={t("Gültigkeit des Tokens", "Token validity")}>
+                  {[30, 90, 180, 365].map((d) => (
+                    <option key={d} value={d}>
+                      {t(`${d} Tage`, `${d} days`)}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            </>
+          )}
+          {scope !== "testresults" && (
+          <>
           <label className="api-token-ai" title={t("KI-Funktionen, Transkription und Besprechungsnotizen – zählen gegen dieselben KI-Grenzen wie die Oberfläche", "AI features, transcription and meeting notes – count against the same AI limits as the interface")}>
             <input type="checkbox" checked={ai && scope !== "clipper"} disabled={scope === "clipper"} onChange={(e) => setAi(e.target.checked)} />
             {t("KI und Transkription", "AI and transcription")}
@@ -281,13 +337,26 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
             <input type="checkbox" checked={marketplaceCheck && scope !== "clipper"} disabled={scope === "clipper"} onChange={(e) => setMarketplaceCheck(e.target.checked)} />
             {t("Marketplace-Prüfung", "Marketplace check")}
           </label>
-          <button className="button primary" disabled={busy}>
+          </>
+          )}
+          <button className="button primary" disabled={busy || (scope === "testresults" && !planId)}>
             {t("Token erstellen", "Create token")}
           </button>
         </form>
         <p className="setting-note">
           {t("Beispiel:", "Example:")} <code>curl -H &quot;Authorization: Bearer fp_…&quot; {origin}/api/bootstrap</code>
         </p>
+        {freshPlan && (
+          <p className="setting-note">
+            {t(
+              "Ein Token für Testergebnisse kann nur Ergebnisse an diesen Testplan senden – lege es als Secret in deiner Pipeline ab, nie im Repository:",
+              "A test results token can only send results to this test plan – keep it as a secret in your pipeline, never in the repository:",
+            )}{" "}
+            <code>
+              curl -X POST -H &quot;Authorization: Bearer $FLOWPLAN_TEST_TOKEN&quot; -H &quot;Content-Type: application/xml&quot; --data-binary @results.xml &quot;{origin}/api/test-runs/import?page={freshPlan}&quot;
+            </code>
+          </p>
+        )}
       </SettingGroup>
       <McpSettings origin={origin} token={fresh?.value.startsWith("fp_") ? fresh.value : ""} />
     </>

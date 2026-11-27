@@ -56,6 +56,7 @@ import { timeCommand } from "./time-tracking";
 import { sprintCommand } from "./sprints";
 import { setRequirementPage, testRunCommand } from "./test-runs";
 import { claimTicketPrefix } from "./ticket-refs";
+import { createTestResultToken, revokeTestResultToken } from "./test-result-tokens";
 import { saveStudySettings, studyCommand, studyOptimize } from "./study";
 import { clearHtmlScripts, htmlScriptsHash, setHtmlScripts } from "./html-scripts-trust";
 import { gitSetup } from "./git-integration";
@@ -4188,10 +4189,12 @@ async function runCommand(
         result = await createMeetingNote(user, b);
         break;
       case "token.create":
-        result = await createApiToken(user, b);
+        // A Test results token (lib/test-result-tokens.ts): its own table.
+        result = b.scope === "testresults" ? await createTestResultToken(user, b) : await createApiToken(user, b);
         break;
       case "token.revoke":
-        await revokeApiToken(user, b.id);
+        if (user.apiScope) throw new HttpError(403, "API-Tokens können keine Tokens widerrufen.");
+        if (!(await revokeTestResultToken(user, z.string().parse(b.id)))) await revokeApiToken(user, b.id);
         break;
       case "webhook.delete":
         await deleteWebhook(user, b);

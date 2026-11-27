@@ -35,7 +35,10 @@ export type Identity = User & {
   isAdmin: boolean;
   demo?: boolean;
   // Set when the request came with a personal API token.
-  apiScope?: "read" | "write" | "clipper";
+  apiScope?: "read" | "write" | "clipper" | "testresults";
+  // A Test results token (lib/test-result-tokens.ts): the one test plan it
+  // may send results to.
+  apiPage?: string;
   // The token carries the "KI und Transkription" permission (#199,
   // lib/api-tokens.ts); whether it counts also depends on the
   // administration (lib/ai/token-access.ts).

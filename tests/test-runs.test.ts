@@ -392,3 +392,55 @@ test("automation: new columns and tables, case IDs per plan, and runs of manual 
   assert.equal((await act({ action: "testrun.start", pageId: p, name: "All" })).cases, 10);
   await assert.rejects(async () => await act({ action: "testrun.start", pageId: p, name: "Bad", automation: "robots" }));
 });
+
+test("a Test results token: made for one plan, listed and revoked, refused everywhere else", async () => {
+  const { identityFromApiToken } = await import("../lib/api-tokens");
+  const { identityFromTestResultToken, listTestResultTokens, editableTestPlans } = await import("../lib/test-result-tokens");
+  const p = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "CI plan", databaseKind: "testplan" })).id as string;
+  // The plan picker lists the plans one may edit; a reader may not make one.
+  assert.ok((await editableTestPlans(tester)).some((x) => x.id === p));
+  assert.ok(!(await editableTestPlans(reader)).some((x) => x.id === p));
+  await assert.rejects(async () => await act({ action: "token.create", name: "Reader CI", scope: "testresults", pageId: p }, reader), (e: any) => e.status === 403);
+  // Not for a page that is no test plan.
+  await assert.rejects(async () => await act({ action: "token.create", name: "Stories CI", scope: "testresults", pageId: stories }), /kein Testplan/);
+  await assert.rejects(async () => await act({ action: "token.create", name: "Too long", scope: "testresults", pageId: p, days: 400 }));
+
+  const made = await act({ action: "token.create", name: "GitHub Actions", scope: "testresults", pageId: p }, tester);
+  assert.match(made.token, /^fpr_/);
+  assert.ok(Math.abs(made.expiresAt - (Date.now() + 90 * 86400_000)) < 60_000);
+  const listed = (await listTestResultTokens(tester)).find((x) => x.id === made.id)!;
+  assert.equal(listed.page_title, "CI plan");
+  assert.equal(listed.scope, "testresults");
+  assert.ok(!JSON.stringify(listed).includes(made.token));
+
+  // The general lookup – /api/command, every GET route and /api/mcp – does not know it.
+  assert.equal(await identityFromApiToken(`Bearer ${made.token}`), null);
+  // The import's lookup: this plan only.
+  const ok = await identityFromTestResultToken(`Bearer ${made.token}`, p);
+  assert.equal(ok.user.id, tester.id);
+  assert.equal(ok.user.apiScope, "testresults");
+  await assert.rejects(async () => await identityFromTestResultToken(`Bearer ${made.token}`, planId), (e: any) => e.status === 403);
+  await assert.rejects(async () => await identityFromTestResultToken(null, p), (e: any) => e.status === 401);
+  await assert.rejects(async () => await identityFromTestResultToken("Bearer fpr_not-a-real-token-at-all", p), (e: any) => e.status === 401);
+  // A token cannot make further tokens.
+  await assert.rejects(async () => await act({ action: "token.create", name: "Nested", scope: "testresults", pageId: p }, ok.user), (e: any) => e.status === 403);
+
+  // Its person loses edit access: refused.
+  await run("UPDATE members SET role='viewer' WHERE workspace_id=? AND user_id=?", wid, tester.id);
+  try {
+    await assert.rejects(async () => await identityFromTestResultToken(`Bearer ${made.token}`, p), (e: any) => e.status === 403);
+  } finally {
+    await run("UPDATE members SET role='editor' WHERE workspace_id=? AND user_id=?", wid, tester.id);
+  }
+  // Expired: refused.
+  await run("UPDATE test_result_tokens SET expires_at=? WHERE id=?", Date.now() - 1, made.id);
+  await assert.rejects(async () => await identityFromTestResultToken(`Bearer ${made.token}`, p), (e: any) => e.status === 401);
+  await run("UPDATE test_result_tokens SET expires_at=? WHERE id=?", Date.now() + 86400_000, made.id);
+  // Revoked: gone.
+  await act({ action: "token.revoke", id: made.id }, tester);
+  await assert.rejects(async () => await identityFromTestResultToken(`Bearer ${made.token}`, p), (e: any) => e.status === 401);
+  // A deleted plan takes its tokens along.
+  const again = await act({ action: "token.create", name: "Short", scope: "testresults", pageId: p });
+  await run("DELETE FROM pages WHERE id=?", p);
+  assert.equal(await one("SELECT 1 FROM test_result_tokens WHERE id=?", again.id), undefined);
+});
