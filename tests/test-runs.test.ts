@@ -242,11 +242,21 @@ test("a database accepts a Runs view next to its other views", async () => {
   assert.deepEqual((await database(p)).views.map((v) => v.type), ["table", "testrun", "testrun"]);
 });
 
+test("the runs list counts each suite's cases for the Start run dialog", async () => {
+  const list = await testRunList(owner, planId);
+  assert.deepEqual(list.suites, [
+    { name: "Intake", count: 2 },
+    { name: "Closing", count: 1 },
+    { name: "", count: 1 },
+  ]);
+});
+
 test("a case hidden from the person starting the run is left out", async () => {
   const p = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "Private cases", databaseKind: "testplan" })).id as string;
   const open = (await act({ action: "row.create", pageId: p, cells: { title: "Everyone sees this" } })).id as string;
   const secret = (await act({ action: "row.create", pageId: p, cells: { title: "Only the owner sees this" } })).id as string;
   await run("UPDATE rows SET access='private' WHERE id=?", secret);
+  assert.deepEqual((await testRunList(tester, p)).suites, [{ name: "Suite 1", count: 0 }, { name: "", count: 1 }]);
   const mine = await act({ action: "testrun.start", pageId: p, name: "Tester's run" }, tester);
   assert.deepEqual((await testRunDetail(tester, p, mine.id)).cases.map((c) => c.rowId), [open]);
   const theirs = await act({ action: "testrun.start", pageId: p, name: "Owner's run" });

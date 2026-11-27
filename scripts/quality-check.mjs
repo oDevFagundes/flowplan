@@ -113,8 +113,10 @@ const PAGES = [
   // more than a database page, the shared part shrank); 1185 since
   // 2026-11-18 (flashcards phase 5: 1175.2 KB after the offline sending
   // moved out of the shell; that is 3 % above the 1153.2 KB of 2026-11-17,
-  // the margin the other pages have).
-  { path: (ids) => `/#page=${ids.workflowId}`, name: "workflow", signedIn: true, jsKb: 1028, ready: ".react-flow__node, .wf-list-node" },
+  // the margin the other pages have). 1035 since 2026-11-27: the test plans
+  // (the database kind, its feature switch and the run in the page
+  // address) put the workflow page at 1028.3 KB (desktop), 0.3 KB over.
+  { path: (ids) => `/#page=${ids.workflowId}`, name: "workflow", signedIn: true, jsKb: 1035, ready: ".react-flow__node, .wf-list-node" },
   // The landing pages of the settings and the administration (tiles), and a
   // settings section on a phone (components/settings/shell.tsx).
   // The start page with its widgets; customizing loads on demand

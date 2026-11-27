@@ -11,7 +11,6 @@ import { ArrowLeft, Play, CheckCircle, ArrowCounterClockwise, Trash, Copy, Arrow
 import { useT, useLocale } from "./i18n";
 import { localeTag } from "@/lib/i18n";
 import { Modal, api } from "./ui";
-import { cellText } from "@/lib/cell-text";
 import { TEST_PLAN_FIELDS } from "@/lib/database-setup";
 import type { Database, Row, User } from "@/lib/types";
 
@@ -90,6 +89,7 @@ function StatusPill({ status }: { status: Status | null }) {
 }
 
 export type OpenRun = { id: string; mode: "execute" | "report" };
+type SuiteCount = { name: string; count: number };
 
 export function DatabaseTestRuns({
   pageId,
@@ -130,11 +130,15 @@ export function DatabaseTestRuns({
     if (request) setOpenState(request);
   }, [request]);
   const [starting, setStarting] = useState(false);
+  // The suites and their cases, counted by the server (with the runs list).
+  const [suites, setSuites] = useState<SuiteCount[] | null>(null);
   const date = (ms: number) => new Date(ms).toLocaleDateString(localeTag(locale), { day: "numeric", month: "short", year: "numeric" });
 
   const loadRuns = useCallback(async () => {
     try {
-      setRuns((await api<{ runs: RunSummary[] }>(`/api/test-runs?page=${pageId}`)).runs);
+      const list = await api<{ runs: RunSummary[]; suites: SuiteCount[] }>(`/api/test-runs?page=${pageId}`);
+      setRuns(list.runs);
+      setSuites(list.suites);
     } catch (e) {
       onError((e as Error).message);
     }
@@ -168,7 +172,11 @@ export function DatabaseTestRuns({
       <div className="testruns-head">
         <h3>{t("Testläufe", "Runs")}</h3>
         {editable && (
-          <button type="button" className="button primary" onClick={() => setStarting(true)}>
+          <button type="button" className="button primary" onClick={() => {
+            setStarting(true);
+            // Fresh counts: cases may have been added since the list loaded.
+            void loadRuns();
+          }}>
             <Play size={15} weight="fill" /> {t("Testlauf starten", "Start run")}
           </button>
         )}
@@ -226,8 +234,7 @@ export function DatabaseTestRuns({
         {starting && (
           <StartRun
             pageId={pageId}
-            database={database}
-            rows={rows}
+            suites={suites}
             members={members}
             onStarted={(id) => {
               setStarting(false);
@@ -242,26 +249,17 @@ export function DatabaseTestRuns({
 
 function StartRun({
   pageId,
-  database,
-  rows,
+  suites: counted,
   members,
   onStarted,
 }: {
   pageId: string;
-  database: Database;
-  rows: Row[];
+  suites: SuiteCount[] | null;
   members: Pick<User, "id" | "name">[];
   onStarted: (runId: string) => void;
 }) {
   const t = useT();
-  const suiteField = database.fields.find((f) => f.id === TEST_PLAN_FIELDS.suite);
-  const suiteOf = (r: Row) => (suiteField ? cellText(r.cells[suiteField.id]) : "");
-  const suites = useMemo(() => {
-    const names = [...(suiteField?.options || [])];
-    for (const r of rows) if (!names.includes(suiteOf(r))) names.push(suiteOf(r));
-    return names.map((name) => ({ name, count: rows.filter((r) => suiteOf(r) === name).length })).filter((s) => s.count > 0 || s.name);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, suiteField]);
+  const suites = useMemo(() => (counted || []).filter((s) => s.count > 0 || s.name), [counted]);
   const [draft, setDraft] = useState({ name: "", build: "", env: "TST", testerId: "" });
   // Every suite with cases until the person changes the choice (the cases
   // may arrive after the dialog opened).

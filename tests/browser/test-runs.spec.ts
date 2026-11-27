@@ -175,9 +175,13 @@ test("test plans switched off for the instance: no Test plan kind, the Runs view
     const run = await command({ action: "testrun.start", pageId: plan.id, name: "Vorher" });
     await command({ action: "admin.settings", settings: { modulesOff: ["testplans"] } });
 
+    // A fresh load (not just a new hash), so the app reads the instance's
+    // switches again; the view leaves the address once opened.
+    await page.goto("about:blank");
     await page.goto(`${origin}/#page=${plan.id}&view=runs`);
     await expect(page.getByText("Testpläne sind auf dieser Instanz ausgeschaltet.", { exact: false })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Testlauf starten" })).toHaveCount(0);
+    await page.goto("about:blank");
     await page.goto(`${origin}/#new`);
     const dialog = page.getByRole("dialog", { name: "Neue Seite" });
     await dialog.getByRole("radio", { name: "Datenbank", exact: true }).click();

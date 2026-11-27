@@ -338,6 +338,26 @@ function runOut(r: RunRow, names: Map<string, string>, counts: Counts, cases: nu
   };
 }
 
+// The suites a run can be started with and their cases, counted here so the
+// Start run dialog does not depend on the records the browser has loaded:
+// the Suite options in order, then values only records use, "No suite"
+// last; records hidden from the person are not counted.
+async function suiteCounts(user: Identity, page: Page) {
+  const fields = await fieldsOf(page.id);
+  const suiteField = fields.find((f) => f.id === TEST_PLAN_FIELDS.suite);
+  const hidden = await hiddenRowIds(user, page);
+  const counts = new Map<string, number>((suiteField?.options || []).map((o) => [o, 0]));
+  for (const r of await all<{ id: string; cells: string }>("SELECT id,cells FROM rows WHERE page_id=? ORDER BY position,created_at", page.id)) {
+    if (hidden.has(r.id)) continue;
+    const suite = suiteField ? cellText((JSON.parse(r.cells) as Record<string, unknown>)[suiteField.id]) : "";
+    counts.set(suite, (counts.get(suite) || 0) + 1);
+  }
+  const noSuite = counts.get("");
+  counts.delete("");
+  const list = [...counts].map(([name, count]) => ({ name, count }));
+  return noSuite ? [...list, { name: "", count: noSuite }] : list;
+}
+
 export async function testRunList(user: Identity, pageId: string) {
   const page = await readablePlan(user, pageId);
   const runs = await all<RunRow>("SELECT * FROM test_runs WHERE page_id=? ORDER BY started_at DESC,id DESC", page.id);
@@ -347,6 +367,7 @@ export async function testRunList(user: Identity, pageId: string) {
   );
   const names = await namesOf(runs.map((r) => r.tester_id));
   return {
+    suites: await suiteCounts(user, page),
     runs: runs.map((r) => {
       const counts = r.totals ? ({ ...emptyCounts(), ...JSON.parse(r.totals) } as Counts) : emptyCounts();
       if (!r.totals) for (const x of live.filter((x) => x.run_id === r.id)) counts[x.status || "notrun"] += Number(x.n);
