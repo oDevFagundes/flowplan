@@ -52,7 +52,7 @@ Endpoint: `POST /api/test-runs/import?page=&run=&name=&build=&env=&job=&pipeline
   - It accepts the forms written by Playwright, Jest (`jest-junit`), pytest, Maven Surefire, NUnit/xUnit converters and Azure's `PublishTestResults` input.
   - Retries:
     - testcases with the same `classname › name` count as attempts, and the last one wins;
-    - Playwright's `flaky` property and pytest-rerunfailures' `rerun` elements count as attempts too.
+    - Surefire's `flakyFailure`/`rerunFailure` and pytest-rerunfailures' `rerun` elements count as attempts too. *Found in the end-to-end check:* Playwright's JUnit reporter writes a test that passed on a retry as a plain pass, with no trace of the retry, so Flowplan cannot mark Playwright tests flaky from JUnit; the setup guide says so.
 - **JSON**: zod schema `{ tests: [{ name, status: "passed"|"failed"|"skipped", message?, details?, tags?, attempts? }] }`, at most 5,000 entries.
 - **Output**: a list of `{ ref, status, message, details, tags, attempts, flaky }`, independent of the format.
 

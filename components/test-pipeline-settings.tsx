@@ -63,7 +63,10 @@ export function TestPipelineSettings({ pageId, editable, act }: { pageId: string
           · {connected.hasToken ? t("Token gespeichert", "Token saved") : t("Kein Token", "No token")}
         </p>
       )}
+      {/* POST to the no-script page: a password field never ends up in a URL. */}
       <form
+        method="post"
+        action="/api/auth/no-script"
         className="test-pipeline-form"
         onSubmit={async (e) => {
           e.preventDefault();

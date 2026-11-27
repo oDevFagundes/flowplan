@@ -243,6 +243,10 @@ export const USER_REFERENCES: Record<string, MergeStrategy> = {
   "test_runs.tester_id": "move",
   "test_runs.created_by": "move",
   "test_results.recorded_by": "move",
+  // Automated tests (test-plans-automation): a Test results token stays
+  // with its person (it acts as them); a pipeline connection keeps its maker.
+  "test_result_tokens.user_id": "move",
+  "test_pipelines.created_by": "move",
   // The instance that claimed a step, not a person.
   "workflow_steps.claimed_by": "none",
 };

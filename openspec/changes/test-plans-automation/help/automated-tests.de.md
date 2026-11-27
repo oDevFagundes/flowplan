@@ -36,7 +36,7 @@ Lass dein Testwerkzeug einen JUnit-XML-Bericht schreiben (Playwright-Reporter `j
 
 In Azure Pipelines läuft derselbe Schritt mit `condition: always()`; die geheime Variable muss über `env` in das Skript (`FLOWPLAN_TEST_TOKEN: $(FLOWPLAN_TEST_TOKEN)`).
 
-Jeder Bericht startet einen neuen Testlauf mit der Kennzeichnung **CI**, oder mit `run=<ID>` geht er in einen offenen Lauf. Ein fehlgeschlagener Test behält seinen Fehler als tatsächliches Ergebnis und den Link zum Pipeline-Job als Link zum Fehler; ein Test, der erst beim Wiederholen bestand, zählt als bestanden und ist **wackelig** markiert; Tests ohne passenden Testfall stehen unter **Tests ohne Testfall**. Personen können im selben Lauf weiter Ergebnisse festhalten oder ändern.
+Jeder Bericht startet einen neuen Testlauf mit der Kennzeichnung **CI**, oder mit `run=<ID>` geht er in einen offenen Lauf. Ein fehlgeschlagener Test behält seinen Fehler als tatsächliches Ergebnis und den Link zum Pipeline-Job als Link zum Fehler; ein Test, der erst beim Wiederholen bestand, zählt als bestanden und ist **wackelig** markiert, sofern der Bericht die Wiederholung zeigt (Surefire, pytest-rerunfailures, wiederholte Testfälle – der JUnit-Bericht von Playwright zeigt sie nicht); Tests ohne passenden Testfall stehen unter **Tests ohne Testfall**. Personen können im selben Lauf weiter Ergebnisse festhalten oder ändern.
 
 ## Erst die Verknüpfung prüfen
 

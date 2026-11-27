@@ -109,7 +109,9 @@ export const commandActionNames = [
   "form.update", "form.submit", "survey.save",
   "sprint.setup", "sprint.create", "sprint.update", "sprint.start", "sprint.complete", "sprint.delete", "sprint.points",
   // Test runs of a test plan (lib/test-runs.ts).
-  "testrun.start", "testrun.record", "testrun.complete", "testrun.reopen", "testrun.update", "testrun.delete",
+  "testrun.start", "testrun.record", "testrun.complete", "testrun.reopen", "testrun.update", "testrun.delete", "testrun.trigger",
+  // A test plan's pipeline (lib/test-pipelines.ts).
+  "testpipeline.connect", "testpipeline.disconnect",
   // Flashcards (docs/specs/flashcards.md, lib/study.ts).
   "study.settings", "study.queue", "study.review", "study.reviews", "study.undo", "study.prefs", "study.reminder", "study.history", "study.params", "study.optimize", "study.due", "study.stats",
   "recordView.save", "recordView.delete", "git.setup", "git.disable", "git.token",

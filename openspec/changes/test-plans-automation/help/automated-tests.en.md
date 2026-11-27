@@ -38,7 +38,7 @@ In Azure Pipelines the same step runs with `condition: always()`. Map the secret
 
 Each report starts a new run marked **CI**, or with `run=<id>` goes into an open run.
 - A failed test keeps its error as the actual output and the job link as the defect link.
-- A test that failed and then passed on a retry counts as passed and is marked **Flaky**.
+- A test that failed and then passed on a retry counts as passed and is marked **Flaky** – when the report shows the retry (Surefire, pytest-rerunfailures, repeated test cases). Playwright's JUnit report does not, so there it is a plain pass.
 - Tests that match no case are listed under **Tests without a test case**.
 
 A person can still record or change results in the same run.
