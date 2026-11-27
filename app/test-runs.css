@@ -611,3 +611,28 @@ a.testrun-chip {
 .testrun-unmatched code {
   overflow-wrap: anywhere;
 }
+/* A run started for a pipeline: waiting, or why it did not start. */
+.testrun-pipeline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+}
+.testrun-pipeline-error {
+  border-color: var(--testrun-failed);
+  background: var(--testrun-failed-bg);
+}
+.test-pipeline-form {
+  display: grid;
+  gap: 10px;
+}
+.test-pipeline-form label {
+  display: grid;
+  gap: 4px;
+}

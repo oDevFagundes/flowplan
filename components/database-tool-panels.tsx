@@ -4,6 +4,7 @@
 // load with the first one opened, not with every database.
 import { TimeReport } from "./time-report";
 import { GitSettings } from "./git-settings";
+import { TestPipelineSettings } from "./test-pipeline-settings";
 import { useT } from "./i18n";
 import { Modal } from "./ui";
 import { DatabaseAutomations } from "./database-automations";
@@ -42,6 +43,9 @@ export default function DatabaseToolPanels({
       </Modal>
       <Modal open={panel === "git"} onClose={() => setPanel(null)} title={t("Git-Anbindung", "Git connection")} wide>
         {panel === "git" && <GitSettings pageId={page.id} hasIds={database.fields.some((f) => f.type === "id" && !!f.prefix)} editable={editable} act={act} />}
+      </Modal>
+      <Modal open={panel === "pipeline"} onClose={() => setPanel(null)} title={t("Pipeline für automatisierte Tests", "Pipeline for automated tests")} wide>
+        {panel === "pipeline" && <TestPipelineSettings pageId={page.id} editable={editable} act={act} />}
       </Modal>
       <Modal open={panel === "time"} onClose={() => setPanel(null)} title={t(`Zeiten · ${page.title}`, `Time · ${page.title}`)} wide>
         {panel === "time" && <TimeReport pageId={page.id} workspaceId={page.workspace_id} title={page.title} />}

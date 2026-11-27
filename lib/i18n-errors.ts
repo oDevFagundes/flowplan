@@ -27,7 +27,6 @@ const exact: Record<string, string> = {
   "Workflow bitte als Dateiname (tests.yml) oder ID angeben.": "Enter the workflow as a file name (tests.yml) or ID.",
   "Ungültige Adresse des Servers.": "Invalid server address.",
   "Dieser Server ist für Pipelines nicht freigegeben (TEST_PIPELINE_ALLOWED_HOSTS).": "This server is not allowed for pipelines (TEST_PIPELINE_ALLOWED_HOSTS).",
-  "Nur HTTPS-Adressen sind erlaubt.": "Only HTTPS addresses are allowed.",
   "Für die Pipeline fehlt ein Zugriffstoken.": "The pipeline needs an access token.",
   "Für diesen Testplan ist keine Pipeline verbunden.": "No pipeline is connected to this test plan.",
   "Kein Test im Bericht passt zu einem Testfall dieses Plans.": "No test in the report matches a test case of this plan.",

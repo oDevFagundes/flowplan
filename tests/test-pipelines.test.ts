@@ -152,5 +152,5 @@ test("links to the test file of a case on GitHub and Azure", () => {
   assert.equal(scriptLink("github", gh, "tests/test_complaints.py › test_reopen"), "https://github.com/acme/app/blob/main/tests/test_complaints.py");
   assert.equal(scriptLink("github", gh, "just a name"), null);
   const az = { organization: "contoso", project: "Complaints", pipelineId: 42, branch: "main", host: "" };
-  assert.equal(scriptLink("azure", az, "e2e/close.cy.ts › closes"), "https://dev.azure.com/contoso/Complaints/_git/Complaints?path=/e2e%2Fclose.cy.ts&version=GBmain");
+  assert.equal(scriptLink("azure", az, "e2e/close.cy.ts › closes"), "https://dev.azure.com/contoso/Complaints/_git/Complaints?path=/e2e/close.cy.ts&version=GBmain");
 });

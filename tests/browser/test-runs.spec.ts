@@ -196,3 +196,88 @@ test("test plans switched off for the instance: no Test plan kind, the Runs view
     await context.close();
   }
 });
+
+test("automated results: an imported report shows CI and flaky; a pipeline connects and offers Run automated tests", async ({ browser }, info) => {
+  test.skip(!process.env.FLOWPLAN_DATA_DIR, "Needs the test server data directory.");
+  test.skip(info.project.name !== "desktop", "One run is enough for the import.");
+  test.setTimeout(150_000);
+  const context = await signedIn(browser, account("CI Owner"));
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const command = async (data: Record<string, unknown>) => {
+    const response = await page.request.post(`${origin}/api/command`, { headers: { origin }, data });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  };
+  try {
+    await page.goto(`${origin}/`);
+    await expect(page.getByRole("button", { name: /Neue Seite/ }).first()).toBeVisible({ timeout: 30_000 });
+    const boot = await (await page.request.get(`${origin}/api/bootstrap`)).json();
+    const plan = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: "CI Testplan", kind: "database", databaseKind: "testplan" });
+    const schema = (await (await page.request.get(`${origin}/api/pages/${plan.id}`)).json()).database;
+    const prefix = schema.fields.find((f: { id: string }) => f.id === "key").prefix;
+    for (const title of ["Anmelden", "Speichern", "Abmelden"]) await command({ action: "row.create", pageId: plan.id, cells: { title, suite: "Suite 1" } });
+    const { token } = await command({ action: "token.create", name: "GitHub Actions", scope: "testresults", pageId: plan.id });
+    const imported = await page.request.post(`${origin}/api/test-runs/import?page=${plan.id}&pipeline=Nightly&build=abc123`, {
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      data: {
+        tests: [
+          { name: `${prefix}-1 signs in`, status: "passed" },
+          { name: `${prefix}-2 saves`, status: "passed", attempts: 2 },
+          { name: `${prefix}-3 signs out`, status: "failed", message: "Timeout" },
+          { name: "a test without a case", status: "passed" },
+        ],
+      },
+    });
+    expect(imported.ok(), await imported.text()).toBe(true);
+
+    await page.goto("about:blank");
+    await page.goto(`${origin}/#page=${plan.id}&view=runs`);
+    await expect(page.locator(".testrun-ci", { hasText: "CI" })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Nightly · abc123" }).click();
+    const cases = page.getByRole("navigation", { name: "Testfälle dieses Laufs" });
+    await expect(cases.locator(".testrun-flaky", { hasText: "Wackelig" })).toHaveCount(1);
+    await page.getByRole("group", { name: "Ansicht des Testlaufs" }).getByRole("button", { name: "Bericht" }).click();
+    await expect(page.getByText("Wackelig – erst beim Wiederholen bestanden")).toBeVisible();
+    await expect(page.getByText("Tests ohne Testfall")).toBeVisible();
+    await expect(page.locator(".testrun-unmatched")).toContainText("a test without a case");
+    await shot(page, "testrun-ci-report");
+
+    // Connect a pipeline in the database's tools menu.
+    await page.getByRole("button", { name: "Alle Testläufe" }).click();
+    await page.getByRole("button", { name: "Weitere Werkzeuge" }).first().click();
+    await page.getByRole("menuitem", { name: "Pipeline für automatisierte Tests" }).click();
+    const dialog = page.getByRole("dialog", { name: "Pipeline für automatisierte Tests" });
+    await dialog.getByRole("textbox", { name: "Repository", exact: true }).fill("acme/app");
+    await dialog.getByRole("textbox", { name: "Workflow-Datei", exact: true }).fill("tests.yml");
+    await dialog.getByLabel("Zugriffstoken", { exact: false }).first().fill("github_pat_not_a_real_token_0123456789");
+    await dialog.getByRole("button", { name: "Verbinden" }).click();
+    await expect(dialog.getByText("Token gespeichert")).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Pipeline öffnen" })).toHaveAttribute("href", "https://github.com/acme/app/actions/workflows/tests.yml");
+    await dialog.getByRole("button", { name: /Schließen/ }).first().click();
+
+    // Start run offers Run automated tests (not pressed: it would call GitHub).
+    await page.goto("about:blank");
+    await page.goto(`${origin}/#page=${plan.id}&view=runs`);
+    await page.getByRole("button", { name: "Testlauf starten" }).click();
+    const start = page.getByRole("dialog", { name: "Testlauf starten" });
+    await expect(start.getByRole("button", { name: "Automatisierte Tests starten" })).toBeVisible();
+    await start.getByRole("button", { name: /Schließen/ }).first().click();
+
+    // A run whose pipeline refused the token: the reason and Try again.
+    const failed = await command({ action: "testrun.start", pageId: plan.id, name: "Pipeline run" });
+    const db = new DatabaseSync(join(process.env.FLOWPLAN_DATA_DIR!, "flowplan.sqlite"));
+    db.exec("PRAGMA busy_timeout=5000;");
+    db.prepare("UPDATE test_runs SET source='pipeline',pipeline=? WHERE id=?").run(JSON.stringify({ provider: "github", state: "error", error: "token", url: "https://github.com/acme/app/actions/workflows/tests.yml" }), failed.id);
+    db.close();
+    await page.goto("about:blank");
+    await page.goto(`${origin}/#page=${plan.id}&view=runs&run=${failed.id}`);
+    await expect(page.getByRole("status").filter({ hasText: "das Token wurde abgelehnt" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Erneut versuchen" })).toBeVisible();
+    await shot(page, "testrun-pipeline-error");
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

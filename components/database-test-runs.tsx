@@ -11,6 +11,7 @@ import { ArrowLeft, Play, CheckCircle, ArrowCounterClockwise, Trash, Copy, Arrow
 import { useT, useLocale } from "./i18n";
 import { localeTag } from "@/lib/i18n";
 import { Modal, api } from "./ui";
+import { testFileUrl } from "@/lib/test-script-links";
 import { TEST_PLAN_FIELDS } from "@/lib/database-setup";
 import type { Database, Row, User } from "@/lib/types";
 
@@ -144,6 +145,13 @@ export function DatabaseTestRuns({
   const [starting, setStarting] = useState(false);
   // The suites and their cases, counted by the server (with the runs list).
   const [suites, setSuites] = useState<SuiteCount[] | null>(null);
+  // The plan's pipeline (lib/test-pipelines.ts): its name and test file links.
+  const [pipeline, setPipeline] = useState<{ name: string; fileUrl: string } | null>(null);
+  useEffect(() => {
+    api<{ connected: boolean; provider?: string; fileUrl?: string }>(`/api/test-pipeline?page=${pageId}`)
+      .then((s) => setPipeline(s.connected ? { name: s.provider === "azure" ? "Azure Pipelines" : "GitHub Actions", fileUrl: s.fileUrl || "" } : null))
+      .catch(() => setPipeline(null));
+  }, [pageId]);
   const date = (ms: number) => new Date(ms).toLocaleDateString(localeTag(locale), { day: "numeric", month: "short", year: "numeric" });
 
   const loadRuns = useCallback(async () => {
@@ -177,6 +185,7 @@ export function DatabaseTestRuns({
         }}
         onOpenRow={onOpenRow}
         onError={onError}
+        fileUrl={pipeline?.fileUrl}
       />
     );
   return (
@@ -252,6 +261,7 @@ export function DatabaseTestRuns({
           <StartRun
             pageId={pageId}
             suites={suites}
+            pipeline={editable ? pipeline?.name : null}
             members={members}
             onStarted={(id) => {
               setStarting(false);
@@ -269,11 +279,14 @@ function StartRun({
   suites: counted,
   members,
   onStarted,
+  pipeline,
 }: {
   pageId: string;
   suites: SuiteCount[] | null;
   members: Pick<User, "id" | "name">[];
   onStarted: (runId: string) => void;
+  // A connected pipeline (lib/test-pipelines.ts): "Run automated tests".
+  pipeline?: string | null;
 }) {
   const t = useT();
   const [automation, setAutomation] = useState<Automation>("all");
@@ -298,11 +311,13 @@ function StartRun({
       className="testrun-start"
       onSubmit={async (e) => {
         e.preventDefault();
+        // "Run automated tests" starts the run and the connected pipeline.
+        const trigger = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("data-trigger") === "pipeline";
         setBusy(true);
         setError("");
         try {
           const started = await api<{ id: string }>("/api/command", {
-            action: "testrun.start",
+            action: trigger ? "testrun.trigger" : "testrun.start",
             pageId,
             name: draft.name,
             build: draft.build,
@@ -389,9 +404,16 @@ function StartRun({
           {error}
         </p>
       )}
-      <button className="button primary" disabled={busy || !count}>
-        {t("Testlauf starten", "Start run")}
-      </button>
+      <div className="form-actions">
+        <button className="button primary" disabled={busy || !count}>
+          {t("Testlauf starten", "Start run")}
+        </button>
+        {pipeline && (
+          <button className="button" data-trigger="pipeline" disabled={busy || !count} title={t(`Startet den Lauf und die Pipeline (${pipeline})`, `Starts the run and the pipeline (${pipeline})`)}>
+            {t("Automatisierte Tests starten", "Run automated tests")}
+          </button>
+        )}
+      </div>
     </form>
   );
 }
@@ -407,6 +429,7 @@ function TestRun({
   onBack,
   onOpenRow,
   onError,
+  fileUrl,
 }: {
   pageId: string;
   runId: string;
@@ -418,6 +441,8 @@ function TestRun({
   onBack: () => void;
   onOpenRow: (rowId: string) => void;
   onError: (message: string) => void;
+  // The connected repository's file address (lib/test-script-links.ts).
+  fileUrl?: string;
 }) {
   const t = useT();
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -528,6 +553,21 @@ function TestRun({
           </span>
           <span className={`testrun-state testrun-state-${run.state}`}>{active ? t("Läuft", "In progress") : t("Abgeschlossen", "Completed")}</span>
         </div>
+        {run.source === "pipeline" && active && run.pipeline && run.pipeline.state !== "received" && (
+          <PipelineBanner
+            pipeline={run.pipeline}
+            editable={editable}
+            busy={busy}
+            onRetry={async () => {
+              try {
+                await command({ action: "testrun.trigger" });
+                await load();
+              } catch (e) {
+                onError((e as Error).message);
+              }
+            }}
+          />
+        )}
         {confirmDelete && (
           <div className="testrun-confirm" role="alertdialog" aria-label={t("Testlauf löschen", "Delete run")}>
             <span>{t(`„${run.name}“ mit allen Ergebnissen löschen?`, `Delete “${run.name}” with all its results?`)}</span>
@@ -555,6 +595,7 @@ function TestRun({
       {mode === "execute" ? (
         <Execute
           detail={detail}
+          fileUrl={fileUrl}
           current={current}
           editable={editable && active}
           busy={busy}
@@ -579,6 +620,7 @@ function TestRun({
 
 function Execute({
   detail,
+  fileUrl,
   current,
   editable,
   busy,
@@ -587,6 +629,7 @@ function Execute({
   onRecord,
 }: {
   detail: Detail;
+  fileUrl?: string;
   current: string | null;
   editable: boolean;
   busy: boolean;
@@ -641,6 +684,8 @@ function Execute({
   const steps = (field("steps")?.text || "").split("\n").map((s) => s.trim()).filter(Boolean);
   const requirement = field(TEST_PLAN_FIELDS.requirement)?.links || [];
   const link = field(TEST_PLAN_FIELDS.link)?.text || "";
+  // The test in the repository, from the Automation ID (lib/test-script-links.ts).
+  const script = testFileUrl(fileUrl, field(TEST_PLAN_FIELDS.automationId)?.text || "");
   const others = c.snapshot.fields.filter((f) => !OWN_FIELDS.has(f.id) && f.text);
   const groups: { suite: string; cases: Case[] }[] = [];
   for (const x of detail.cases) {
@@ -682,6 +727,11 @@ function Execute({
             {link && (
               <a className="testrun-chip" href={link} target="_blank" rel="noopener noreferrer">
                 <ArrowSquareOut size={13} /> {link.replace(/^https?:\/\//, "").split("/").pop() || link}
+              </a>
+            )}
+            {script && (
+              <a className="testrun-chip" href={script} target="_blank" rel="noopener noreferrer" title={t("Der automatisierte Test im Repository", "The automated test in the repository")}>
+                <ArrowSquareOut size={13} /> {t("Test im Repository", "Test in the repository")}
               </a>
             )}
             <button type="button" className="text-button" onClick={() => onOpenRow(c.rowId)}>
@@ -939,6 +989,51 @@ function Report({ detail, onOpenCase }: { detail: Detail; onOpenCase: (rowId: st
         </button>
         {copied === "select" && <textarea readOnly className="testrun-summary-text" value={summary} onFocus={(e) => e.currentTarget.select()} autoFocus />}
       </div>
+    </div>
+  );
+}
+
+// A run started for a pipeline (lib/test-pipelines.ts): waiting for its
+// report, or why it could not be started, with Try again.
+function PipelineBanner({
+  pipeline,
+  editable,
+  busy,
+  onRetry,
+}: {
+  pipeline: NonNullable<RunSummary["pipeline"]>;
+  editable: boolean;
+  busy: boolean;
+  onRetry: () => void;
+}) {
+  const t = useT();
+  const reasons: Record<string, string> = {
+    token: t("das Token wurde abgelehnt", "the token was refused"),
+    notfound: t("Pipeline oder Workflow nicht gefunden", "pipeline or workflow not found"),
+    inputs: t("die Pipeline nimmt die Eingaben flowplan_run und environment nicht an", "the pipeline does not accept the inputs flowplan_run and environment"),
+    network: t("der Dienst war nicht erreichbar", "the service could not be reached"),
+    notconnected: t("keine Pipeline verbunden", "no pipeline connected"),
+  };
+  const reason = pipeline.error ? reasons[pipeline.error] || t(`der Dienst antwortete ${pipeline.error.replace("status:", "")}`, `the service answered ${pipeline.error.replace("status:", "")}`) : "";
+  return (
+    <div className={`testrun-pipeline testrun-pipeline-${pipeline.state || "waiting"}`} role="status">
+      <span>
+        {pipeline.state === "error"
+          ? t(`Die Pipeline konnte nicht gestartet werden: ${reason}.`, `The pipeline could not be started: ${reason}.`)
+          : pipeline.state === "starting"
+            ? t("Pipeline wird gestartet …", "Starting the pipeline …")
+            : t("Warte auf die Pipeline – ihre Ergebnisse erscheinen hier, sobald sie fertig ist.", "Waiting for the pipeline – its results appear here when it is done.")}
+      </span>
+      {pipeline.url && (
+        <a href={pipeline.url} target="_blank" rel="noopener noreferrer">
+          {t("Pipeline öffnen", "Open pipeline")}
+        </a>
+      )}
+      {editable && pipeline.state === "error" && (
+        <button type="button" className="button compact" disabled={busy} onClick={onRetry}>
+          {t("Erneut versuchen", "Try again")}
+        </button>
+      )}
     </div>
   );
 }

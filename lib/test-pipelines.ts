@@ -22,6 +22,7 @@ import { requireTestPlan } from "./test-result-tokens";
 import { requireModule } from "./instance-modules";
 import type { Identity, Page } from "./types";
 import type { RunPipeline } from "./test-runs";
+import { testFileUrl } from "./test-script-links";
 
 export type PipelineProvider = "github" | "azure";
 const githubConfig = z.object({
@@ -84,21 +85,24 @@ export function pipelineWebUrl(provider: PipelineProvider, config: GithubConfig 
   return `${base}${c.host ? "" : `/${encodeURIComponent(c.organization)}`}/${encodeURIComponent(c.project)}/_build?definitionId=${c.pipelineId}`;
 }
 
-// A test file in the repository, from an Automation ID that starts with
-// its path ("tests/complaints.spec.ts › closes a complaint").
-export function scriptLink(provider: PipelineProvider, config: GithubConfig | AzureConfig, automationId: string) {
-  const path = /^\s*([\w./-]+\.(?:spec|test|tests|cy|e2e)\.[cm]?[jt]sx?|[\w./-]+_test\.py|[\w./-]*test_[\w.-]+\.py|[\w./-]+Tests?\.(?:cs|java|kt))\b/i.exec(automationId)?.[1];
-  if (!path) return null;
-  const clean = path.replace(/^\.?\//, "");
+// The address of a file in the repository on the connected branch, with
+// {path} for the file (lib/test-script-links.ts fills it in).
+export function fileUrlTemplate(provider: PipelineProvider, config: GithubConfig | AzureConfig) {
   if (provider === "github") {
     const c = config as GithubConfig;
     const web = c.host ? apiBase("github", c).replace(/\/api\/v3$/, "") : "https://github.com";
-    return `${web}/${c.repo}/blob/${encodeURIComponent(c.branch)}/${clean.split("/").map(encodeURIComponent).join("/")}`;
+    return `${web}/${c.repo}/blob/${encodeURIComponent(c.branch)}/{path}`;
   }
   const c = config as AzureConfig;
   const base = apiBase("azure", c);
   // The repository of an Azure pipeline is usually named like the project.
-  return `${base}${c.host ? "" : `/${encodeURIComponent(c.organization)}`}/${encodeURIComponent(c.project)}/_git/${encodeURIComponent(c.project)}?path=/${encodeURIComponent(clean)}&version=GB${encodeURIComponent(c.branch)}`;
+  return `${base}${c.host ? "" : `/${encodeURIComponent(c.organization)}`}/${encodeURIComponent(c.project)}/_git/${encodeURIComponent(c.project)}?path=/{path}&version=GB${encodeURIComponent(c.branch)}`;
+}
+
+// A test file in the repository, from an Automation ID that starts with
+// its path ("tests/complaints.spec.ts › closes a complaint").
+export function scriptLink(provider: PipelineProvider, config: GithubConfig | AzureConfig, automationId: string) {
+  return testFileUrl(fileUrlTemplate(provider, config), automationId);
 }
 
 const parseConfig = (provider: PipelineProvider, raw: unknown) => (provider === "github" ? githubConfig.parse(raw) : azureConfig.parse(raw));
@@ -109,7 +113,7 @@ export async function pipelineSettings(user: Identity, pageId: string) {
   const c = await one<Connection>("SELECT * FROM test_pipelines WHERE page_id=?", pageId);
   if (!c) return { connected: false as const };
   const config = JSON.parse(c.config) as GithubConfig | AzureConfig;
-  return { connected: true as const, provider: c.provider, config, hasToken: !!c.token, updatedAt: c.updated_at, web: pipelineWebUrl(c.provider, config) };
+  return { connected: true as const, provider: c.provider, config, hasToken: !!c.token, updatedAt: c.updated_at, web: pipelineWebUrl(c.provider, config), fileUrl: fileUrlTemplate(c.provider, config) };
 }
 
 const connectInput = z.object({

@@ -2,7 +2,7 @@
 import { safeCollisionPadding } from "./safe-area";
 import { useState, type ReactNode } from "react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { DotsThree, Lightning, FlowArrow, Copy, Timer, GitBranch } from "@phosphor-icons/react";
+import { DotsThree, Lightning, FlowArrow, Copy, Timer, GitBranch, Rocket } from "@phosphor-icons/react";
 import dynamic from "next/dynamic";
 import { CalendarSyncButton } from "./calendar-sync-dialog";
 import { IssueSyncDialog, IssueSyncMenuItem } from "./issue-sync-database";
@@ -10,7 +10,7 @@ import { useT } from "./i18n";
 import { loadView } from "./view-fallback";
 import type { Database, Page, User } from "@/lib/types";
 
-export type ToolPanel = "automations" | "workflow" | "time" | "git";
+export type ToolPanel = "automations" | "workflow" | "time" | "git" | "pipeline";
 
 // The dialogs load with the first one opened (components/database-tool-panels.tsx);
 // a dialog opens once its code is there, so its focus lands as before.
@@ -74,6 +74,8 @@ export function DatabaseTools({
             {item(<FlowArrow />, t("Statusregeln und Erledigt", "Status rules and done"), () => setPanel("workflow"), settings.workflow ? "✓" : undefined)}
             {database.fields.some((f) => f.type === "time") && item(<Timer />, t("Zeiten auswerten", "Time report"), () => setPanel("time"))}
             {editable && item(<GitBranch />, t("Git-Anbindung", "Git connection"), () => setPanel("git"), settings.git ? "✓" : undefined)}
+            {/* A test plan's pipeline (lib/test-pipelines.ts). */}
+            {database.fields.some((f) => f.id === "lastResult") && item(<Rocket />, t("Pipeline für automatisierte Tests", "Pipeline for automated tests"), () => setPanel("pipeline"))}
             <IssueSyncMenuItem pageId={page.id} />
           </Dropdown.Content>
         </Dropdown.Portal>
