@@ -54,6 +54,7 @@ test("a test plan starts with the test case fields and the two views", async () 
   assert.deepEqual(
     db.fields.map((f) => [f.id, f.type]),
     [
+      ["key", "id"],
       ["title", "text"],
       ["suite", "select"],
       ["priority", "select"],
@@ -62,9 +63,13 @@ test("a test plan starts with the test case fields and the two views", async () 
       ["expected", "text"],
       ["requirement", "relation"],
       ["link", "url"],
+      ["automation", "select"],
+      ["automationId", "text"],
       ["lastResult", "select"],
     ],
   );
+  assert.equal(db.fields.find((f) => f.id === "key")!.prefix, "TC");
+  assert.equal(db.fields.find((f) => f.id === "automation")!.options!.length, 3);
   assert.equal(db.fields.find((f) => f.id === "requirement")!.relationPage, stories);
   assert.deepEqual(db.views.map((v) => [v.type, v.groupBy]), [["table", "suite"], ["testrun", undefined]]);
 });
@@ -245,9 +250,9 @@ test("a database accepts a Runs view next to its other views", async () => {
 test("the runs list counts each suite's cases for the Start run dialog", async () => {
   const list = await testRunList(owner, planId);
   assert.deepEqual(list.suites, [
-    { name: "Intake", count: 2 },
-    { name: "Closing", count: 1 },
-    { name: "", count: 1 },
+    { name: "Intake", count: 2, manual: 2, automated: 0 },
+    { name: "Closing", count: 1, manual: 1, automated: 0 },
+    { name: "", count: 1, manual: 1, automated: 0 },
   ]);
 });
 
@@ -256,7 +261,7 @@ test("a case hidden from the person starting the run is left out", async () => {
   const open = (await act({ action: "row.create", pageId: p, cells: { title: "Everyone sees this" } })).id as string;
   const secret = (await act({ action: "row.create", pageId: p, cells: { title: "Only the owner sees this" } })).id as string;
   await run("UPDATE rows SET access='private' WHERE id=?", secret);
-  assert.deepEqual((await testRunList(tester, p)).suites, [{ name: "Suite 1", count: 0 }, { name: "", count: 1 }]);
+  assert.deepEqual((await testRunList(tester, p)).suites, [{ name: "Suite 1", count: 0, manual: 0, automated: 0 }, { name: "", count: 1, manual: 1, automated: 0 }]);
   const mine = await act({ action: "testrun.start", pageId: p, name: "Tester's run" }, tester);
   assert.deepEqual((await testRunDetail(tester, p, mine.id)).cases.map((c) => c.rowId), [open]);
   const theirs = await act({ action: "testrun.start", pageId: p, name: "Owner's run" });
@@ -358,4 +363,32 @@ test("runs go with the page: duplicate, trash and restore, archive; not into a t
   const fromTemplate = (await act({ action: "page.create", workspaceId: wid, spaceId: space, title: "From template", templateId })).id as string;
   assert.equal((await all("SELECT 1 FROM rows WHERE page_id=?", fromTemplate)).length > 0, true);
   assert.equal((await all("SELECT 1 FROM test_runs WHERE page_id=?", fromTemplate)).length, 0);
+});
+
+test("automation: new columns and tables, case IDs per plan, and runs of manual or automated cases", async () => {
+  // 1.1 – the columns with their defaults and the two tables.
+  const cols = async (table: string) => (await all<{ name: string; dflt_value: string | null }>(`PRAGMA table_info(${table})`)).map((c) => [c.name, c.dflt_value]);
+  assert.deepEqual((await cols("test_runs")).filter(([n]) => ["source", "pipeline"].includes(String(n))), [["source", "'manual'"], ["pipeline", null]]);
+  assert.deepEqual((await cols("test_results")).filter(([n]) => ["source", "attempts", "automation_ref"].includes(String(n))), [["source", "'manual'"], ["attempts", "1"], ["automation_ref", null]]);
+  for (const t of ["test_pipelines", "test_result_tokens"]) assert.ok(await one("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", t), t);
+  // 1.2 – records are numbered TC-1, TC-2 …; another plan gets its own prefix.
+  const p = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "Automation plan", databaseKind: "testplan" })).id as string;
+  const prefix = (await database(p)).fields.find((f) => f.id === "key")!.prefix!;
+  assert.match(prefix, /^TC\d*$/);
+  const other = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "Another plan", databaseKind: "testplan" })).id as string;
+  assert.notEqual((await database(other)).fields.find((f) => f.id === "key")!.prefix, prefix);
+  const [manual, automated, both] = (await database(p)).fields.find((f) => f.id === "automation")!.options!;
+  const ids: string[] = [];
+  for (let i = 0; i < 10; i++)
+    ids.push((await act({ action: "row.create", pageId: p, cells: { title: `Case ${i}`, suite: "Suite 1", automation: i < 6 ? automated : i === 6 ? both : i === 7 ? manual : "" } })).id as string);
+  const numbers = await all<{ number: number }>(`SELECT number FROM rows WHERE page_id=? ORDER BY number`, p);
+  assert.deepEqual(numbers.map((r) => r.number), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  // 1.3 – Manual: Manual, Both and empty (4); Automated: Automated and Both (7).
+  assert.deepEqual((await testRunList(owner, p)).suites[0], { name: "Suite 1", count: 10, manual: 4, automated: 7 });
+  const manualRun = await act({ action: "testrun.start", pageId: p, name: "Manual", automation: "manual" });
+  assert.equal(manualRun.cases, 4);
+  assert.deepEqual((await testRunDetail(owner, p, manualRun.id)).cases.map((c) => c.rowId), [ids[6], ids[7], ids[8], ids[9]]);
+  assert.equal((await act({ action: "testrun.start", pageId: p, name: "Automated", automation: "automated" })).cases, 7);
+  assert.equal((await act({ action: "testrun.start", pageId: p, name: "All" })).cases, 10);
+  await assert.rejects(async () => await act({ action: "testrun.start", pageId: p, name: "Bad", automation: "robots" }));
 });

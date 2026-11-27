@@ -1604,6 +1604,7 @@ function migrate(d: DatabaseSync) {
     d.exec("ALTER TABLE notifications ADD COLUMN markup TEXT");
   migrateFlashcards(d);
   migrateTestRuns(d);
+  migrateTestAutomation(d);
   migrateStudyReminders(d);
   migrateServerMetrics(d);
   migrateErrorDetails(d);
@@ -1976,6 +1977,27 @@ function migrateFlashcards(d: DatabaseSync) {
 //   taken when the run started (snapshot JSON: what Execute and the report
 //   show) and its result. No foreign key on row_id: a case deleted later
 //   still shows in its runs.
+// Automated tests in test plans (openspec test-plans-automation,
+// lib/test-import.ts): where a run and a result came from, retries,
+// the test that matched, a plan's pipeline connection (lib/test-pipelines.ts)
+// and its Test results tokens (lib/test-result-tokens.ts) – a table of
+// their own, so the general token lookup never knows them. Added columns
+// with defaults and new tables only: an older version ignores them, the
+// number stays.
+function migrateTestAutomation(d: DatabaseSync) {
+  const columns = (table: string) => new Set((d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));
+  const runs = columns("test_runs");
+  if (!runs.has("source")) d.exec("ALTER TABLE test_runs ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'");
+  if (!runs.has("pipeline")) d.exec("ALTER TABLE test_runs ADD COLUMN pipeline TEXT");
+  const results = columns("test_results");
+  if (!results.has("source")) d.exec("ALTER TABLE test_results ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'");
+  if (!results.has("attempts")) d.exec("ALTER TABLE test_results ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1");
+  if (!results.has("automation_ref")) d.exec("ALTER TABLE test_results ADD COLUMN automation_ref TEXT");
+  d.exec(`CREATE TABLE IF NOT EXISTS test_pipelines(page_id TEXT PRIMARY KEY REFERENCES pages(id) ON DELETE CASCADE,provider TEXT NOT NULL CHECK(provider IN ('github','azure')),config TEXT NOT NULL DEFAULT '{}',token TEXT NOT NULL DEFAULT '',created_by TEXT REFERENCES users(id) ON DELETE SET NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS test_result_tokens(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,name TEXT NOT NULL,token_hash TEXT NOT NULL UNIQUE,prefix TEXT NOT NULL,created_at INTEGER NOT NULL,last_used_at INTEGER,expires_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS test_result_tokens_user ON test_result_tokens(user_id);
+    CREATE INDEX IF NOT EXISTS test_result_tokens_page ON test_result_tokens(page_id);`);
+}
 // New tables only – an older version leaves them alone and ignores views
 // of type "testrun" as it did "study" – so the schema number stays.
 function migrateTestRuns(d: DatabaseSync) {

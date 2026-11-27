@@ -115,13 +115,20 @@ export function flashcardsSetup(tr: Translate) {
 // grouped by suite; runs (lib/test-runs.ts) find Suite and Last result by
 // these fixed ids, and write Last result as an option by its position
 // (TEST_RESULT_ORDER), so renamed or translated options keep working.
-export const TEST_PLAN_FIELDS = { suite: "suite", lastResult: "lastResult", requirement: "requirement", link: "link" } as const;
+export const TEST_PLAN_FIELDS = { suite: "suite", lastResult: "lastResult", requirement: "requirement", link: "link", key: "key", automation: "automation", automationId: "automationId" } as const;
+// Automation's options by position (their names are in the content
+// language): Manual, Automated, Both; empty counts as Manual.
+export const TEST_AUTOMATION_ORDER = ["manual", "automated", "both"] as const;
 export const TEST_RESULT_ORDER = ["passed", "failed", "blocked", "skipped", "notrun"] as const;
 export function testPlanSetup(tr: Translate, requirementPage?: string) {
   const results = [tr("Bestanden", "Passed"), tr("Fehlgeschlagen", "Failed"), tr("Blockiert", "Blocked"), tr("Übersprungen", "Skipped"), tr("Nicht ausgeführt", "Not run")];
   const priorities = [tr("Hoch", "High"), tr("Mittel", "Medium"), tr("Niedrig", "Low")];
+  const automation = [tr("Manuell", "Manual"), tr("Automatisiert", "Automated"), tr("Beides", "Both")];
   return {
     fields: [
+      // The case ID (TC-12) that a test in code names to report its result
+      // (lib/test-import.ts); the prefix is made unique in the workspace.
+      { id: "key", name: "ID", type: "id", prefix: "TC" },
       { id: "title", name: tr("Titel", "Title"), type: "text" },
       { id: "suite", name: tr("Suite", "Suite"), type: "select", options: [tr("Suite 1", "Suite 1")] },
       { id: "priority", name: tr("Priorität", "Priority"), type: "select", options: priorities, optionColors: { [priorities[0]]: "red", [priorities[1]]: "yellow", [priorities[2]]: "gray" } },
@@ -132,6 +139,9 @@ export function testPlanSetup(tr: Translate, requirementPage?: string) {
       // database the plan has no Requirement relation, only the link.
       ...(requirementPage ? [{ id: "requirement", name: tr("Anforderung", "Requirement"), type: "relation", relationPage: requirementPage }] : []),
       { id: "link", name: tr("Link zur Anforderung", "Requirement link"), type: "url" },
+      { id: "automation", name: tr("Automatisierung", "Automation"), type: "select", options: automation, optionColors: { [automation[0]]: "gray", [automation[1]]: "blue", [automation[2]]: "purple" } },
+      // The test's full name in code, when it does not carry the case ID.
+      { id: "automationId", name: tr("Automatisierungs-ID", "Automation ID"), type: "text" },
       {
         id: "lastResult",
         name: tr("Letztes Ergebnis", "Last result"),

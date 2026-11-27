@@ -55,6 +55,7 @@ import { prepareSubtaskFields } from "./subtasks-server";
 import { timeCommand } from "./time-tracking";
 import { sprintCommand } from "./sprints";
 import { setRequirementPage, testRunCommand } from "./test-runs";
+import { claimTicketPrefix } from "./ticket-refs";
 import { saveStudySettings, studyCommand, studyOptimize } from "./study";
 import { clearHtmlScripts, htmlScriptsHash, setHtmlScripts } from "./html-scripts-trust";
 import { gitSetup } from "./git-integration";
@@ -1702,6 +1703,8 @@ async function runCommand(
         // to a database of stories the person can read in this workspace.
         if (kind === "database" && b.databaseKind === "testplan") {
           await requireModule("testplans");
+          // TC, or TC2 … when another plan of the workspace has it.
+          await claimTicketPrefix(created);
           if (b.requirementPage !== undefined && b.requirementPage !== null && b.requirementPage !== "") {
             const target = await requirePage(user, uuid.parse(b.requirementPage));
             if (target.kind !== "database" || target.workspace_id !== wid())

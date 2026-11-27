@@ -89,7 +89,9 @@ function StatusPill({ status }: { status: Status | null }) {
 }
 
 export type OpenRun = { id: string; mode: "execute" | "report" };
-type SuiteCount = { name: string; count: number };
+// Cases per suite, in all and as the automation filter counts them.
+type SuiteCount = { name: string; count: number; manual?: number; automated?: number };
+type Automation = "all" | "manual" | "automated";
 
 export function DatabaseTestRuns({
   pageId,
@@ -259,7 +261,15 @@ function StartRun({
   onStarted: (runId: string) => void;
 }) {
   const t = useT();
-  const suites = useMemo(() => (counted || []).filter((s) => s.count > 0 || s.name), [counted]);
+  const [automation, setAutomation] = useState<Automation>("all");
+  // The counts for the chosen filter (older servers send only `count`).
+  const suites = useMemo(
+    () =>
+      (counted || [])
+        .filter((s) => s.count > 0 || s.name)
+        .map((s) => ({ name: s.name, count: automation === "all" ? s.count : (s[automation] ?? s.count) })),
+    [counted, automation],
+  );
   const [draft, setDraft] = useState({ name: "", build: "", env: "TST", testerId: "" });
   // Every suite with cases until the person changes the choice (the cases
   // may arrive after the dialog opened).
@@ -284,6 +294,7 @@ function StartRun({
             env: draft.env,
             ...(draft.testerId ? { testerId: draft.testerId } : {}),
             suites: [...chosen],
+            automation,
           });
           onStarted(started.id);
         } catch (err) {
@@ -322,6 +333,14 @@ function StartRun({
               {m.name}
             </option>
           ))}
+        </select>
+      </label>
+      <label>
+        {t("Testfälle", "Test cases")}
+        <select value={automation} onChange={(e) => setAutomation(e.target.value as Automation)}>
+          <option value="all">{t("Alle", "All")}</option>
+          <option value="manual">{t("Nur manuelle (Manuell, Beides)", "Manual only (Manual, Both)")}</option>
+          <option value="automated">{t("Nur automatisierte (Automatisiert, Beides)", "Automated only (Automated, Both)")}</option>
         </select>
       </label>
       <fieldset className="testrun-suites">

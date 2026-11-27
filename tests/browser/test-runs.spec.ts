@@ -38,7 +38,7 @@ test("a test plan from the New page dialog to a run's report", async ({ page }, 
   await expect(page.locator(".page-title")).toHaveValue(`Reklamationen ${stamp}`, { timeout: 30_000 });
   const plan = new URLSearchParams((await page.evaluate(() => location.hash)).slice(1)).get("page")!;
   const schema = (await (await page.request.get(`/api/pages/${plan}`)).json()).database;
-  expect(schema.fields.map((f: { id: string }) => f.id)).toEqual(["title", "suite", "priority", "pre", "steps", "expected", "requirement", "link", "lastResult"]);
+  expect(schema.fields.map((f: { id: string }) => f.id)).toEqual(["key", "title", "suite", "priority", "pre", "steps", "expected", "requirement", "link", "automation", "automationId", "lastResult"]);
   expect(schema.fields.find((f: { id: string }) => f.id === "requirement").relationPage).toBe(stories.id);
   expect(schema.views.map((v: { type: string; groupBy?: string }) => [v.type, v.groupBy ?? null])).toEqual([
     ["table", "suite"],

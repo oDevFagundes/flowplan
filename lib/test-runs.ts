@@ -16,14 +16,29 @@ import { requirePage } from "./permissions";
 import { hiddenRowIds } from "./row-access";
 import { requireUnlocked } from "./journal-extras";
 import { cellText } from "./cell-text";
-import { TEST_PLAN_FIELDS, TEST_RESULT_ORDER, testPlanSetup } from "./database-setup";
+import { TEST_AUTOMATION_ORDER, TEST_PLAN_FIELDS, TEST_RESULT_ORDER, testPlanSetup } from "./database-setup";
 import { ct } from "./content-locale";
+import { ticketId } from "./ticket-ids";
 import type { Field, Identity, Page } from "./types";
 
 export const TEST_STATUSES = ["passed", "failed", "blocked", "skipped"] as const;
 export type TestStatus = (typeof TEST_STATUSES)[number];
 export const TEST_ENVIRONMENTS = ["", "DEV", "TST", "ACC", "PRD"] as const;
 export const MAX_RUN_CASES = 2000;
+export const AUTOMATION_FILTERS = ["all", "manual", "automated"] as const;
+export type AutomationFilter = (typeof AUTOMATION_FILTERS)[number];
+
+// How a case is tested, by its Automation option's position; empty, an
+// unknown option or no Automation property count as Manual.
+export function automationOf(fields: Field[], cells: Record<string, unknown>): (typeof TEST_AUTOMATION_ORDER)[number] {
+  const field = fields.find((f) => f.id === TEST_PLAN_FIELDS.automation && f.type === "select");
+  const at = field?.options?.indexOf(cellText(cells[field.id])) ?? -1;
+  return at >= 0 && at < TEST_AUTOMATION_ORDER.length ? TEST_AUTOMATION_ORDER[at] : "manual";
+}
+// Whether a case belongs in a run started with this filter.
+export function inAutomationFilter(filter: AutomationFilter, how: (typeof TEST_AUTOMATION_ORDER)[number]) {
+  return filter === "all" || how === "both" || how === filter;
+}
 
 // What a run keeps of a case: its title and suite, and every property as
 // text in the order of the database (relations as the linked records'
@@ -117,7 +132,7 @@ async function relationTitles(user: Identity, fields: Field[], rows: { cells: Re
       const hidden = await hiddenRowIds(user, target);
       const targetFields = await fieldsOf(target.id);
       for (const r of await all<{ id: string; cells: string }>("SELECT id,cells FROM rows WHERE page_id=?", target.id))
-        if (wanted.has(r.id) && !hidden.has(r.id)) found.set(r.id, cellText((JSON.parse(r.cells) as Record<string, unknown>)[targetFields[0]?.id || "title"]) || "");
+        if (wanted.has(r.id) && !hidden.has(r.id)) found.set(r.id, cellText((JSON.parse(r.cells) as Record<string, unknown>)[titleFieldId(targetFields)]) || "");
     } catch {
       // Not readable for this person: the copy keeps no titles.
     }
@@ -125,10 +140,13 @@ async function relationTitles(user: Identity, fields: Field[], rows: { cells: Re
   return titles;
 }
 
-function snapshotOf(fields: Field[], cells: Record<string, unknown>, titles: Map<string, Map<string, string>>, names: Map<string, string>): CaseSnapshot {
+// A record's title: the "title" property, else the first that is not the ID.
+const titleFieldId = (fields: Field[]) => (fields.find((f) => f.id === "title") || fields.find((f) => f.type !== "id"))?.id || "title";
+
+function snapshotOf(fields: Field[], cells: Record<string, unknown>, titles: Map<string, Map<string, string>>, names: Map<string, string>, number?: number | null): CaseSnapshot {
   const suite = fields.find((f) => f.id === TEST_PLAN_FIELDS.suite);
   return {
-    title: cellText(cells[fields[0]?.id || "title"]),
+    title: cellText(cells[titleFieldId(fields)]),
     suite: suite ? cellText(cells[suite.id]) : "",
     fields: fields.map((f) => {
       const value = cells[f.id];
@@ -138,6 +156,8 @@ function snapshotOf(fields: Field[], cells: Record<string, unknown>, titles: Map
         const links = ids.filter((x) => known.has(x)).map((x) => ({ id: x, title: known.get(x) || "" }));
         return { id: f.id, name: f.name, type: f.type, text: links.map((l) => l.title).join(", "), links };
       }
+      // The case ID as it is now (TC-12): the record's number with the prefix.
+      if (f.type === "id") return { id: f.id, name: f.name, type: f.type, text: ticketId(f, number) };
       if (f.type === "person") {
         const ids = Array.isArray(value) ? (value as string[]) : typeof value === "string" && value ? [value] : [];
         return { id: f.id, name: f.name, type: f.type, text: ids.map((x) => names.get(x) || "").filter(Boolean).join(", ") };
@@ -176,6 +196,8 @@ const startInput = z.object({
   testerId: z.string().max(60).optional(),
   // Option names of Suite; "" is "No suite". Missing: every suite.
   suites: z.array(z.string().max(200)).max(500).optional(),
+  // Manual cases (Manual, Both, empty), automated ones (Automated, Both) or all.
+  automation: z.enum(AUTOMATION_FILTERS).default("all"),
 });
 
 export async function testRunCommand(user: Identity, page: Page, action: string, b: Record<string, unknown>) {
@@ -189,11 +211,12 @@ export async function testRunCommand(user: Identity, page: Page, action: string,
     const order = suiteField?.options || [];
     const hidden = await hiddenRowIds(user, page);
     const chosen = input.suites ? new Set(input.suites) : null;
-    const rows = (await all<{ id: string; cells: string; position: number | null }>("SELECT id,cells,position FROM rows WHERE page_id=? ORDER BY position,created_at", page.id))
+    const rows = (await all<{ id: string; cells: string; position: number | null; number: number | null }>("SELECT id,cells,position,number FROM rows WHERE page_id=? ORDER BY position,created_at", page.id))
       .filter((r) => !hidden.has(r.id))
-      .map((r, i) => ({ id: r.id, cells: JSON.parse(r.cells) as Record<string, unknown>, i }))
+      .map((r, i) => ({ id: r.id, cells: JSON.parse(r.cells) as Record<string, unknown>, number: r.number, i }))
       .map((r) => ({ ...r, suite: suiteField ? cellText(r.cells[suiteField.id]) : "" }))
-      .filter((r) => !chosen || chosen.has(r.suite));
+      .filter((r) => !chosen || chosen.has(r.suite))
+      .filter((r) => inAutomationFilter(input.automation, automationOf(fields, r.cells)));
     if (!rows.length) throw new HttpError(400, "Wähle mindestens eine Suite mit Testfällen.");
     if (rows.length > MAX_RUN_CASES) throw new HttpError(400, "Ein Testlauf kann höchstens 2.000 Testfälle enthalten.");
     const rank = (suite: string) => {
@@ -231,7 +254,7 @@ export async function testRunCommand(user: Identity, page: Page, action: string,
         page.id,
         r.id,
         position++,
-        JSON.stringify(snapshotOf(fields, r.cells, titles, people)),
+        JSON.stringify(snapshotOf(fields, r.cells, titles, people, r.number)),
       );
     await audit(user.id, "testrun.start", page.id, `${input.name} (${rows.length})`);
     return { id: runId, cases: rows.length };
@@ -346,16 +369,23 @@ async function suiteCounts(user: Identity, page: Page) {
   const fields = await fieldsOf(page.id);
   const suiteField = fields.find((f) => f.id === TEST_PLAN_FIELDS.suite);
   const hidden = await hiddenRowIds(user, page);
-  const counts = new Map<string, number>((suiteField?.options || []).map((o) => [o, 0]));
+  type Count = { count: number; manual: number; automated: number };
+  const counts = new Map<string, Count>((suiteField?.options || []).map((o) => [o, { count: 0, manual: 0, automated: 0 }]));
   for (const r of await all<{ id: string; cells: string }>("SELECT id,cells FROM rows WHERE page_id=? ORDER BY position,created_at", page.id)) {
     if (hidden.has(r.id)) continue;
-    const suite = suiteField ? cellText((JSON.parse(r.cells) as Record<string, unknown>)[suiteField.id]) : "";
-    counts.set(suite, (counts.get(suite) || 0) + 1);
+    const cells = JSON.parse(r.cells) as Record<string, unknown>;
+    const suite = suiteField ? cellText(cells[suiteField.id]) : "";
+    const how = automationOf(fields, cells);
+    const c = counts.get(suite) || { count: 0, manual: 0, automated: 0 };
+    c.count++;
+    if (inAutomationFilter("manual", how)) c.manual++;
+    if (inAutomationFilter("automated", how)) c.automated++;
+    counts.set(suite, c);
   }
   const noSuite = counts.get("");
   counts.delete("");
-  const list = [...counts].map(([name, count]) => ({ name, count }));
-  return noSuite ? [...list, { name: "", count: noSuite }] : list;
+  const list = [...counts].map(([name, c]) => ({ name, ...c }));
+  return noSuite ? [...list, { name: "", ...noSuite }] : list;
 }
 
 export async function testRunList(user: Identity, pageId: string) {
