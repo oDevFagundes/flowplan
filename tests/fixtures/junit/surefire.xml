@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0" name="com.example.ComplaintTest" time="0.5" tests="3" errors="0" skipped="0" failures="0">
+  <properties>
+    <property name="java.version" value="21"/>
+    <property name="id" value="TC-99"/>
+  </properties>
+  <testcase name="tc8AssignsHandler" classname="com.example.ComplaintTest" time="0.1">
+    <flakyFailure message="expected: &lt;1&gt; but was: &lt;2&gt;" type="org.opentest4j.AssertionFailedError">
+      <stackTrace>org.opentest4j.AssertionFailedError: expected: &lt;1&gt; but was: &lt;2&gt;</stackTrace>
+    </flakyFailure>
+  </testcase>
+  <testcase name="assignsQueue" classname="com.example.ComplaintTest" time="0.1"/>
+  <testcase name="assignsQueue" classname="com.example.ComplaintTest" time="0.1">
+    <failure message="queue empty" type="java.lang.AssertionError">java.lang.AssertionError: queue empty</failure>
+  </testcase>
+</testsuite>

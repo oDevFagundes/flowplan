@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites id="" name="" tests="4" failures="1" skipped="1" errors="0" time="3.21">
+<testsuite name="complaints.spec.ts" timestamp="2026-11-27T10:00:00.000Z" hostname="chromium" tests="4" failures="1" skipped="1" time="2.9" errors="0">
+<testcase name="TC-1 registers a complaint" classname="complaints.spec.ts" time="0.8">
+</testcase>
+<testcase name="TC-2 rejects a complaint without a batch number" classname="complaints.spec.ts" time="1.1">
+<failure message="complaints.spec.ts:18:5 TC-2 rejects a complaint without a batch number" type="FAILURE">
+<![CDATA[  [chromium] › complaints.spec.ts:18:5 › TC-2 rejects a complaint without a batch number
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 400
+    Received: 500 & <html>
+]]>
+</failure>
+</testcase>
+<testcase name="closes a complaint" classname="complaints.spec.ts" time="0.6">
+<properties>
+<property name="tags" value="@TC-3 @smoke">
+</property>
+</properties>
+</testcase>
+<testcase name="exports the report" classname="complaints.spec.ts" time="0">
+<skipped>
+</skipped>
+</testcase>
+</testsuite>
+</testsuites>
