@@ -531,3 +531,103 @@ test("import: a pipeline's report makes a CI run, fills a tester's run, and is r
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get("retry-after"), "60");
 });
+
+test("CI and people in one run: sources, flaky cases and unmatched tests in the report; a person overrides a CI result", async () => {
+  const { POST } = await import("../app/api/test-runs/import/handler");
+  const p = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "Mixed plan", databaseKind: "testplan" })).id as string;
+  const prefix = (await database(p)).fields.find((f) => f.id === "key")!.prefix!;
+  const rows: string[] = [];
+  for (let i = 1; i <= 5; i++) rows.push((await act({ action: "row.create", pageId: p, cells: { title: `Case ${i}`, suite: "Suite 1" } })).id as string);
+  const n = async (rowId: string) => (await one<{ number: number }>("SELECT number FROM rows WHERE id=?", rowId))!.number;
+  const mine = await act({ action: "testrun.start", pageId: p, name: "Release 2.0" }, tester);
+  const { token } = await act({ action: "token.create", name: "CI", scope: "testresults", pageId: p }, tester);
+  const tests = [
+    { name: `${prefix}-${await n(rows[0])} one`, status: "passed" },
+    { name: `${prefix}-${await n(rows[1])} two`, status: "passed", attempts: 2 },
+    { name: `${prefix}-${await n(rows[2])} three`, status: "failed", message: "broken" },
+    { name: "a test nobody linked", status: "passed" },
+  ];
+  const response = await POST(
+    new Request(`https://flowplan.example.test/api/test-runs/import?page=${p}&run=${mine.id}&pipeline=Nightly`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ tests }) }),
+  );
+  assert.equal(response.status, 200, await response.clone().text());
+  // A person adds two results and overrides a CI one.
+  await act({ action: "testrun.record", pageId: p, runId: mine.id, rowId: rows[3], status: "passed" }, tester);
+  await act({ action: "testrun.record", pageId: p, runId: mine.id, rowId: rows[4], status: "blocked" }, tester);
+  await act({ action: "testrun.record", pageId: p, runId: mine.id, rowId: rows[2], status: "passed" }, tester);
+  const detail = await testRunDetail(owner, p, mine.id);
+  const by = Object.fromEntries(detail.cases.map((c) => [c.rowId, c]));
+  assert.deepEqual(
+    rows.map((r) => [by[r].status, by[r].source]),
+    [
+      ["passed", "ci"],
+      ["passed", "ci"],
+      ["passed", "manual"],
+      ["passed", "manual"],
+      ["blocked", "manual"],
+    ],
+  );
+  assert.equal(by[rows[1]].flaky, true);
+  assert.equal(by[rows[1]].attempts, 2);
+  assert.deepEqual(by[rows[0]].tests, [`${prefix}-${await n(rows[0])} one`]);
+  assert.equal(detail.report.executed, 5);
+  assert.deepEqual(detail.report.sources, { manual: 3, ci: 2 });
+  assert.deepEqual(detail.report.flaky.map((f) => f.rowId), [rows[1]]);
+  assert.deepEqual(detail.report.unmatched, ["a test nobody linked"]);
+  assert.equal(detail.run.source, "manual");
+  assert.equal(detail.run.pipeline?.name, "Nightly");
+  assert.equal(detail.run.pipeline?.state, "received");
+  // The runs list knows a CI run.
+  const ci = await POST(new Request(`https://flowplan.example.test/api/test-runs/import?page=${p}&pipeline=Nightly`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ tests: tests.slice(0, 1) }) }));
+  const ciRun = ((await ci.json()) as { run: string }).run;
+  assert.equal((await testRunList(owner, p)).runs.find((r: { id: string }) => r.id === ciRun)!.source, "ci");
+});
+
+test("MCP for agents: list_test_cases and check_test_link with a read token; hidden cases stay out, nothing is written; off with the module", async () => {
+  const { handleMcpMessage } = await import("../lib/mcp");
+  const { identityFromApiToken } = await import("../lib/api-tokens");
+  const { saveInstanceSettings } = await import("../lib/instance-settings");
+  const p = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "Agent plan", databaseKind: "testplan" })).id as string;
+  const fields = (await database(p)).fields;
+  const prefix = fields.find((f) => f.id === "key")!.prefix!;
+  const [manual, automated] = fields.find((f) => f.id === "automation")!.options!;
+  const a = (await act({ action: "row.create", pageId: p, cells: { title: "Register", suite: "Suite 1", steps: "Open\nSave", expected: "Saved", automation: automated } })).id as string;
+  const b = (await act({ action: "row.create", pageId: p, cells: { title: "Close", suite: "Suite 1", automation: automated, automationId: "close.spec.ts › closes" } })).id as string;
+  await act({ action: "row.create", pageId: p, cells: { title: "Look at it", suite: "Suite 1", automation: manual } });
+  const secret = (await act({ action: "row.create", pageId: p, cells: { title: "Owner only", automation: automated } })).id as string;
+  await run("UPDATE rows SET access='private' WHERE id=?", secret);
+  const numberOf = async (rowId: string) => (await one<{ number: number }>("SELECT number FROM rows WHERE id=?", rowId))!.number;
+  const { token } = (await command(reader, { action: "token.create", name: "Agent", scope: "read" })) as { token: string };
+  const agent = (await identityFromApiToken(`Bearer ${token}`))!;
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const answer = (await handleMcpMessage(agent, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })) as unknown as { result: { content: { text: string }[]; isError?: boolean } };
+    assert.equal(answer.result.isError ?? false, false, answer.result.content[0].text);
+    return JSON.parse(answer.result.content[0].text);
+  };
+  const listed = await call("list_test_cases", { pageId: p });
+  assert.equal(listed.prefix, prefix);
+  assert.deepEqual(listed.cases.map((c: { title: string }) => c.title), ["Register", "Close", "Look at it"]);
+  const first = listed.cases[0];
+  assert.deepEqual([first.caseId, first.steps, first.expected, first.automation, first.lastResult], [`${prefix}-${await numberOf(a)}`, "Open\nSave", "Saved", "automated", "notrun"]);
+  assert.equal(listed.cases[1].automationId, "close.spec.ts › closes");
+
+  const report = `<testsuite><testcase classname="register.spec.ts" name="${prefix}-${await numberOf(a)} registers"/><testcase classname="x" name="unknown"/></testsuite>`;
+  const runsBefore = (await all("SELECT 1 FROM test_runs WHERE page_id=?", p)).length;
+  const checked = await call("check_test_link", { pageId: p, report });
+  assert.equal(checked.dryRun, true);
+  assert.deepEqual(checked.matched.map((m: { rowId: string }) => m.rowId), [a]);
+  assert.deepEqual(checked.unmatched, ["x › unknown"]);
+  // Automated cases no test reported on – the owner's private case is not shown to the reader.
+  assert.deepEqual(checked.missing.map((m: { rowId: string }) => m.rowId), [b]);
+  assert.equal((await all("SELECT 1 FROM test_runs WHERE page_id=?", p)).length, runsBefore);
+  // Last result untouched by the check.
+  assert.equal(JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", a))!.cells).lastResult, undefined);
+
+  await saveInstanceSettings({ modulesOff: ["testplans"] });
+  try {
+    const tools = ((await handleMcpMessage(agent, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })) as unknown as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
+    assert.ok(!tools.includes("list_test_cases") && !tools.includes("check_test_link"), tools.join(","));
+  } finally {
+    await saveInstanceSettings({ modulesOff: [] });
+  }
+});

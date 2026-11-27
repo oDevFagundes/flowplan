@@ -21,7 +21,8 @@ import { HttpError, appUrl } from "./auth";
 import { pageRole, requireMember, requirePage, spaceRole } from "./permissions";
 import { studyDecks } from "./study-stats";
 import { studyOptimize } from "./study";
-import { testRunDetail, testRunList } from "./test-runs";
+import { checkTestLink, testCaseList, testRunDetail, testRunList } from "./test-runs";
+import { parseReport } from "./test-import";
 import { command, database } from "./api";
 import { relatedData } from "./related-data";
 import { computedCells } from "./database";
@@ -1347,6 +1348,31 @@ const tools: Tool[] = [
       const detail = await testRunDetail(user, args.pageId, args.runId);
       return { run: detail.run, report: detail.report, ...(args.cases ? { cases: detail.cases } : {}), link: pageLink(args.pageId) };
     }) as Tool["run"],
+  },
+  // Automated tests (openspec test-plans-automation): the cases to write
+  // tests for, and a report checked against the plan without recording.
+  {
+    name: "list_test_cases",
+    title: "Test cases of a test plan",
+    description:
+      "The test cases of a test plan that you may read, for writing or checking automated tests: each with its case ID (e.g. TC-12 – name it in the automated test so its result reaches the case), title, suite, priority, pre-conditions, steps, expected output, requirement link, how it is tested (manual, automated or both), its Automation ID and its last result. prefix is the plan's case ID prefix. To set up a project that reports to this plan, see get_test_automation_guide.",
+    input: z.object({ pageId: id("Page ID of the test plan") }),
+    write: false,
+    thirdParty: true,
+    run: (async (user: Identity, args: { pageId: string }) => ({ ...(await testCaseList(user, args.pageId)), link: pageLink(args.pageId) })) as Tool["run"],
+  },
+  {
+    name: "check_test_link",
+    title: "Check a test report against a test plan",
+    description:
+      "Checks which tests of a report would reach which test case, without recording anything: pass the report's text (JUnit XML as Playwright, Jest, pytest, Surefire … write it, or JSON {tests:[{name,status}]}; at most 2 MB). Answers matched (case ID, title, status and the tests behind it), unmatched (tests that name no case ID of this plan and no Automation ID) and missing (cases marked Automated or Both that no test reported on). Use it after running the tests locally, before the pipeline sends real results.",
+    input: z.object({
+      pageId: id("Page ID of the test plan"),
+      report: z.string().min(1).max(2_000_000).describe("The report's text: JUnit XML or JSON"),
+    }),
+    write: false,
+    thirdParty: true,
+    run: (async (user: Identity, args: { pageId: string; report: string }) => ({ ...(await checkTestLink(user, args.pageId, parseReport(args.report))), link: pageLink(args.pageId) })) as Tool["run"],
   },
   // FSRS parameters (#344, lib/study.ts study.optimize / study.params):
   // fitting only reads (the person's own ratings); storing is a separate

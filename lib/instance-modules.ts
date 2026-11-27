@@ -90,7 +90,7 @@ export function toolModule(name: string): FeatureModule | undefined {
   if (name.endsWith("_meeting_note")) return "meetings";
   if (/(^|_)workflows?(_|$)/.test(name)) return "workflows";
   if (/(^|_)skills?$/.test(name)) return "skills";
-  if (/(^|_)test_runs?(_|$)/.test(name)) return "testplans";
+  if (/(^|_)test_(runs?|cases|link|automation)(_|$)/.test(name)) return "testplans";
   return undefined;
 }
 

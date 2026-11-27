@@ -575,3 +575,39 @@ a.testrun-chip {
     grid-template-columns: 1fr;
   }
 }
+
+/* Automated results (test-plans-automation): the CI badge in the runs list,
+   the Flaky marker (passed only on a retry) and the tests no case matched. */
+.testrun-ci,
+.testrun-flaky {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.testrun-ci {
+  color: var(--blue);
+  background: var(--blue-light);
+}
+.testrun-flaky {
+  color: var(--testrun-blocked-text);
+  background: var(--testrun-blocked-bg);
+}
+.testrun-case .testrun-flaky {
+  margin-left: auto;
+}
+.testrun-unmatched {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+.testrun-unmatched code {
+  overflow-wrap: anywhere;
+}

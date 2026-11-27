@@ -70,6 +70,9 @@ export type RunRow = {
   pipeline?: string | null;
 };
 type ResultRow = {
+  source?: string;
+  attempts?: number;
+  automation_ref?: string | null;
   run_id: string;
   row_id: string;
   position: number;
@@ -377,6 +380,10 @@ function runOut(r: RunRow, names: Map<string, string>, counts: Counts, cases: nu
     counts,
     cases,
     passRate: passRate(counts),
+    // manual, ci (imported) or pipeline (started from Flowplan), with the
+    // pipeline's name, job link, state and the tests that matched no case.
+    source: r.source || "manual",
+    pipeline: r.pipeline ? (JSON.parse(r.pipeline) as RunPipeline) : null,
   };
 }
 
@@ -435,6 +442,12 @@ type CaseOut = {
   recordedBy: { id: string; name: string } | null;
   recordedAt: number | null;
   version: number;
+  // Who recorded it: a person ("manual") or a pipeline ("ci").
+  source: "manual" | "ci";
+  // Imported: the attempts, flaky (failed, then passed) and the tests behind it.
+  attempts: number;
+  flaky: boolean;
+  tests: string[];
 };
 
 // One run with its cases and its report. Cases hidden from the reader by
@@ -455,6 +468,10 @@ export async function testRunDetail(user: Identity, pageId: string, runId: strin
     recordedBy: x.recorded_by ? { id: x.recorded_by, name: names.get(x.recorded_by) || "" } : null,
     recordedAt: x.recorded_at,
     version: x.version,
+    source: x.source === "ci" ? "ci" : "manual",
+    attempts: x.attempts || 1,
+    flaky: x.source === "ci" && x.status === "passed" && (x.attempts || 1) > 1,
+    tests: x.automation_ref ? x.automation_ref.split("\n").filter(Boolean) : [],
   }));
   const counts = countResults(cases.map((c) => c.status));
   // The run before this one (by start), for what changed since.
@@ -499,6 +516,11 @@ export async function testRunDetail(user: Identity, pageId: string, runId: strin
         .map((c) => ({ rowId: c.rowId, title: c.snapshot.title, status: c.status, actual: c.actual, defect: c.defect, requirement: requirement(c), link: link(c) })),
       comparison,
       suites,
+      // Passed only on a retry, and the tests of the last import no case matched.
+      flaky: cases.filter((c) => c.flaky).map((c) => ({ rowId: c.rowId, title: c.snapshot.title, attempts: c.attempts })),
+      unmatched: (r.pipeline ? (JSON.parse(r.pipeline) as RunPipeline).unmatched : undefined) || [],
+      // How many results each source recorded.
+      sources: { manual: cases.filter((c) => c.status && c.source === "manual").length, ci: cases.filter((c) => c.status && c.source === "ci").length },
     },
   };
 }
@@ -632,4 +654,44 @@ export async function importResults(user: Identity, page: Page, tests: ImportedT
     unmatchedCount: unmatched.length,
     notInRun,
   };
+}
+
+// ---- For AI clients (MCP list_test_cases, check_test_link) ----
+
+// The plan's cases a person may read, with what an agent needs to write a
+// test for each: the case ID to name, the steps and the expected output.
+export async function testCaseList(user: Identity, pageId: string) {
+  const page = await readablePlan(user, pageId);
+  const plan = await matchCases(user, page);
+  const field = plan.fields.find((f) => f.type === "id");
+  const text = (cells: Record<string, unknown>, id: string) => cellText(cells[id]);
+  const lastField = plan.fields.find((f) => f.id === TEST_PLAN_FIELDS.lastResult && f.type === "select");
+  const last = (cells: Record<string, unknown>) => {
+    const at = lastField?.options?.indexOf(cellText(cells[lastField.id])) ?? -1;
+    // Never run, or a value Flowplan did not write: not run.
+    return at >= 0 && at < TEST_RESULT_ORDER.length ? TEST_RESULT_ORDER[at] : "notrun";
+  };
+  return {
+    prefix: plan.prefix,
+    cases: plan.rows.map((r) => ({
+      rowId: r.id,
+      caseId: field ? ticketId(field, r.number) : "",
+      title: text(r.cells, titleFieldId(plan.fields)),
+      suite: text(r.cells, TEST_PLAN_FIELDS.suite),
+      priority: text(r.cells, "priority"),
+      preconditions: text(r.cells, "pre"),
+      steps: text(r.cells, "steps"),
+      expected: text(r.cells, "expected"),
+      requirementLink: text(r.cells, TEST_PLAN_FIELDS.link),
+      automation: automationOf(plan.fields, r.cells),
+      automationId: text(r.cells, TEST_PLAN_FIELDS.automationId),
+      lastResult: last(r.cells),
+    })),
+  };
+}
+
+// A report checked against the plan without writing anything (read access).
+export async function checkTestLink(user: Identity, pageId: string, tests: ImportedTest[]) {
+  const page = await readablePlan(user, pageId);
+  return await importResults(user, page, tests, { dryRun: true });
 }

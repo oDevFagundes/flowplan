@@ -28,6 +28,9 @@ type RunSummary = {
   counts: Counts;
   cases: number;
   passRate: number | null;
+  // manual, ci (imported) or pipeline (started from Flowplan).
+  source?: "manual" | "ci" | "pipeline";
+  pipeline?: { name?: string; url?: string; state?: string; error?: string; unmatched?: string[] } | null;
 };
 type SnapshotField = { id: string; name: string; type: string; text: string; links?: { id: string; title: string }[] };
 type Case = {
@@ -40,6 +43,10 @@ type Case = {
   recordedBy: { id: string; name: string } | null;
   recordedAt: number | null;
   version: number;
+  source?: "manual" | "ci";
+  attempts?: number;
+  flaky?: boolean;
+  tests?: string[];
 };
 type Brief = { rowId: string; title: string };
 type Detail = {
@@ -53,6 +60,9 @@ type Detail = {
     problems: { rowId: string; title: string; status: Status; actual: string; defect: string; requirement: { id: string; title: string }[]; link: string }[];
     comparison: { id: string; name: string; fixed: Brief[]; newFailures: Brief[] } | null;
     suites: { name: string; counts: Counts }[];
+    flaky?: (Brief & { attempts: number })[];
+    unmatched?: string[];
+    sources?: { manual: number; ci: number };
   };
 };
 const ORDER: (Status | "notrun")[] = ["passed", "failed", "blocked", "skipped", "notrun"];
@@ -214,6 +224,11 @@ export function DatabaseTestRuns({
                     <button type="button" className="testruns-open" onClick={() => setOpen({ id: r.id, mode: r.state === "completed" ? "report" : "execute" })}>
                       {r.name}
                     </button>
+                    {r.source && r.source !== "manual" && (
+                      <span className="testrun-ci" title={r.pipeline?.name || undefined}>
+                        {r.source === "pipeline" ? t("Pipeline", "Pipeline") : "CI"}
+                      </span>
+                    )}
                   </td>
                   <td className="testrun-mono">{r.build}</td>
                   <td>{r.env}</td>
@@ -644,6 +659,7 @@ function Execute({
               <button key={x.rowId} type="button" className="testrun-case" aria-current={x.rowId === c.rowId} onClick={() => onCurrent(x.rowId)}>
                 <span className={`testrun-dot testrun-dot-${x.status || "notrun"}`} aria-label={names[x.status || "notrun"]} />
                 <span className="testrun-case-title">{x.snapshot.title || t("Ohne Titel", "Untitled")}</span>
+                {x.flaky && <span className="testrun-flaky">{t("Wackelig", "Flaky")}</span>}
               </button>
             ))}
           </div>
@@ -735,7 +751,11 @@ function Execute({
         )}
         {c.status && c.recordedBy && (
           <small className="muted">
-            <StatusPill status={c.status} /> {t(`von ${c.recordedBy.name}`, `by ${c.recordedBy.name}`)}
+            <StatusPill status={c.status} />{" "}
+            {c.source === "ci"
+              ? t(`von CI · ${detail.run.pipeline?.name || c.recordedBy.name}`, `by CI · ${detail.run.pipeline?.name || c.recordedBy.name}`)
+              : t(`von ${c.recordedBy.name}`, `by ${c.recordedBy.name}`)}
+            {c.flaky ? ` · ${t(`wackelig, ${c.attempts} Versuche`, `flaky, ${c.attempts} attempts`)}` : ""}
             {c.recordedAt ? ` · ${new Date(c.recordedAt).toLocaleString()}` : ""}
           </small>
         )}
@@ -762,6 +782,8 @@ function Report({ detail, onOpenCase }: { detail: Detail; onOpenCase: (rowId: st
     `${run.name}${run.build ? ` · ${run.build}` : ""}${run.env ? ` · ${run.env}` : ""}${run.tester ? ` · ${run.tester.name}` : ""}`,
     ORDER.map((k) => `${c[k]} ${names[k]}`).join(", ") + ` (${report.executed}/${report.total})`,
     ...report.problems.map((p) => `- ${names[p.status]}: ${p.title}${p.defect ? ` (${p.defect})` : ""}`),
+    ...(report.flaky || []).map((f) => `- ${t("Wackelig", "Flaky")}: ${f.title} (${t(`${f.attempts} Versuche`, `${f.attempts} attempts`)})`),
+    ...((report.unmatched || []).length ? [`${t("Ohne Testfall", "No test case")}: ${(report.unmatched || []).join(", ")}`] : []),
   ].join("\n");
   return (
     <div className="testrun-report">
@@ -832,6 +854,43 @@ function Report({ detail, onOpenCase }: { detail: Detail; onOpenCase: (rowId: st
           <p className="muted">{t("Keine fehlgeschlagenen oder blockierten Testfälle.", "No failed or blocked cases.")}</p>
         )}
       </div>
+      {!!report.flaky?.length && (
+        <div>
+          <h5>{t("Wackelig – erst beim Wiederholen bestanden", "Flaky – passed only on a retry")}</h5>
+          <div className="testrun-problems">
+            {report.flaky.map((f) => (
+              <div key={f.rowId} className="testrun-problem">
+                <div className="testrun-problem-head">
+                  <span className="testrun-flaky">{t("Wackelig", "Flaky")}</span>
+                  <b>{f.title}</b>
+                  <span className="muted">{t(`${f.attempts} Versuche`, `${f.attempts} attempts`)}</span>
+                  <button type="button" className="button compact" onClick={() => onOpenCase(f.rowId)}>
+                    {t("Öffnen", "Open")}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {!!report.unmatched?.length && (
+        <div>
+          <h5>{t("Tests ohne Testfall", "Tests without a test case")}</h5>
+          <p className="muted">
+            {t(
+              "Diese Tests aus der Pipeline passen zu keinem Testfall. Nenne die Fall-ID im Testnamen (z. B. TC-12) oder trage den Testnamen als Automatisierungs-ID ein.",
+              "These tests from the pipeline match no test case. Put the case ID in the test name (e.g. TC-12) or enter the test name as Automation ID.",
+            )}
+          </p>
+          <ul className="testrun-unmatched">
+            {report.unmatched.map((n) => (
+              <li key={n}>
+                <code>{n}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div>
         <h5>{t("Nach Suite", "By suite")}</h5>
         <div className="testruns-table-wrap">
