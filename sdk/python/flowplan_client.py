@@ -527,7 +527,9 @@ RecentVisit = dict[str, Any]
 ApiToken = TypedDict("ApiToken", {
     "id": Required[str],
     "name": Required[str],
-    "scope": Required[Literal["read", "write", "clipper"]],  # `clipper` tokens (browser extension) only reach /api/clipper/*
+    "scope": Required[Literal["read", "write", "clipper", "testresults"]],  # `clipper` tokens (browser extension) only reach /api/clipper/*; `testresults` tokens (`fpr_…`, with `pageId`) only reach `POST /api/test-runs/import` for that test plan
+    "page_id": str,  # `testresults` only: the test plan the token sends results to
+    "page_title": Optional[str],  # `testresults` only: the test plan's title
     "prefix": Required[str],  # The first characters of the token
     "created_at": Required[int],  # Milliseconds since 1970
     "last_used_at": Optional[int],
@@ -2495,6 +2497,17 @@ TestRunsQuery = TypedDict("TestRunsQuery", {
     "page": Required[str],  # Page ID of the test plan
 }, total=False)
 
+ImportTestResultsQuery = TypedDict("ImportTestResultsQuery", {
+    "page": Required[str],  # Page ID of the test plan
+    "run": str,  # An open run to add the results to (default: a new run)
+    "name": str,  # Name of a new run (default: the pipeline and build)
+    "build": str,  # Build or version
+    "env": str,  # Environment: DEV, TST, ACC or PRD
+    "job": str,  # URL of the pipeline job, kept as the defect link of failed cases
+    "pipeline": str,  # Name of the pipeline, shown as who recorded the results
+    "dryRun": bool,  # true: only match and answer, write nothing
+}, total=False)
+
 TestRunQuery = TypedDict("TestRunQuery", {
     "page": Required[str],  # Page ID of the test plan
     "run": Required[str],  # Run ID
@@ -3193,6 +3206,10 @@ class FlowplanClient:
     def test_runs(self, query: "TestRunsQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
         """Runs of a test plan, newest first, with their counts and pass rate (GET /api/test-runs)"""
         return self._json("GET", "/api/test-runs", query=dict(query) if query else None, headers=headers)
+
+    def import_test_results(self, body: bytes, query: "ImportTestResultsQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Send a pipeline's test results to a test plan — For CI: the report as the body – JUnit XML (Playwright, Jest with jest-junit, pytest `--junitxml`, Maven Surefire, Cypress, .NET loggers …) or JSON `{tests: [{name, status: passed|failed|skipped, message?, details?, tags?, attempts?}]}`. Only a `testresults` token for this plan counts (`Authorization: Bearer fpr_…`); sessions, cookies and other tokens are refused (401), a token of another plan too (403). Each test is matched to a case by its Automation ID (`file › name`), else by the plan's case ID in its name or tags (`TC-12`, `@TC-12`, `tc_12`). Without `run` a new run of the matched cases is started, marked CI; with `run` the results go into that open run. A failure keeps its message as actual output and `job` as defect link; a test that failed and then passed counts as passed and flaky. `dryRun=true` answers the matching only (also the Automated cases without a test) and writes nothing. At most 10 MB and 5,000 tests, 30 imports a minute per token (429 with Retry-After). Answers 400 with `tests` when nothing matched. (POST /api/test-runs/import)"""
+        return self._json("POST", "/api/test-runs/import", raw=body, content_type="application/xml", query=dict(query) if query else None, headers=headers)
 
     def test_run(self, query: "TestRunQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
         """One run of a test plan: its cases (the copies kept at the start) with their results, and its report (GET /api/test-run)"""

@@ -1950,7 +1950,9 @@ const schemas: Record<string, Json> = {
     properties: {
       id: { type: "string" },
       name: { type: "string" },
-      scope: { type: "string", enum: ["read", "write", "clipper"], description: "`clipper` tokens (browser extension) only reach /api/clipper/*" },
+      scope: { type: "string", enum: ["read", "write", "clipper", "testresults"], description: "`clipper` tokens (browser extension) only reach /api/clipper/*; `testresults` tokens (`fpr_…`, with `pageId`) only reach `POST /api/test-runs/import` for that test plan" },
+      page_id: { type: "string", description: "`testresults` only: the test plan the token sends results to" },
+      page_title: { type: ["string", "null"], description: "`testresults` only: the test plan's title" },
       prefix: { type: "string", description: "The first characters of the token" },
       created_at: { type: "integer", description: "Milliseconds since 1970" },
       last_used_at: { type: ["integer", "null"] },
@@ -2168,7 +2170,7 @@ type Op = {
   description?: string;
   tag: string;
   params?: Param[];
-  body?: { content: string; schema: Json; description?: string; required?: boolean };
+  body?: { content: string; schema: Json; description?: string; required?: boolean; also?: { content: string; schema: Json }[] };
   ok?: { status?: number; content?: string; schema?: Json; description: string };
   errors?: number[];
   security?: "token" | "none" | "metrics" | "device";
@@ -2266,6 +2268,61 @@ const operations: { path: string; method: "get" | "post"; op: Op }[] = [
   { path: "/api/banners", method: "get", op: { id: "listBanners", tag: "Workspace", summary: "Banners of the administration for the signed-in person", description: "Banners each person sees until they close them (Administration → Maintenance & notices). Not with API tokens: the answer is empty. " + noStore, ok: { schema: { type: "object", properties: { banners: { type: "array", items: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, message: { type: "string" }, linkUrl: { type: ["string", "null"] }, linkLabel: { type: ["string", "null"] }, tone: { type: "string", enum: ["info", "promo", "success", "warning"] }, surface: { type: "string", enum: ["everywhere", "browser"] } } } } }, required: ["banners"] }, description: "The banners" }, errors: [401] } },
   { path: "/api/maintenance", method: "get", op: { id: "maintenanceNotice", tag: "Workspace", summary: "Scheduled maintenance announced by the administration", description: "`notice` is null when none is announced or it has ended. " + noStore, ok: { schema: { type: "object", properties: { notice: { type: ["object", "null"], properties: { message: { type: "string" }, start: { type: "integer", description: "Unix time in ms" }, end: { type: "integer", description: "Unix time in ms" } } }, move: { type: "object", description: "Instance move: read-only (changes are refused with 423) and, once moved, the new address", properties: { readOnly: { type: "boolean" }, movedTo: { type: ["string", "null"] }, redirect: { type: "boolean" } } } }, required: ["notice"] }, description: "The notice" }, errors: [401] } },
   { path: "/api/test-runs", method: "get", op: { id: "testRuns", tag: "Records", summary: "Runs of a test plan, newest first, with their counts and pass rate", params: [q("page", "Page ID of the test plan", { type: "string", format: "uuid" }, true)], ok: { schema: { type: "object", additionalProperties: true }, description: "Runs" }, errors: [400, 401, 403, 404] } },
+  {
+    path: "/api/test-runs/import",
+    method: "post",
+    op: {
+      id: "importTestResults",
+      tag: "Records",
+      summary: "Send a pipeline's test results to a test plan",
+      description:
+        "For CI: the report as the body – JUnit XML (Playwright, Jest with jest-junit, pytest `--junitxml`, Maven Surefire, Cypress, .NET loggers …) or JSON `{tests: [{name, status: passed|failed|skipped, message?, details?, tags?, attempts?}]}`. Only a `testresults` token for this plan counts (`Authorization: Bearer fpr_…`); sessions, cookies and other tokens are refused (401), a token of another plan too (403). Each test is matched to a case by its Automation ID (`file › name`), else by the plan's case ID in its name or tags (`TC-12`, `@TC-12`, `tc_12`). Without `run` a new run of the matched cases is started, marked CI; with `run` the results go into that open run. A failure keeps its message as actual output and `job` as defect link; a test that failed and then passed counts as passed and flaky. `dryRun=true` answers the matching only (also the Automated cases without a test) and writes nothing. At most 10 MB and 5,000 tests, 30 imports a minute per token (429 with Retry-After). Answers 400 with `tests` when nothing matched.",
+      write: true,
+      params: [
+        q("page", "Page ID of the test plan", { type: "string", format: "uuid" }, true),
+        q("run", "An open run to add the results to (default: a new run)", { type: "string" }),
+        q("name", "Name of a new run (default: the pipeline and build)", { type: "string", maxLength: 120 }),
+        q("build", "Build or version", { type: "string", maxLength: 80 }),
+        q("env", "Environment: DEV, TST, ACC or PRD", { type: "string" }),
+        q("job", "URL of the pipeline job, kept as the defect link of failed cases", { type: "string", format: "uri" }),
+        q("pipeline", "Name of the pipeline, shown as who recorded the results", { type: "string", maxLength: 120 }),
+        q("dryRun", "true: only match and answer, write nothing", { type: "boolean" }),
+      ],
+      body: {
+        content: "application/xml",
+        schema: { type: "string", description: "A JUnit XML report" },
+        required: true,
+        also: [
+          {
+            content: "application/json",
+            schema: { type: "object", properties: { tests: { type: "array", maxItems: 5000, items: { type: "object", properties: { name: { type: "string" }, status: { type: "string", enum: ["passed", "failed", "skipped"] }, message: { type: "string" }, details: { type: "string" }, tags: { type: "array", items: { type: "string" } }, attempts: { type: "integer", minimum: 1 } }, required: ["name", "status"] } } }, required: ["tests"] },
+          },
+        ],
+      },
+      ok: {
+        schema: {
+          type: "object",
+          properties: {
+            run: { type: "string" },
+            recorded: { type: "integer" },
+            passed: { type: "integer" },
+            failed: { type: "integer" },
+            skipped: { type: "integer" },
+            flaky: { type: "integer" },
+            unmatched: { type: "array", items: { type: "string" }, description: "Tests that matched no case (at most 50)" },
+            unmatchedCount: { type: "integer" },
+            notInRun: { type: "array", items: { type: "string" }, description: "Matched cases that are not in the given run" },
+            dryRun: { type: "boolean" },
+            matched: { type: "array", items: { type: "object", additionalProperties: true } },
+            missing: { type: "array", items: { type: "object", additionalProperties: true }, description: "dryRun: Automated cases no test reported on" },
+          },
+          additionalProperties: true,
+        },
+        description: "What was recorded (or, with dryRun, matched)",
+      },
+      errors: [400, 401, 403, 404, 409, 413, 429],
+    },
+  },
   { path: "/api/test-run", method: "get", op: { id: "testRun", tag: "Records", summary: "One run of a test plan: its cases (the copies kept at the start) with their results, and its report", params: [q("page", "Page ID of the test plan", { type: "string", format: "uuid" }, true), q("run", "Run ID", { type: "string" }, true)], ok: { schema: { type: "object", additionalProperties: true }, description: "Run, cases and report" }, errors: [400, 401, 403, 404] } },
   { path: "/api/sprint-charts", method: "get", op: { id: "sprintCharts", tag: "Records", summary: "Burndown of a sprint", params: [q("page", "Page ID", { type: "string", format: "uuid" }, true), q("sprint", "Sprint ID", { type: "string" }, true)], ok: { schema: { type: "object", additionalProperties: true }, description: "Chart data" }, errors: [400, 401, 403, 404] } },
   { path: "/api/ticket-refs", method: "get", op: { id: "ticketPrefixes", tag: "Records", summary: "Ticket prefixes (WEB-123) readable in the workspace of a page", params: [q("page", "Page ID", { type: "string", format: "uuid" }, true)], ok: { schema: { type: "array", items: { type: "object", additionalProperties: true } }, description: "Prefixes" }, errors: [400, 401, 403, 404] } },
@@ -2503,7 +2560,7 @@ function operation(o: Op): Json {
     summary: o.summary,
     ...(o.description ? { description: o.description } : {}),
     ...(params.length ? { parameters: params.map((prm) => ({ name: prm.name, in: prm.in, required: !!prm.required, ...(prm.description ? { description: prm.description } : {}), schema: prm.schema })) } : {}),
-    ...(o.body ? { requestBody: { required: o.body.required !== false, ...(o.body.description ? { description: o.body.description } : {}), content: { [o.body.content]: { schema: o.body.schema } } } } : {}),
+    ...(o.body ? { requestBody: { required: o.body.required !== false, ...(o.body.description ? { description: o.body.description } : {}), content: { [o.body.content]: { schema: o.body.schema }, ...Object.fromEntries((o.body.also || []).map((a) => [a.content, { schema: a.schema }])) } } } : {}),
     responses,
     security: o.security === "none" ? [] : o.security === "metrics" ? [{ metricsToken: [] }] : o.security === "device" ? [{ deviceToken: [] }] : [{ bearerAuth: [] }],
     ...(o.write ? { "x-write-token": true } : {}),

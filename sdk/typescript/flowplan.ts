@@ -905,8 +905,12 @@ export type RecentVisit = SearchResult & {
 export type ApiToken = {
   id: string;
   name: string;
-  /** `clipper` tokens (browser extension) only reach /api/clipper/* */
-  scope: "read" | "write" | "clipper";
+  /** `clipper` tokens (browser extension) only reach /api/clipper/*; `testresults` tokens (`fpr_…`, with `pageId`) only reach `POST /api/test-runs/import` for that test plan */
+  scope: "read" | "write" | "clipper" | "testresults";
+  /** `testresults` only: the test plan the token sends results to */
+  page_id?: string;
+  /** `testresults` only: the test plan's title */
+  page_title?: string | null;
   /** The first characters of the token */
   prefix: string;
   /** Milliseconds since 1970 */
@@ -4669,6 +4673,45 @@ export class FlowplanClient {
   /** Runs of a test plan, newest first, with their counts and pass rate (GET /api/test-runs) */
   async testRuns(query: { page: string }, options?: RequestOptions): Promise<Record<string, unknown>> {
     return this.json<Record<string, unknown>>("GET", `/api/test-runs`, { query }, options);
+  }
+
+  /** Send a pipeline's test results to a test plan — For CI: the report as the body – JUnit XML (Playwright, Jest with jest-junit, pytest `--junitxml`, Maven Surefire, Cypress, .NET loggers …) or JSON `{tests: [{name, status: passed|failed|skipped, message?, details?, tags?, attempts?}]}`. Only a `testresults` token for this plan counts (`Authorization: Bearer fpr_…`); sessions, cookies and other tokens are refused (401), a token of another plan too (403). Each test is matched to a case by its Automation ID (`file › name`), else by the plan's case ID in its name or tags (`TC-12`, `@TC-12`, `tc_12`). Without `run` a new run of the matched cases is started, marked CI; with `run` the results go into that open run. A failure keeps its message as actual output and `job` as defect link; a test that failed and then passed counts as passed and flaky. `dryRun=true` answers the matching only (also the Automated cases without a test) and writes nothing. At most 10 MB and 5,000 tests, 30 imports a minute per token (429 with Retry-After). Answers 400 with `tests` when nothing matched. (POST /api/test-runs/import) */
+  async importTestResults(query: { page: string; run?: string; name?: string; build?: string; env?: string; job?: string; pipeline?: string; dryRun?: boolean }, body: Blob | ArrayBuffer, options?: RequestOptions): Promise<{
+    run?: string;
+    recorded?: number;
+    passed?: number;
+    failed?: number;
+    skipped?: number;
+    flaky?: number;
+    /** Tests that matched no case (at most 50) */
+    unmatched?: string[];
+    unmatchedCount?: number;
+    /** Matched cases that are not in the given run */
+    notInRun?: string[];
+    dryRun?: boolean;
+    matched?: Record<string, unknown>[];
+    /** dryRun: Automated cases no test reported on */
+    missing?: Record<string, unknown>[];
+    [key: string]: unknown;
+  }> {
+    return this.json<{
+    run?: string;
+    recorded?: number;
+    passed?: number;
+    failed?: number;
+    skipped?: number;
+    flaky?: number;
+    /** Tests that matched no case (at most 50) */
+    unmatched?: string[];
+    unmatchedCount?: number;
+    /** Matched cases that are not in the given run */
+    notInRun?: string[];
+    dryRun?: boolean;
+    matched?: Record<string, unknown>[];
+    /** dryRun: Automated cases no test reported on */
+    missing?: Record<string, unknown>[];
+    [key: string]: unknown;
+  }>("POST", `/api/test-runs/import`, { query, raw: body, contentType: "application/xml" }, options);
   }
 
   /** One run of a test plan: its cases (the copies kept at the start) with their results, and its report (GET /api/test-run) */
