@@ -23,6 +23,7 @@ import { studyDecks } from "./study-stats";
 import { studyOptimize } from "./study";
 import { checkTestLink, testCaseList, testRunDetail, testRunList } from "./test-runs";
 import { parseReport } from "./test-import";
+import { buildTestAutomationGuide, GUIDE_CIS, GUIDE_FRAMEWORKS, type GuideCi, type GuideFramework } from "./test-automation-guide";
 import { command, database } from "./api";
 import { relatedData } from "./related-data";
 import { computedCells } from "./database";
@@ -1374,6 +1375,37 @@ const tools: Tool[] = [
     thirdParty: true,
     run: (async (user: Identity, args: { pageId: string; report: string }) => ({ ...(await checkTestLink(user, args.pageId, parseReport(args.report))), link: pageLink(args.pageId) })) as Tool["run"],
   },
+  {
+    name: "get_test_automation_guide",
+    title: "Set up automated tests for a test plan",
+    description:
+      "Step-by-step instructions to make a test project report its results to a Flowplan test plan: the reporter setting that writes JUnit XML, how to name the plan's case IDs in tests, checking the link with check_test_link, the pipeline step that sends the report (GitHub Actions or Azure Pipelines) with this plan's address, where the token goes (a CI secret, never the repository), and the cases marked Automated or Both that no pipeline has reported on yet. framework: playwright (default), pytest, jest, cypress or dotnet; ci: github (default) or azure.",
+    input: z.object({
+      pageId: id("Page ID of the test plan"),
+      framework: z.enum(GUIDE_FRAMEWORKS).optional().describe("playwright (default), pytest, jest, cypress or dotnet"),
+      ci: z.enum(GUIDE_CIS).optional().describe("github (default) or azure"),
+    }),
+    write: false,
+    run: (async (user: Identity, args: { pageId: string; framework?: GuideFramework; ci?: GuideCi }) => {
+      const list = await testCaseList(user, args.pageId);
+      const reported = new Set(
+        (await all<{ row_id: string }>("SELECT DISTINCT row_id FROM test_results WHERE page_id=? AND source='ci'", args.pageId)).map((r) => r.row_id),
+      );
+      const missing = list.cases.filter((c) => c.automation !== "manual" && !reported.has(c.rowId));
+      const title = (await one<{ title: string }>("SELECT title FROM pages WHERE id=?", args.pageId))?.title || "";
+      return buildTestAutomationGuide({
+        origin: appUrl().replace(/\/$/, ""),
+        pageId: args.pageId,
+        planTitle: title,
+        prefix: list.prefix,
+        framework: args.framework || "playwright",
+        ci: args.ci || "github",
+        // Titles are workspace text: marked as data.
+        missing: missing.length ? thirdPartyText(missing.map((c) => `- ${c.caseId} ${c.title}`).join("\n"), "Test case titles") : "",
+        missingCount: missing.length,
+      });
+    }) as Tool["run"],
+  },
   // FSRS parameters (#344, lib/study.ts study.optimize / study.params):
   // fitting only reads (the person's own ratings); storing is a separate
   // tool, so a client can show the result before it applies.
@@ -1717,7 +1749,30 @@ const prompts = [
     description: "Builds a plan for today from your open Flowplan tasks.",
     arguments: [],
   },
+  {
+    name: "setup_test_automation",
+    title: "Set up automated tests for a test plan",
+    description: "Sets up (or adapts) the test project in the current repository so its results reach a Flowplan test plan, and checks the link.",
+    arguments: [
+      { name: "pageId", description: "Page ID of the test plan", required: true },
+      { name: "framework", description: "playwright (default), pytest, jest, cypress or dotnet", required: false },
+      { name: "ci", description: "github (default) or azure", required: false },
+    ],
+  },
 ];
+// The steps of setup_test_automation (openspec test-plans-automation).
+function setupTestAutomationText(pageId: string, framework: string, ci: string) {
+  return [
+    `Set up automated tests in the current repository so their results reach the Flowplan test plan ${pageId}. Work step by step and show the person what you change:`,
+    `1. Call get_test_automation_guide with pageId ${pageId}, framework ${framework} and ci ${ci}, and follow it.`,
+    "2. Look at the repository: find the existing test project for that framework, or create a minimal one where the person agrees.",
+    "3. Call list_test_cases for the plan. Write or adapt tests for the cases marked Automated or Both (ask which ones when none is marked), each naming its case ID as the guide shows; keep steps and expected output as the case describes them.",
+    "4. Run the tests locally and pass the report's text to check_test_link. Fix names until every test you wrote reaches its case.",
+    "5. Add the pipeline step from the guide to the repository's pipeline file.",
+    "6. Set Automation and Automation ID on the cases that now have a test – only if the person agrees and you have write access (update_record); otherwise list what to set.",
+    "7. Tell the person to create the Test results token in Flowplan (Settings → API → Send test results only (CI), this plan) and to store it as the CI secret FLOWPLAN_TEST_TOKEN. Never ask for the token in the chat and never write it into a file.",
+  ].join("\n");
+}
 
 async function dispatch(user: Identity, method: string, params: Record<string, unknown>) {
   switch (method) {
@@ -1782,7 +1837,8 @@ async function dispatch(user: Identity, method: string, params: Record<string, u
       // The built-in prompts, then the skills this person may use.
       return {
         prompts: [
-          ...prompts,
+          // setup_test_automation only while Test plans are on.
+          ...(await moduleOff("testplans") ? prompts.filter((p) => p.name !== "setup_test_automation") : prompts),
           ...[...(await namedSkills(user))]
             .filter(([name]) => !prompts.some((p) => p.name === name))
             .map(([name, skill]) => ({
@@ -1795,6 +1851,16 @@ async function dispatch(user: Identity, method: string, params: Record<string, u
       };
     case "prompts/get": {
       const args = (params.arguments || {}) as Record<string, string>;
+      if (params.name === "setup_test_automation") {
+        if (await moduleOff("testplans")) throw new RpcError(-32602, message(moduleOffError("testplans")));
+        const pageId = uuid.parse(args.pageId);
+        const framework = (GUIDE_FRAMEWORKS as readonly string[]).includes(args.framework) ? args.framework : "playwright";
+        const ci = (GUIDE_CIS as readonly string[]).includes(args.ci) ? args.ci : "github";
+        return {
+          description: "Set up automated tests for a test plan",
+          messages: [{ role: "user", content: { type: "text", text: setupTestAutomationText(pageId, framework, ci) } }],
+        };
+      }
       if (params.name === "summarize_page") {
         const pageId = uuid.parse(args.pageId);
         return {
