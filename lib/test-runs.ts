@@ -16,7 +16,8 @@ import { requirePage } from "./permissions";
 import { hiddenRowIds } from "./row-access";
 import { requireUnlocked } from "./journal-extras";
 import { cellText } from "./cell-text";
-import { TEST_PLAN_FIELDS, TEST_RESULT_ORDER } from "./database-setup";
+import { TEST_PLAN_FIELDS, TEST_RESULT_ORDER, testPlanSetup } from "./database-setup";
+import { ct } from "./content-locale";
 import type { Field, Identity, Page } from "./types";
 
 export const TEST_STATUSES = ["passed", "failed", "blocked", "skipped"] as const;
@@ -77,11 +78,19 @@ export function passRate(c: Counts): number | null {
 const isProblem = (s: TestStatus | null) => s === "failed" || s === "blocked";
 
 // The Requirement relation of a new test plan (page.create).
+// The plan is created without the Requirement relation (a relation needs a
+// target); with a requirements database it is added before the link.
 export async function setRequirementPage(pageId: string, target: string) {
   const fields = await fieldsOf(pageId);
-  const field = fields.find((f) => f.id === TEST_PLAN_FIELDS.requirement && f.type === "relation");
-  if (!field) return;
-  field.relationPage = target;
+  const existing = fields.find((f) => f.id === TEST_PLAN_FIELDS.requirement);
+  if (existing) {
+    if (existing.type !== "relation") return;
+    existing.relationPage = target;
+  } else {
+    const field = testPlanSetup(ct, target).fields.find((f) => f.id === TEST_PLAN_FIELDS.requirement)!;
+    const at = fields.findIndex((f) => f.id === TEST_PLAN_FIELDS.link);
+    fields.splice(at < 0 ? fields.length : at, 0, field);
+  }
   await run("UPDATE databases SET fields=?,version=version+1 WHERE page_id=?", JSON.stringify(fields), pageId);
 }
 

@@ -555,6 +555,9 @@ export default function DatabaseView({
   const viewsRef = useRef(data.database.views);
   viewsRef.current = data.database.views;
   const [studyRequest, setStudyRequest] = useState<string | null>(null);
+  // A run of a Runs view from the address ("&run=<id>[&report=1]"): it stays
+  // in the address while open, so a reload shows it again.
+  const [runRequest, setRunRequest] = useState<{ viewId: string; id: string; mode: "execute" | "report" } | null>(null);
   useEffect(() => {
     if (!routeNavigation) return;
     const navigate = () => {
@@ -565,9 +568,11 @@ export default function DatabaseView({
         const shown = wanted || (target.study ? views.find((v) => v.type === "study") : undefined);
         if (shown) setViewId(shown.id);
         if (wanted?.type === "study" && target.study) setStudyRequest(wanted.id);
+        const run = wanted?.type === "testrun" && target.runId ? target.runId : null;
+        if (run) setRunRequest({ viewId: wanted!.id, id: run, mode: target.report ? "report" : "execute" });
         if (!wanted)
           showToast({ text: t("Diese Ansicht gibt es nicht mehr – die Datenbank ist geöffnet.", "This view no longer exists – the database is open.") });
-        window.history.replaceState(null, "", `${location.pathname}${location.search}${pageLocationHash({ pageId: page.id })}`);
+        if (!run) window.history.replaceState(null, "", `${location.pathname}${location.search}${pageLocationHash({ pageId: page.id })}`);
       }
       const rowId = target?.pageId === page.id ? target.rowId || null : null;
       setLocalRowId(rowId);
@@ -4293,6 +4298,15 @@ export default function DatabaseView({
           editable={editable}
           onOpenRow={setRowId}
           onError={onError}
+          request={runRequest?.viewId === view.id ? runRequest : null}
+          onOpenChange={(run) => {
+            if (!routeNavigation) return;
+            window.history.replaceState(
+              null,
+              "",
+              `${location.pathname}${location.search}${pageLocationHash(run ? { pageId: page.id, viewId: view.id, runId: run.id, report: run.mode === "report" } : { pageId: page.id })}`,
+            );
+          }}
         />
       )}
       {(view.type === "study" || view.type === "form") && moduleOffHere(VIEW_MODULE[view.type]) && (

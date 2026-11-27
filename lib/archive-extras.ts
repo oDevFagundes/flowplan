@@ -15,6 +15,7 @@ import { journalOptionsSchema, trackerSchema } from "./journal-extras";
 import { parseLayout, layoutBytes, MAX_LAYOUT_BYTES } from "./home-layout-schema";
 import { parseInk, serializeInk, inkText, INK_LIMITS } from "./ink/model";
 import { cleanRecognizedMap, parseRecognizedMap } from "./ink/recognized";
+import { exportTestRuns } from "./test-runs-archive";
 import type { Field } from "./types";
 
 // ---- Manifest parts ----
@@ -39,6 +40,8 @@ export const databaseExtrasShape = {
   // size limit bounds them.
   timeEntries: z.array(timeEntrySchema).max(500_000).optional(),
   statusLog: z.array(statusEntrySchema).max(500_000).optional(),
+  // A test plan's runs (lib/test-runs-archive.ts, checked on import).
+  testRuns: z.unknown().optional(),
 };
 const entryValues = z.record(z.string().regex(/^[a-z0-9-]{1,40}$/), z.union([z.number().min(-1e6).max(1e6), z.boolean()]));
 export const pageExtrasShape = {
@@ -77,10 +80,12 @@ export async function exportDatabaseExtras(pageId: string, visibleRows: Set<stri
   const statusLog = (await all<z.infer<typeof statusEntrySchema>>("SELECT row_id,done,at FROM row_status_log WHERE page_id=? ORDER BY at", pageId)).filter((e) =>
     visibleRows.has(e.row_id),
   );
+  const testRuns = await exportTestRuns(pageId, visibleRows);
   return {
     ...(settings ? { settings } : {}),
     ...(timeEntries.length ? { timeEntries } : {}),
     ...(statusLog.length ? { statusLog } : {}),
+    ...(testRuns.length ? { testRuns } : {}),
   };
 }
 

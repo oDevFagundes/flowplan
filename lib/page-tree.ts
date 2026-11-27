@@ -26,6 +26,7 @@ import { readableTemplateCells } from "./row-documents";
 import type { Identity, Page, Field, Row } from "./types";
 import { flatMapAsync, forEachAsync } from "./each-async";
 import { localUpload, publishUpload } from "./storage";
+import { copyTestRuns } from "./test-runs-archive";
 // Called inside the command transaction. Permission-check the complete source
 // tree before copying anything; never silently copy a restricted descendant.
 export async function duplicatePageTree(user: Identity, root: Page) {
@@ -39,6 +40,9 @@ export async function duplicatePageTree(user: Identity, root: Page) {
     root.workspace_id,
     root.space_id,
     root,
+    user,
+    // A duplicated test plan keeps its runs (lib/test-runs-archive.ts).
+    { testRuns: true },
   );
   const copy = copied.pageIds.get(root.id)!;
   // The copy goes right after its source; renumbered as page.move does, so
@@ -68,6 +72,7 @@ export async function duplicatePages(
   spaceId: string,
   root?: Page,
   owner: Identity = user,
+  options: { testRuns?: boolean } = {},
 ) {
   // Pages below records hidden from the copier stay out with their records (#231).
   const hiddenBelow = await hiddenRecordPageIds(user, tree);
@@ -304,6 +309,8 @@ export async function duplicatePages(
               r.id,
             );
         }
+        if (options.testRuns)
+          await copyTestRuns(p.id, target, workspaceId, rowIds, new Set((sourceRows.get(p.id) || []).map((r) => r.id)));
         for (const t of await all<{
           name: string;
           cells: string;

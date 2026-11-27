@@ -1,25 +1,24 @@
 /* Test runs: the view "Testläufe" of a test plan (components/database-test-runs.tsx):
-   the runs list, Execute and Report. Result colours are tokens with a dark
-   variant; a colour never stands alone – every result has its word. */
-:root {
-  --testrun-passed: #1f7a3a;
-  --testrun-passed-bg: #e3f3e8;
-  --testrun-failed: #c2362f;
-  --testrun-failed-bg: #fbe6e3;
-  --testrun-blocked: #9a6200;
-  --testrun-blocked-bg: #fbf0d6;
-  --testrun-skipped: #6f6b78;
-  --testrun-skipped-bg: #eceae4;
-}
+   the runs list, Execute and Report. Result colours come from the shared
+   palette; a colour never stands alone – every result has its word. */
+:root,
 [data-theme="dark"] {
-  --testrun-passed: #6cc98a;
-  --testrun-passed-bg: #173326;
-  --testrun-failed: #f0857c;
-  --testrun-failed-bg: #3a1d1b;
-  --testrun-blocked: #e0a55a;
-  --testrun-blocked-bg: #3a2e12;
-  --testrun-skipped: #a6a2b0;
-  --testrun-skipped-bg: #2a2830;
+  /* From the shared block palette (app/globals.css), which has its dark
+     variant; text in a result colour is mixed towards --text so it stays
+     readable on both themes. Defined again where the dark theme is set,
+     so the references resolve to its values. */
+  --testrun-passed: var(--block-green);
+  --testrun-passed-bg: var(--block-green-bg);
+  --testrun-passed-text: color-mix(in srgb, var(--block-green) 55%, var(--text));
+  --testrun-failed: var(--block-red);
+  --testrun-failed-bg: var(--block-red-bg);
+  --testrun-failed-text: color-mix(in srgb, var(--block-red) 55%, var(--text));
+  --testrun-blocked: var(--block-yellow);
+  --testrun-blocked-bg: var(--block-yellow-bg);
+  --testrun-blocked-text: color-mix(in srgb, var(--block-yellow) 55%, var(--text));
+  --testrun-skipped: var(--block-gray);
+  --testrun-skipped-bg: var(--block-gray-bg);
+  --testrun-skipped-text: color-mix(in srgb, var(--block-gray) 55%, var(--text));
 }
 
 .testruns,
@@ -140,10 +139,10 @@
   border-radius: 50%;
   background: currentColor;
 }
-.testrun-pill-passed { color: var(--testrun-passed); background: var(--testrun-passed-bg); }
-.testrun-pill-failed { color: var(--testrun-failed); background: var(--testrun-failed-bg); }
-.testrun-pill-blocked { color: var(--testrun-blocked); background: var(--testrun-blocked-bg); }
-.testrun-pill-skipped { color: var(--testrun-skipped); background: var(--testrun-skipped-bg); }
+.testrun-pill-passed { color: var(--testrun-passed-text); background: var(--testrun-passed-bg); }
+.testrun-pill-failed { color: var(--testrun-failed-text); background: var(--testrun-failed-bg); }
+.testrun-pill-blocked { color: var(--testrun-blocked-text); background: var(--testrun-blocked-bg); }
+.testrun-pill-skipped { color: var(--testrun-skipped-text); background: var(--testrun-skipped-bg); }
 .testrun-pill-notrun { color: var(--muted); border: 1px dashed var(--border); }
 .testrun-dot {
   width: 10px;
@@ -185,10 +184,23 @@
   color: var(--secondary);
   padding: 0 4px;
 }
-.testrun-suite {
+/* One line per suite: box, name, count (stronger than the dialog's label rules). */
+.testrun-start .testrun-suites .testrun-suite {
   display: flex;
+  flex-direction: row;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
+  text-align: left;
+  margin: 0;
+}
+.testrun-start .testrun-suites .testrun-suite input {
+  width: auto;
+  margin: 0;
+  flex: none;
+}
+.testrun-start .testrun-suites .testrun-suite small {
+  margin-left: auto;
 }
 .testrun-hint {
   margin: 0;
@@ -196,7 +208,7 @@
 }
 .testrun-error {
   margin: 0;
-  color: var(--testrun-failed);
+  color: var(--testrun-failed-text);
   font-size: 13px;
 }
 
@@ -284,10 +296,11 @@
   color: var(--secondary);
   border-bottom: 1px solid var(--border);
 }
-.testrun-case {
+.testrun-cases .testrun-case {
   display: flex;
   gap: 8px;
   align-items: center;
+  justify-content: flex-start;
   width: 100%;
   text-align: left;
   border: 0;
@@ -417,10 +430,10 @@ a.testrun-chip {
   color: var(--muted);
   font-weight: 400;
 }
-.testrun-verdict-passed:hover:not(:disabled), .testrun-verdict-passed[aria-pressed="true"] { color: var(--testrun-passed); background: var(--testrun-passed-bg); border-color: var(--testrun-passed); }
-.testrun-verdict-failed:hover:not(:disabled), .testrun-verdict-failed[aria-pressed="true"] { color: var(--testrun-failed); background: var(--testrun-failed-bg); border-color: var(--testrun-failed); }
-.testrun-verdict-blocked:hover:not(:disabled), .testrun-verdict-blocked[aria-pressed="true"] { color: var(--testrun-blocked); background: var(--testrun-blocked-bg); border-color: var(--testrun-blocked); }
-.testrun-verdict-skipped:hover:not(:disabled), .testrun-verdict-skipped[aria-pressed="true"] { color: var(--testrun-skipped); background: var(--testrun-skipped-bg); border-color: var(--testrun-skipped); }
+.testrun-verdict-passed:hover:not(:disabled), .testrun-verdict-passed[aria-pressed="true"] { color: var(--testrun-passed-text); background: var(--testrun-passed-bg); border-color: var(--testrun-passed); }
+.testrun-verdict-failed:hover:not(:disabled), .testrun-verdict-failed[aria-pressed="true"] { color: var(--testrun-failed-text); background: var(--testrun-failed-bg); border-color: var(--testrun-failed); }
+.testrun-verdict-blocked:hover:not(:disabled), .testrun-verdict-blocked[aria-pressed="true"] { color: var(--testrun-blocked-text); background: var(--testrun-blocked-bg); border-color: var(--testrun-blocked); }
+.testrun-verdict-skipped:hover:not(:disabled), .testrun-verdict-skipped[aria-pressed="true"] { color: var(--testrun-skipped-text); background: var(--testrun-skipped-bg); border-color: var(--testrun-skipped); }
 .testrun-verdict:focus-visible,
 .testrun-case:focus-visible,
 .testrun-switch button:focus-visible,
@@ -493,11 +506,11 @@ a.testrun-chip {
   font-size: 12px;
   color: var(--muted);
 }
-.testrun-count-passed b { color: var(--testrun-passed); }
-.testrun-count-failed b { color: var(--testrun-failed); }
-.testrun-count-blocked b { color: var(--testrun-blocked); }
+.testrun-count-passed b { color: var(--testrun-passed-text); }
+.testrun-count-failed b { color: var(--testrun-failed-text); }
+.testrun-count-blocked b { color: var(--testrun-blocked-text); }
 .testrun-count-skipped b,
-.testrun-count-notrun b { color: var(--testrun-skipped); }
+.testrun-count-notrun b { color: var(--testrun-skipped-text); }
 .testrun-compare {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -124,7 +124,11 @@ The API SHALL offer starting, recording, completing, reopening, updating, deleti
 - **THEN** the command is refused with 403 and nothing changes
 
 ### Requirement: Runs move with the page
-Duplicating, exporting to a Flowplan archive, importing, trashing and restoring a test plan SHALL keep its runs and results with it. Deleting the page for good SHALL delete its runs and results. A copy of a page made from a template SHALL start without runs.
+Duplicating, exporting to a Flowplan archive, importing, trashing and restoring a test plan SHALL keep its runs and results with it. A copy or export SHALL leave out the results of records the person making it cannot read. Deleting the page for good SHALL delete its runs and results. A copy of a page made from a template SHALL start without runs.
+
+#### Scenario: Duplicate
+- **WHEN** a person duplicates a test plan with 2 runs
+- **THEN** the copy has 2 runs with the same results on its own copied test cases, and the original's runs are unchanged
 
 #### Scenario: Restore from trash
 - **WHEN** a test plan with 3 runs is moved to the trash and restored

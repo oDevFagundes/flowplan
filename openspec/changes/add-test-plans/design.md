@@ -59,13 +59,27 @@ index test_runs(page_id, started_at); index test_results(page_id, row_id)
 `testrun.report` computes counts, pass rate, failed and blocked cases, per-suite counts, and the comparison with the previous run of the same page by `started_at`, all from `test_results`. `complete` stores the same counts in `test_runs.totals` so the runs list draws bars without reading every result, which is how sprints keep velocity. The copyable summary is built on the client from the report.
 
 ### 7. The Runs view (`testrun`)
-`components/database-test-runs.tsx` is loaded with `dynamic()` in `components/database-view.tsx` next to `DatabaseSprints` and `DatabaseStudy`, and hides the toolbar parts that don't apply, as the study view does. It has three states: the runs list, Execute and Report. The run and mode go in the page location (`lib/page-location.ts`, a `run` parameter) so a link opens the run. The keys P/F/B/S are handled inside the view, as the study view handles 1–4 (not in the app-wide `lib/keymap.ts`), and ignored inside inputs, dialogs and with a modifier. The layout follows the prototype: case list on the left, the case on the right, and stacked on phones.
+`components/database-test-runs.tsx` is loaded with `dynamic()` in `components/database-view.tsx` next to `DatabaseSprints` and `DatabaseStudy`, and hides the toolbar parts that don't apply, as the study view does. It has three states: the runs list, Execute and Report. The run and mode go in the page location (`lib/page-location.ts`: `&view=<id>&run=<id>`, plus `&report=1` for the report; a run needs its view and never goes with `study`). Unlike a study link, the address keeps the run while it is open (`history.replaceState`, no new history entry), so a reload or a shared link opens it again; going back to the list removes it. Result colours are derived from the shared `--block-*` palette in `app/globals.css`, which already has its dark values; text in a result colour is mixed towards `--text` so it stays readable. The keys P/F/B/S are handled inside the view, as the study view handles 1–4 (not in the app-wide `lib/keymap.ts`), and ignored inside inputs, dialogs and with a modifier. The layout follows the prototype: case list on the left, the case on the right, and stacked on phones.
 
 ### 8. Feature module and old clients
 A new module `testplans` in `lib/feature-modules.ts` with `VIEW_MODULE.testrun = "testplans"` and the kind hidden in `database-kind-picker.tsx` when the module is off, exactly as flashcards. `testrun` is added to the view type enum in `lib/database-schema.ts` and `lib/types.ts`. Older clients don't send runs or results back, because those are never part of `database.update`, so they can't remove them.
 
 ### 9. API, MCP and SDKs
 The commands and the two GET routes go into `lib/openapi.ts` and both SDKs. MCP gets the read-only tools `list_test_runs` and `test_run_report`, which call `testRunList` and `testRunDetail` directly (as `study_decks` calls `studyDecks`) and are tagged to the `testplans` module through `toolModule`. Write tools for runs are left out of v1, so an AI can't mark tests as passed without a person.
+
+### 10. Runs with the page (duplicate, archive, trash, templates)
+`lib/test-runs-archive.ts` holds one export shape used by both paths:
+- **page.duplicate** (`duplicatePageTree`, with `{ testRuns: true }` passed to `duplicatePages`) copies every run under a new id, with the results moved onto the copied records;
+- **the workspace archive** carries the runs as `testRuns` in the database's extras (`lib/archive-extras.ts`), validated with zod on import, and sets people who aren't members to none.
+
+Starter content and saved templates never pass the option and never read the archive extras, so a page made from a template starts without runs. Trash is a soft delete (`deleted_at`), so runs stay through trash and restore.
+
+Two rules keep copies safe:
+- results of records the copier can't read are left out, because their saved copy would show the record;
+- a case deleted before the copy keeps its saved copy under a fresh record id, so a result never points at a record of another page.
+
+### 11. No Requirement relation without a target
+Flowplan refuses a relation field without a target (`validateDatabaseRelations`), so a plan with a target-less Requirement field could not save its fields any more, which would break New suite as well. `testPlanSetup` therefore leaves the relation out when no requirements database is chosen. `setRequirementPage` adds it, before Requirement link, when one is chosen. The spec was changed to match.
 
 ## Risks / Trade-offs
 

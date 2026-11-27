@@ -69,6 +69,15 @@ test("a test plan starts with the test case fields and the two views", async () 
   assert.deepEqual(db.views.map((v) => [v.type, v.groupBy]), [["table", "suite"], ["testrun", undefined]]);
 });
 
+test("without a requirements database the plan has no Requirement relation and its fields still save", async () => {
+  const p = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "No stories", databaseKind: "testplan" })).id as string;
+  const db = await database(p);
+  assert.equal(db.fields.some((f) => f.id === "requirement"), false);
+  assert.equal(db.fields.find((f) => f.id === "link")!.type, "url");
+  await act({ action: "database.update", pageId: p, version: db.version, fields: db.fields.map((f) => (f.id === "suite" ? { ...f, options: ["Suite 1", "Closing"] } : f)), views: db.views });
+  assert.deepEqual((await database(p)).fields.find((f) => f.id === "suite")!.options, ["Suite 1", "Closing"]);
+});
+
 test("a requirement database from another kind of page is refused", async () => {
   const doc = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "document", title: "Notes" })).id;
   await assert.rejects(
@@ -218,4 +227,125 @@ test("MCP: a read token lists runs and reads a report, but cannot record", async
   assert.equal(report.cases, undefined);
   await assert.rejects(async () => await command(readToken, { action: "testrun.record", pageId: planId, runId: r, rowId: c2, status: "passed" }), (e: any) => e.status === 403);
   await act({ action: "testrun.delete", pageId: planId, runId: r });
+});
+
+test("a database accepts a Runs view next to its other views", async () => {
+  const p = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "Second runs view", databaseKind: "testplan" })).id as string;
+  const db = await database(p);
+  await act({
+    action: "database.update",
+    pageId: p,
+    version: db.version,
+    fields: db.fields,
+    views: [...db.views, { id: "runs2", name: "Nightly runs", type: "testrun", filters: [], sorts: [] }],
+  });
+  assert.deepEqual((await database(p)).views.map((v) => v.type), ["table", "testrun", "testrun"]);
+});
+
+test("a case hidden from the person starting the run is left out", async () => {
+  const p = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "Private cases", databaseKind: "testplan" })).id as string;
+  const open = (await act({ action: "row.create", pageId: p, cells: { title: "Everyone sees this" } })).id as string;
+  const secret = (await act({ action: "row.create", pageId: p, cells: { title: "Only the owner sees this" } })).id as string;
+  await run("UPDATE rows SET access='private' WHERE id=?", secret);
+  const mine = await act({ action: "testrun.start", pageId: p, name: "Tester's run" }, tester);
+  assert.deepEqual((await testRunDetail(tester, p, mine.id)).cases.map((c) => c.rowId), [open]);
+  const theirs = await act({ action: "testrun.start", pageId: p, name: "Owner's run" });
+  assert.deepEqual((await testRunDetail(owner, p, theirs.id)).cases.map((c) => c.rowId).sort(), [open, secret].sort());
+});
+
+test("a run of more than 2,000 cases is refused, and readers may not record or complete", async () => {
+  const p = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "Huge plan", databaseKind: "testplan" })).id as string;
+  for (let i = 0; i < 2001; i++)
+    await run("INSERT INTO rows(id,page_id,cells,position,created_by,updated_by) VALUES(?,?,?,?,?,?)", id(), p, JSON.stringify({ title: `Case ${i}` }), i, owner.id, owner.id);
+  await assert.rejects(
+    async () => await act({ action: "testrun.start", pageId: p, name: "Too big" }),
+    (e: any) => e.status === 400 && /2\.000/.test(e.message),
+  );
+  assert.equal((await all("SELECT 1 FROM test_runs WHERE page_id=?", p)).length, 0);
+  const r = (await act({ action: "testrun.start", pageId: planId, name: "Reader check", suites: ["Intake"] })).id as string;
+  await assert.rejects(async () => await act({ action: "testrun.record", pageId: planId, runId: r, rowId: c1, status: "passed" }, reader), (e: any) => e.status === 403);
+  await assert.rejects(async () => await act({ action: "testrun.complete", pageId: planId, runId: r }, reader), (e: any) => e.status === 403);
+  await act({ action: "testrun.delete", pageId: planId, runId: r });
+});
+
+test("with the test plans module off: no new test plans, no run commands and no MCP tools; runs are kept", async () => {
+  const { saveInstanceSettings } = await import("../lib/instance-settings");
+  const { handleMcpMessage } = await import("../lib/mcp");
+  const { identityFromApiToken } = await import("../lib/api-tokens");
+  const { token } = (await command(owner, { action: "token.create", name: "MCP owner", scope: "read" })) as { token: string };
+  const mcpOwner = (await identityFromApiToken(`Bearer ${token}`))!;
+  const r = (await act({ action: "testrun.start", pageId: planId, name: "Before switching off", suites: ["Intake"] })).id as string;
+  await saveInstanceSettings({ modulesOff: ["testplans"] });
+  try {
+    await assert.rejects(
+      async () => await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "Off", databaseKind: "testplan" }),
+      (e: any) => e.status >= 400 && e.status < 500,
+    );
+    await assert.rejects(async () => await act({ action: "testrun.start", pageId: planId, name: "Off" }), (e: any) => e.status >= 400 && e.status < 500);
+    await assert.rejects(async () => await act({ action: "testrun.record", pageId: planId, runId: r, rowId: c1, status: "passed" }), (e: any) => e.status >= 400 && e.status < 500);
+    const listed = (await handleMcpMessage(mcpOwner, { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })) as unknown as { result: { tools: { name: string }[] } };
+    const names = listed.result.tools.map((t) => t.name);
+    assert.ok(!names.includes("list_test_runs") && !names.includes("test_run_report"), names.join(","));
+    assert.equal((await all("SELECT 1 FROM test_runs WHERE id=?", r)).length, 1);
+  } finally {
+    await saveInstanceSettings({ modulesOff: [] });
+  }
+  const listed = (await handleMcpMessage(mcpOwner, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })) as unknown as { result: { tools: { name: string }[] } };
+  assert.ok(listed.result.tools.some((t) => t.name === "test_run_report"));
+  await act({ action: "testrun.delete", pageId: planId, runId: r });
+});
+
+test("runs go with the page: duplicate, trash and restore, archive; not into a template copy", async () => {
+  const { exportArchive, importArchive } = await import("../lib/archive");
+  const p = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "Lifecycle plan", databaseKind: "testplan" })).id as string;
+  const a = (await act({ action: "row.create", pageId: p, cells: { title: "Case A" } })).id as string;
+  const b = (await act({ action: "row.create", pageId: p, cells: { title: "Case B" } })).id as string;
+  const gone = (await act({ action: "row.create", pageId: p, cells: { title: "Case deleted later" } })).id as string;
+  const first = (await act({ action: "testrun.start", pageId: p, name: "First" })).id as string;
+  await act({ action: "testrun.record", pageId: p, runId: first, rowId: a, status: "passed" });
+  await act({ action: "testrun.record", pageId: p, runId: first, rowId: b, status: "failed", defect: "https://example.test/bug/1", actual: "500" });
+  await act({ action: "testrun.record", pageId: p, runId: first, rowId: gone, status: "blocked" });
+  await act({ action: "testrun.complete", pageId: p, runId: first });
+  const second = (await act({ action: "testrun.start", pageId: p, name: "Second" })).id as string;
+  await act({ action: "testrun.record", pageId: p, runId: second, rowId: a, status: "skipped" });
+  await act({ action: "row.delete", pageId: p, rowId: gone });
+  const shape = async (pageId: string) =>
+    await Promise.all(
+      (await testRunList(owner, pageId)).runs.map(async (r: { id: string; name: string; state: string }) => {
+        const d = await testRunDetail(owner, pageId, r.id);
+        return { name: r.name, state: r.state, cases: d.cases.map((c) => [c.snapshot.title, c.status, c.defect]) };
+      }),
+    );
+  const expected = await shape(p);
+  assert.equal(expected.length, 2);
+
+  // Duplicate: same runs and results, new run ids, results on the copied records.
+  const copy = (await act({ action: "page.duplicate", pageId: p })).id as string;
+  assert.deepEqual(await shape(copy), expected);
+  const copiedRuns = await all<{ id: string }>("SELECT id FROM test_runs WHERE page_id=?", copy);
+  assert.equal(copiedRuns.filter((r) => [first, second].includes(r.id)).length, 0);
+  const copiedRows = new Set((await all<{ id: string }>("SELECT id FROM rows WHERE page_id=?", copy)).map((r) => r.id));
+  const copiedResults = await all<{ row_id: string; snapshot: string }>("SELECT row_id,snapshot FROM test_results WHERE page_id=?", copy);
+  for (const x of copiedResults) assert.equal(copiedRows.has(x.row_id), JSON.parse(x.snapshot).title !== "Case deleted later");
+  assert.ok(!copiedResults.some((x) => [a, b, gone].includes(x.row_id)));
+
+  // Trash and restore keep everything.
+  await act({ action: "page.delete", pageId: p });
+  await act({ action: "page.restore", pageId: p });
+  assert.deepEqual(await shape(p), expected);
+
+  // Archive round trip into another workspace.
+  const dest = await createWorkspace(owner.id, "QA restored");
+  const imported = await importArchive(owner, dest, await exportArchive(owner, wid));
+  const restored = imported.pageIds[p];
+  assert.ok(restored);
+  assert.deepEqual(await shape(restored), expected);
+  assert.equal((await one<{ workspace_id: string }>("SELECT workspace_id FROM test_runs WHERE page_id=? LIMIT 1", restored))!.workspace_id, dest);
+
+  // A page made from a template starts without runs.
+  const tpl = (await act({ action: "template.save", pageId: p, name: "Plan template" })) as { id?: string };
+  const templateId = tpl.id || (await one<{ id: string }>("SELECT id FROM templates WHERE workspace_id=? AND name='Plan template'", wid))!.id;
+  const fromTemplate = (await act({ action: "page.create", workspaceId: wid, spaceId: space, title: "From template", templateId })).id as string;
+  assert.equal((await all("SELECT 1 FROM rows WHERE page_id=?", fromTemplate)).length > 0, true);
+  assert.equal((await all("SELECT 1 FROM test_runs WHERE page_id=?", fromTemplate)).length, 0);
 });

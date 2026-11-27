@@ -128,7 +128,9 @@ export function testPlanSetup(tr: Translate, requirementPage?: string) {
       { id: "pre", name: tr("Vorbedingungen", "Pre-conditions"), type: "text" },
       { id: "steps", name: tr("Schritte", "Steps"), type: "text" },
       { id: "expected", name: tr("Erwartetes Ergebnis", "Expected output"), type: "text" },
-      { id: "requirement", name: tr("Anforderung", "Requirement"), type: "relation", ...(requirementPage ? { relationPage: requirementPage } : {}) },
+      // A relation needs a target (lib/related-data.ts): without a requirements
+      // database the plan has no Requirement relation, only the link.
+      ...(requirementPage ? [{ id: "requirement", name: tr("Anforderung", "Requirement"), type: "relation", relationPage: requirementPage }] : []),
       { id: "link", name: tr("Link zur Anforderung", "Requirement link"), type: "url" },
       {
         id: "lastResult",

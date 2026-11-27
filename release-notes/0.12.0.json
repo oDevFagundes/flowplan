@@ -1,0 +1,18 @@
+{
+  "features": [
+    {
+      "de": "Testpläne: eine neue Datenbankart für Funktionstests – Testfälle mit Vorbedingungen, Schritten und erwartetem Ergebnis, in Suiten und verknüpft mit der Story oder Anforderung, die sie prüfen.",
+      "en": "Test plans: a new kind of database for functional tests – test cases with pre-conditions, steps and expected output, grouped in suites and linked to the story or requirement they test."
+    },
+    {
+      "de": "Testläufe: Starte einen Lauf für einen Build und eine Umgebung, halte je Testfall Bestanden, Fehlgeschlagen, Blockiert oder Übersprungen fest (auch mit den Tasten P, F, B, S) und sieh am Ende einen Bericht mit Erfolgsquote und den Änderungen seit dem letzten Lauf.",
+      "en": "Test runs: start a run for a build and an environment, record Passed, Failed, Blocked or Skipped for each test case (also with the keys P, F, B, S), and get a report with the pass rate and the changes since the previous run."
+    }
+  ],
+  "improvements": [
+    {
+      "de": "Das letzte Ergebnis jedes Testfalls steht als Eigenschaft im Testplan – zum Filtern, Gruppieren und für Dashboards.",
+      "en": "Each test case's last result is a property of the test plan, for filters, grouping and dashboards."
+    }
+  ]
+}

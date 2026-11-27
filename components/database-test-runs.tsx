@@ -89,6 +89,8 @@ function StatusPill({ status }: { status: Status | null }) {
   return <span className={`testrun-pill testrun-pill-${status || "notrun"}`}>{names[status || "notrun"]}</span>;
 }
 
+export type OpenRun = { id: string; mode: "execute" | "report" };
+
 export function DatabaseTestRuns({
   pageId,
   database,
@@ -97,6 +99,8 @@ export function DatabaseTestRuns({
   editable,
   onOpenRow,
   onError,
+  request,
+  onOpenChange,
 }: {
   pageId: string;
   database: Database;
@@ -105,11 +109,26 @@ export function DatabaseTestRuns({
   editable: boolean;
   onOpenRow: (rowId: string) => void;
   onError: (message: string) => void;
+  // A run asked for by the address ("&run=<id>", lib/page-location.ts).
+  request?: OpenRun | null;
+  // The open run (or none), for the address.
+  onOpenChange?: (open: OpenRun | null) => void;
 }) {
   const t = useT();
   const locale = useLocale();
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
-  const [open, setOpen] = useState<{ id: string; mode: "execute" | "report" } | null>(null);
+  const [open, setOpenState] = useState<OpenRun | null>(request ?? null);
+  const setOpen = useCallback(
+    (next: OpenRun | null) => {
+      setOpenState(next);
+      onOpenChange?.(next);
+    },
+    [onOpenChange],
+  );
+  // A link to another run while this view is shown.
+  useEffect(() => {
+    if (request) setOpenState(request);
+  }, [request]);
   const [starting, setStarting] = useState(false);
   const date = (ms: number) => new Date(ms).toLocaleDateString(localeTag(locale), { day: "numeric", month: "short", year: "numeric" });
 
@@ -244,7 +263,10 @@ function StartRun({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, suiteField]);
   const [draft, setDraft] = useState({ name: "", build: "", env: "TST", testerId: "" });
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set(suites.filter((s) => s.count).map((s) => s.name)));
+  // Every suite with cases until the person changes the choice (the cases
+  // may arrive after the dialog opened).
+  const [picked, setChosen] = useState<Set<string> | null>(null);
+  const chosen = useMemo(() => picked ?? new Set(suites.filter((s) => s.count).map((s) => s.name)), [picked, suites]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const count = suites.filter((s) => chosen.has(s.name)).reduce((n, s) => n + s.count, 0);

@@ -195,3 +195,25 @@ test("a form that asks for a sign-in is a way back after it, nothing else under 
   assert.equal(loginReturnPath("/forms/../admin"), "/");
   assert.equal(loginReturnPath(`/forms/${token}//evil`), "/");
 });
+
+test("a link to a test run opens it in its Runs view, in Execute mode or its report", () => {
+  const pageId = "11111111-1111-4111-8111-111111111111";
+  const runId = "55555555-5555-4555-8555-555555555555";
+  for (const target of [
+    { pageId, viewId: "runs", runId },
+    { pageId, viewId: "runs", runId, report: true },
+  ])
+    assert.deepEqual(parsePageLocation(pageLocationHash(target)), target);
+  assert.equal(pageLocationHash({ pageId, viewId: "runs", runId, report: true }), `#page=${pageId}&view=runs&run=${runId}&report=1`);
+  // A run needs its view; a report needs a run; never with a study session or a record.
+  assert.equal(pageLocationHash({ pageId, runId }), `#page=${pageId}`);
+  for (const bad of [
+    `#page=${pageId}&run=${runId}`,
+    `#page=${pageId}&view=runs&run=not-a-uuid`,
+    `#page=${pageId}&view=runs&report=1`,
+    `#page=${pageId}&view=runs&run=${runId}&report=0`,
+    `#page=${pageId}&view=runs&run=${runId}&study=1`,
+    `#page=${pageId}&view=runs&run=${runId}&run=${runId}`,
+  ])
+    assert.equal(parsePageLocation(bad), null, bad);
+});

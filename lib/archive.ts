@@ -66,6 +66,7 @@ import {
   remapBlockAttributes,
   rowAccessSchema,
 } from "./archive-extras";
+import { importTestRuns } from "./test-runs-archive";
 import { fromBuffer, open as openZip, type Entry } from "yauzl";
 import { ZipFile } from "yazl";
 import { Readable } from "node:stream";
@@ -1492,6 +1493,7 @@ async function importEntries(
           }
           await importDatabaseSettings(pid, d.settings, { user: user.id, fields: d.fields, members, templates: templateIds, person, pages: pageMap });
           await importDatabaseHistory(pid, d, { user: user.id, rows: rowMap, fields: d.fields });
+          await importTestRuns(pid, wid, d.testRuns, { rows: rowMap, members, person });
           // Tag-backed properties use this workspace's tags (#79).
           await reconcileTagFields(user, pid);
         } else if (p.kind === "whiteboard") {

@@ -55,11 +55,15 @@ A suite SHALL be an option of the Suite field. A test plan SHALL offer a New sui
 - **THEN** grouped views show it under "No suite", and a run can include "No suite" like any other suite
 
 ### Requirement: Link a test case to its requirement
-A test case SHALL be able to point to the story or requirement it tests in two ways, either or both: the **Requirement** relation to a record of another Flowplan database, and the **Requirement link** to any URL, such as a Jira issue. When the test plan is created, the person MAY choose the database the relation points to. If they choose none, the relation field SHALL still exist and point to no database until they set one.
+A test case SHALL be able to point to the story or requirement it tests through the **Requirement** relation to a record of another Flowplan database, the **Requirement link** to any URL (such as a Jira issue), or both. When creating the plan, the person MAY choose the relation's database; without one the plan SHALL have no Requirement relation (a relation needs a target) and keep the Requirement link.
 
 #### Scenario: Relation to a stories database
 - **WHEN** a test case's Requirement is set to the record "US-101 Customer registers a complaint" of the database "User stories"
 - **THEN** the test case shows that record as a link that opens it
+
+#### Scenario: No requirements database chosen
+- **WHEN** a person creates a test plan without choosing a Requirements database
+- **THEN** the plan has every other preset field, including Requirement link, but no Requirement relation, and its fields can be edited and saved
 
 #### Scenario: Link to Jira only
 - **WHEN** a test case has Requirement link `https://example.atlassian.net/browse/CH-101` and no Requirement

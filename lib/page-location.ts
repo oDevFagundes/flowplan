@@ -15,6 +15,10 @@ export type PageLocation = {
   // Not with a record.
   viewId?: string;
   study?: boolean;
+  // A run of a test plan's Runs view ("&run=<id>", lib/test-runs.ts) open in
+  // Execute mode, or with "&report=1" its report. Only with a view.
+  runId?: string;
+  report?: boolean;
   // A book or chapter of a library opened in the editor to change its own
   // text ("&edit=1"), not as its overview (#329, lib/library.ts). Only alone.
   edit?: boolean;
@@ -23,10 +27,10 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function parsePageLocation(hash: string): PageLocation | null {
   const params = new URLSearchParams(hash.replace(/^#/, ""));
   if (
-    [...params.keys()].some((key) => !["page", "row", "thread", "item", "block", "full", "view", "study", "edit"].includes(key))
+    [...params.keys()].some((key) => !["page", "row", "thread", "item", "block", "full", "view", "study", "edit", "run", "report"].includes(key))
   )
     return null;
-  if (["page", "row", "thread", "item", "block", "full", "view", "study", "edit"].some((key) => params.getAll(key).length > 1))
+  if (["page", "row", "thread", "item", "block", "full", "view", "study", "edit", "run", "report"].some((key) => params.getAll(key).length > 1))
     return null;
   const pageId = params.get("page"),
     rowId = params.get("row"),
@@ -36,7 +40,9 @@ export function parsePageLocation(hash: string): PageLocation | null {
     full = params.get("full"),
     viewId = params.get("view"),
     study = params.get("study"),
-    edit = params.get("edit");
+    edit = params.get("edit"),
+    runId = params.get("run"),
+    report = params.get("report");
   if (
     !pageId ||
     !uuid.test(pageId) ||
@@ -47,7 +53,9 @@ export function parsePageLocation(hash: string): PageLocation | null {
     (full !== null && (full !== "1" || rowId === null)) ||
     (viewId !== null && (!/^[\w-]{1,64}$/.test(viewId) || rowId !== null)) ||
     (study !== null && (study !== "1" || viewId === null)) ||
-    (edit !== null && (edit !== "1" || [rowId, threadId, itemId, blockId, viewId].some((v) => v !== null)))
+    (edit !== null && (edit !== "1" || [rowId, threadId, itemId, blockId, viewId].some((v) => v !== null))) ||
+    (runId !== null && (!uuid.test(runId) || viewId === null || study !== null)) ||
+    (report !== null && (report !== "1" || runId === null))
   )
     return null;
   return {
@@ -60,6 +68,8 @@ export function parsePageLocation(hash: string): PageLocation | null {
     ...(viewId ? { viewId } : {}),
     ...(study ? { study: true } : {}),
     ...(edit ? { edit: true } : {}),
+    ...(runId ? { runId } : {}),
+    ...(report ? { report: true } : {}),
   };
 }
 export function pageLocationHash(target: PageLocation): string {
@@ -72,6 +82,10 @@ export function pageLocationHash(target: PageLocation): string {
   if (target.viewId && !target.rowId) {
     params.set("view", target.viewId);
     if (target.study) params.set("study", "1");
+    else if (target.runId) {
+      params.set("run", target.runId);
+      if (target.report) params.set("report", "1");
+    }
   }
   if (target.edit && [...params].length === 1) params.set("edit", "1");
   const hash = `#${params}`;
