@@ -108,6 +108,8 @@ test("Run automated tests on GitHub: the dispatch, the waiting run, an import ma
   detail = await testRunDetail(owner, plan, started.id);
   assert.equal(detail.run.pipeline?.state, "received");
   assert.equal(detail.cases[0].status, "passed");
+  // The run started for the pipeline is completed once its results arrive.
+  assert.equal(detail.run.state, "completed");
 });
 
 test("Azure: the run request with Basic auth and the pipeline's own link; a refused token is kept as a code without the token; Try again", async () => {

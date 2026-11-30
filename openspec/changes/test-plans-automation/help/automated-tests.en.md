@@ -36,12 +36,12 @@ Let your test tool write a JUnit XML report (Playwright `junit` reporter, pytest
 
 In Azure Pipelines the same step runs with `condition: always()`. Map the secret variable into `env` (`FLOWPLAN_TEST_TOKEN: $(FLOWPLAN_TEST_TOKEN)`), because Azure does not pass secret variables to a script otherwise.
 
-Each report starts a new run marked **CI**, or with `run=<id>` goes into an open run.
+Each report starts a new run marked **CI**, or with `run=<id>` goes into an open run. A run the report started, or one started with **Run automated tests**, is **Completed** once its results are in; a run a person started stays **In progress**. Add `complete=false` to keep a run open for more reports (for example sharded jobs) and `complete=true` to the last one.
 - A failed test keeps its error as the actual output and the job link as the defect link.
 - A test that failed and then passed on a retry counts as passed and is marked **Flaky** – when the report shows the retry (Surefire, pytest-rerunfailures, repeated test cases). Playwright's JUnit report does not, so there it is a plain pass.
 - Tests that match no case are listed under **Tests without a test case**.
 
-A person can still record or change results in the same run.
+A person can still record or change results in a run that is in progress, or **Reopen** a completed one first.
 
 ## Check the link first
 

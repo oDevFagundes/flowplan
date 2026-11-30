@@ -77,7 +77,8 @@ test_pipelines(page_id PK → pages CASCADE, provider 'github'|'azure',
 - **Without `run`**: the import builds a run from the matched rows only, through the same code that `testrun.start` uses (snapshot, ordering, the 2,000-case limit, hidden rows of the token's person), with `source='ci'`. It then records the results.
 - **With `run`**: the run must be `active` and belong to the page. Cases not in the run are listed as `notInRun`, and not added.
 - **Recording**: results are written directly, with no per-row version check; a newer write wins, as the spec requires. `syncLastResult` runs once for all touched rows, and one live update event is sent.
-- **Response**: `{ run, recorded, passed, failed, skipped, flaky, unmatched: [names ≤ 50], notInRun: [...] }`.
+- **Completing**: after recording, the run is completed through the same code as `testrun.complete` (totals, completion time, Not run for open cases) when the import created it or its `source` is `pipeline`. A run a person started stays active, since people may still record manual cases. `complete=true|false` overrides the default; `complete=false` lets sharded jobs send several reports into one run, the last one with `complete=true`. A completed run can be reopened as before.
+- **Response**: `{ run, state, recorded, passed, failed, skipped, flaky, unmatched: [names ≤ 50], notInRun: [...] }`.
 
 ### 6. Who recorded a CI result
 `recorded_by` is the token's person, so permissions and the audit trail stay as they are. `source='ci'` and the run's `pipeline.name` make the UI show "CI · Nightly" instead of the person's name. Teams are told to create a dedicated user for the token, e.g. "CI bot".

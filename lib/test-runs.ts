@@ -122,6 +122,14 @@ async function findRun(page: Page, runId: unknown) {
   if (!r) throw new HttpError(404, "Testlauf nicht gefunden.");
   return r;
 }
+// Completes a run: cases without a result count as Not run, the totals and
+// the completion time are kept, and results can no longer change.
+async function closeRun(runId: string) {
+  const statuses = await all<{ status: TestStatus | null }>("SELECT status FROM test_results WHERE run_id=?", runId);
+  const totals = countResults(statuses.map((s) => s.status));
+  await run("UPDATE test_runs SET state='completed',totals=?,completed_at=?,version=version+1 WHERE id=?", JSON.stringify(totals), Date.now(), runId);
+  return totals;
+}
 const activeRun = (r: RunRow) => {
   if (r.state !== "active") throw new HttpError(409, "Dieser Testlauf ist abgeschlossen.");
 };
@@ -316,9 +324,7 @@ export async function testRunCommand(user: Identity, page: Page, action: string,
   if (action === "testrun.complete") {
     const r = await findRun(page, b.runId);
     activeRun(r);
-    const statuses = await all<{ status: TestStatus | null }>("SELECT status FROM test_results WHERE run_id=?", r.id);
-    const totals = countResults(statuses.map((s) => s.status));
-    await run("UPDATE test_runs SET state='completed',totals=?,completed_at=?,version=version+1 WHERE id=?", JSON.stringify(totals), Date.now(), r.id);
+    const totals = await closeRun(r.id);
     await audit(user.id, "testrun.complete", page.id, r.name);
     return { id: r.id, totals };
   }
@@ -549,6 +555,11 @@ const importInput = z.object({
   job: z.union([z.literal(""), z.string().trim().url().max(2000)]).default(""),
   pipeline: z.string().trim().max(120).default(""),
   dryRun: z.boolean().default(false),
+  // Complete the run after recording. Unset: yes for a run the import
+  // creates and for a run started for the pipeline (Run automated tests);
+  // no for a run a tester started. false keeps it open for further reports
+  // (e.g. sharded jobs), true closes any run.
+  complete: z.boolean().optional(),
 });
 export type ImportInput = z.input<typeof importInput>;
 
@@ -599,10 +610,14 @@ export async function importResults(user: Identity, page: Page, tests: ImportedT
 
   let runId: string;
   let notInRun: string[] = [];
+  let complete: boolean;
+  let runName: string;
   if (input.runId) {
     const r = await findRun(page, input.runId);
     activeRun(r);
     runId = r.id;
+    runName = r.name;
+    complete = input.complete ?? r.source === "pipeline";
     const inRun = new Set((await all<{ row_id: string }>("SELECT row_id FROM test_results WHERE run_id=?", r.id)).map((x) => x.row_id));
     notInRun = results.filter((x) => !inRun.has(x.rowId)).map((x) => caseId(x.rowId) || titleOf(x.rowId));
     const pipeline = r.pipeline ? (JSON.parse(r.pipeline) as RunPipeline) : null;
@@ -621,6 +636,8 @@ export async function importResults(user: Identity, page: Page, tests: ImportedT
       { only: matchedIds, source: "ci", pipeline: { name: input.pipeline || undefined, url: input.job || undefined, unmatched: unmatched.slice(0, MAX_NAMES) } },
     );
     runId = started.id;
+    runName = name;
+    complete = input.complete ?? true;
   }
   const at = Date.now();
   const recorded: string[] = [];
@@ -643,9 +660,14 @@ export async function importResults(user: Identity, page: Page, tests: ImportedT
   }
   await syncLastResult(page.id, recorded, user.id);
   await audit(user.id, "testrun.import", page.id, `${recorded.length} results${input.pipeline ? ` · ${input.pipeline}` : ""}`);
+  if (complete) {
+    await closeRun(runId);
+    await audit(user.id, "testrun.complete", page.id, runName);
+  }
   const count = (s: string) => results.filter((x) => recorded.includes(x.rowId) && x.status === s).length;
   return {
     run: runId,
+    state: complete ? "completed" : "active",
     recorded: recorded.length,
     passed: count("passed"),
     failed: count("failed"),

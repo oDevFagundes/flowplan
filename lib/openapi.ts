@@ -2278,7 +2278,7 @@ const operations: { path: string; method: "get" | "post"; op: Op }[] = [
       tag: "Records",
       summary: "Send a pipeline's test results to a test plan",
       description:
-        "For CI: the report as the body – JUnit XML (Playwright, Jest with jest-junit, pytest `--junitxml`, Maven Surefire, Cypress, .NET loggers …) or JSON `{tests: [{name, status: passed|failed|skipped, message?, details?, tags?, attempts?}]}`. Only a `testresults` token for this plan counts (`Authorization: Bearer fpr_…`); sessions, cookies and other tokens are refused (401), a token of another plan too (403). Each test is matched to a case by its Automation ID (`file › name`), else by the plan's case ID in its name or tags (`TC-12`, `@TC-12`, `tc_12`). Without `run` a new run of the matched cases is started, marked CI; with `run` the results go into that open run. A failure keeps its message as actual output and `job` as defect link; a test that failed and then passed counts as passed and flaky. `dryRun=true` answers the matching only (also the Automated cases without a test) and writes nothing. At most 10 MB and 5,000 tests, 30 imports a minute per token (429 with Retry-After). Answers 400 with `tests` when nothing matched.",
+        "For CI: the report as the body – JUnit XML (Playwright, Jest with jest-junit, pytest `--junitxml`, Maven Surefire, Cypress, .NET loggers …) or JSON `{tests: [{name, status: passed|failed|skipped, message?, details?, tags?, attempts?}]}`. Only a `testresults` token for this plan counts (`Authorization: Bearer fpr_…`); sessions, cookies and other tokens are refused (401), a token of another plan too (403). Each test is matched to a case by its Automation ID (`file › name`), else by the plan's case ID in its name or tags (`TC-12`, `@TC-12`, `tc_12`). Without `run` a new run of the matched cases is started, marked CI; with `run` the results go into that open run. The run is then completed (cases without a result count as Not run) when the import started it or it was started for the pipeline; a run a person started stays open. `complete=true|false` overrides this, e.g. `complete=false` for all but the last of several reports. A failure keeps its message as actual output and `job` as defect link; a test that failed and then passed counts as passed and flaky. `dryRun=true` answers the matching only (also the Automated cases without a test) and writes nothing. At most 10 MB and 5,000 tests, 30 imports a minute per token (429 with Retry-After). Answers 400 with `tests` when nothing matched.",
       write: true,
       params: [
         q("page", "Page ID of the test plan", { type: "string", format: "uuid" }, true),
@@ -2288,6 +2288,7 @@ const operations: { path: string; method: "get" | "post"; op: Op }[] = [
         q("env", "Environment: DEV, TST, ACC or PRD", { type: "string" }),
         q("job", "URL of the pipeline job, kept as the defect link of failed cases", { type: "string", format: "uri" }),
         q("pipeline", "Name of the pipeline, shown as who recorded the results", { type: "string", maxLength: 120 }),
+        q("complete", "Complete the run after recording. Default: true for a run the import starts and for a run started for the pipeline (Run automated tests), false for a run a person started. false keeps the run open for further reports", { type: "boolean" }),
         q("dryRun", "true: only match and answer, write nothing", { type: "boolean" }),
       ],
       body: {
@@ -2306,6 +2307,7 @@ const operations: { path: string; method: "get" | "post"; op: Op }[] = [
           type: "object",
           properties: {
             run: { type: "string" },
+            state: { type: "string", enum: ["active", "completed"], description: "The run's state after the import" },
             recorded: { type: "integer" },
             passed: { type: "integer" },
             failed: { type: "integer" },

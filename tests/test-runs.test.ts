@@ -366,11 +366,17 @@ test("runs go with the page: duplicate, trash and restore, archive; not into a t
 });
 
 test("automation: new columns and tables, case IDs per plan, and runs of manual or automated cases", async () => {
-  // 1.1 – the columns with their defaults and the two tables.
-  const cols = async (table: string) => (await all<{ name: string; dflt_value: string | null }>(`PRAGMA table_info(${table})`)).map((c) => [c.name, c.dflt_value]);
-  assert.deepEqual((await cols("test_runs")).filter(([n]) => ["source", "pipeline"].includes(String(n))), [["source", "'manual'"], ["pipeline", null]]);
-  assert.deepEqual((await cols("test_results")).filter(([n]) => ["source", "attempts", "automation_ref"].includes(String(n))), [["source", "'manual'"], ["attempts", "1"], ["automation_ref", null]]);
-  for (const t of ["test_pipelines", "test_result_tokens"]) assert.ok(await one("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", t), t);
+  // 1.1 – the columns (SQLite or PostgreSQL) and their defaults, and the two tables.
+  const { db: driver } = await import("../lib/db-driver");
+  for (const [table, names] of [["test_runs", ["source", "pipeline"]], ["test_results", ["source", "attempts", "automation_ref"]], ["test_pipelines", ["provider", "token"]], ["test_result_tokens", ["page_id", "token_hash", "expires_at"]]] as const)
+    for (const name of names) assert.ok((await driver.columns(table)).includes(name), `${table}.${name}`);
+  const anyPage = (await one<{ id: string }>("SELECT id FROM pages LIMIT 1"))!.id;
+  const runRow = id();
+  await run("INSERT INTO test_runs(id,workspace_id,page_id,name,state,started_at) VALUES(?,?,?,?,?,?)", runRow, wid, anyPage, "Defaults", "active", 1);
+  await run("INSERT INTO test_results(run_id,page_id,row_id,position,snapshot) VALUES(?,?,?,?,?)", runRow, anyPage, id(), 0, "{}");
+  assert.deepEqual({ ...(await one<{ source: string; pipeline: string | null }>("SELECT source,pipeline FROM test_runs WHERE id=?", runRow)) }, { source: "manual", pipeline: null });
+  assert.deepEqual({ ...(await one<{ source: string; attempts: number; automation_ref: string | null }>("SELECT source,attempts,automation_ref FROM test_results WHERE run_id=?", runRow)) }, { source: "manual", attempts: 1, automation_ref: null });
+  await run("DELETE FROM test_runs WHERE id=?", runRow);
   // 1.2 – records are numbered TC-1, TC-2 …; another plan gets its own prefix.
   const p = (await act({ action: "page.create", workspaceId: wid, spaceId: space, kind: "database", title: "Automation plan", databaseKind: "testplan" })).id as string;
   const prefix = (await database(p)).fields.find((f) => f.id === "key")!.prefix!;
@@ -481,6 +487,21 @@ test("import: a pipeline's report makes a CI run, fills a tester's run, and is r
   assert.equal(JSON.parse(ciRun!.pipeline).name, "GitHub Actions");
   const detail = await testRunDetail(owner, p, first.body.run);
   assert.equal(detail.cases.length, 38);
+  // A run the import created is completed with its totals.
+  assert.equal(first.body.state, "completed");
+  assert.equal(detail.run.state, "completed");
+  const closed = await one<{ totals: string; completed_at: number }>("SELECT totals,completed_at FROM test_runs WHERE id=?", first.body.run);
+  assert.ok(closed!.completed_at);
+  assert.deepEqual([JSON.parse(closed!.totals).passed, JSON.parse(closed!.totals).failed, JSON.parse(closed!.totals).skipped], [36, 1, 1]);
+  // complete=false keeps a new run open for more reports (sharded jobs);
+  // the last one closes it with complete=true.
+  const shard1 = await send(await report([{ rowId: rowIds[30] }]), "&name=Sharded&complete=false");
+  assert.equal(shard1.body.state, "active");
+  assert.equal((await testRunDetail(owner, p, shard1.body.run)).run.state, "active");
+  const shard2 = await send(await report([{ rowId: rowIds[30], status: "failed" }]), `&run=${shard1.body.run}&complete=true`);
+  assert.equal(shard2.status, 200, JSON.stringify(shard2.body));
+  assert.equal(shard2.body.state, "completed");
+  assert.equal((await testRunDetail(owner, p, shard1.body.run)).run.state, "completed");
   const failed = detail.cases.find((c) => c.rowId === rowIds[0])!;
   assert.equal(failed.status, "failed");
   assert.equal(failed.defect, "https://github.com/acme/app/actions/runs/1");
@@ -499,9 +520,13 @@ test("import: a pipeline's report makes a CI run, fills a tester's run, and is r
   assert.equal(into.body.run, mine.id);
   assert.equal(into.body.recorded, 1);
   assert.deepEqual(into.body.notInRun, [`${prefix}-${await number(rowIds[25])}`]);
+  assert.equal(into.body.state, "active");
   assert.equal((await testRunDetail(owner, p, mine.id)).run.state, "active");
+  // complete=true closes a tester's run as well.
+  const last = await send(await report([{ rowId: rowIds[3] }]), `&run=${mine.id}&complete=true`);
+  assert.equal(last.body.state, "completed");
+  assert.equal((await testRunDetail(owner, p, mine.id)).run.state, "completed");
   // Completed: refused.
-  await act({ action: "testrun.complete", pageId: p, runId: mine.id }, tester);
   assert.equal((await send(await report([{ rowId: rowIds[2] }]), `&run=${mine.id}`)).status, 409);
   // Nothing matched: 400 with the names seen, and no run.
   const runsBefore = (await all("SELECT 1 FROM test_runs WHERE page_id=?", p)).length;

@@ -77,6 +77,21 @@ A client with a Test results token bound to a test plan SHALL be able to send a 
 - **WHEN** a client sends an import with a read, write or clipper token, or with only a browser session
 - **THEN** the import is refused with 401 or 403 and nothing changes
 
+### Requirement: Complete a run after an import
+After recording, an import SHALL complete the run, as completing it on the screen does, when the import started the run or the run was started for the pipeline (Run automated tests). A run a person started SHALL stay In progress. A client SHALL be able to override this with `complete=true` or `complete=false`, and the answer SHALL give the run's state.
+
+#### Scenario: New CI run is completed
+- **WHEN** a pipeline sends a report without a run ID
+- **THEN** the new run is Completed with its totals, and cases without a result count as Not run
+
+#### Scenario: Pipeline started from Flowplan reports
+- **WHEN** a pipeline started with Run automated tests sends its report with the run's ID
+- **THEN** the results are recorded, the run stops waiting for the pipeline, and it is Completed
+
+#### Scenario: Several reports into one run
+- **WHEN** two sharded jobs send their reports, the first with `complete=false` and the second with the run's ID and `complete=true`
+- **THEN** the run stays In progress after the first and is Completed after the second
+
 ### Requirement: Mapping of outcomes
 An imported passed test SHALL be recorded as Passed, a failure or error as Failed, and a skipped test as Skipped. A Failed result SHALL take the failure message and the first 10,000 characters of its details as actual output, and the job URL sent with the import as defect link. The recorded-by SHALL be the token's person, with the source CI and the pipeline name shown next to it.
 

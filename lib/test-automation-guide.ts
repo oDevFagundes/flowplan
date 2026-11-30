@@ -223,6 +223,6 @@ export function buildTestAutomationGuide(input: {
     input.missingCount ? input.missing : "None – every automated case has reported at least once, or none is marked Automated yet.",
     "",
     "## How results arrive",
-    "Without `run` every report starts a new run marked CI; with `run=<id>` (a run started in Flowplan, e.g. by Run automated tests) the results go into that run. Failures keep their message as actual output and the job link as defect link; a test that failed and then passed counts as passed and is marked flaky. Reports of up to 10 MB and 5,000 tests; 30 imports a minute per token.",
+    "Without `run` every report starts a new run marked CI; with `run=<id>` (a run started in Flowplan, e.g. by Run automated tests) the results go into that run. A run the report starts, or one started by Run automated tests, is completed once the results are in; a run a person started stays open. Send `complete=false` to keep a run open for more reports (e.g. sharded jobs) and `complete=true` with the last one. Failures keep their message as actual output and the job link as defect link; a test that failed and then passed counts as passed and is marked flaky. Reports of up to 10 MB and 5,000 tests; 30 imports a minute per token.",
   ].join("\n");
 }

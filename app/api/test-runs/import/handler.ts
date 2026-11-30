@@ -1,5 +1,5 @@
 // POST /api/test-runs/import?page=<test plan>[&run=<open run>][&name=…&build=…
-// &env=…&job=<pipeline job URL>&pipeline=<name>][&dryRun=true]
+// &env=…&job=<pipeline job URL>&pipeline=<name>][&complete=true|false][&dryRun=true]
 // (openspec test-plans-automation, lib/test-import.ts): a pipeline sends
 // its JUnit XML or JSON report as the body. Only a Test results token for
 // this plan counts (lib/test-result-tokens.ts) – never a session cookie or
@@ -51,6 +51,7 @@ export const POST = withRequestLocale(async (req: Request) => {
         job: q("job"),
         pipeline: q("pipeline"),
         dryRun: q("dryRun") === "true" || q("dryRun") === "1",
+        complete: q("complete") === undefined ? undefined : q("complete") === "true" || q("complete") === "1",
       });
     });
     return answer(200, result);

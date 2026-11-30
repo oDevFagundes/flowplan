@@ -127,6 +127,9 @@ export function Select({
     },
     [ref],
   );
+  // The pointer of the last press on the select ("mouse" while a mouse
+  // press is still to arrive as a click).
+  const pointer = useRef("");
   const latest = useRef(value);
   latest.current = value;
   const syncLabel = useCallback(() => {
@@ -321,8 +324,17 @@ export function Select({
           return;
         }
         e.preventDefault();
+        pointer.current = "mouse";
         if (open) setOpen(false);
         else show();
+      }}
+      onClick={(e) => {
+        // A <label> around the select forwards the click to it, and browsers
+        // open the native picker on that – a second list over the styled
+        // one. Cancelling the click stops the label; touch keeps it.
+        if (pointer.current !== "mouse" || list.current?.contains(e.target as Node)) return;
+        pointer.current = "";
+        e.preventDefault();
       }}
     >
       <select
@@ -331,6 +343,15 @@ export function Select({
         ref={setRefs}
         className="fp-select-native"
         onKeyDown={keyDown}
+        onClick={(e) => {
+          props.onClick?.(e);
+          // With a mouse the native element takes no clicks (globals.css), so
+          // one arriving here comes from a click on its <label>'s text: show
+          // the styled list instead of the browser's own.
+          if (e.defaultPrevented || matchMedia("(pointer: coarse)").matches) return;
+          e.preventDefault();
+          if (!open) show();
+        }}
         onChange={(e) => {
           chosenAt.current = Date.now();
           onChange?.(e);
