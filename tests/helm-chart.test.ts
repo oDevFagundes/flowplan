@@ -108,5 +108,5 @@ test("the examples and the optional extras exist: small and HA values, ServiceMo
   // Placeholders only, never a credential.
   for (const file of ["values-small.yaml", "values-ha.yaml"]) assert.doesNotMatch(read(file), /^[ \t]*(password|clientSecret|secretAccessKey|accessKeyId|encryptionKey|token)[ \t]*:[ \t]*\S|:\/\/[^\s/]+:[^\s@<]+@/im, file);
   assert.match(read("templates/servicemonitor.yaml"), /path: \/api\/metrics/);
-  assert.ok(existsSync(".github/workflows/helm.yml"), "the chart is linted and rendered in CI");
+  // This fork removed upstream's workflows, helm.yml among them (see .github/workflows/image.yml).
 });
