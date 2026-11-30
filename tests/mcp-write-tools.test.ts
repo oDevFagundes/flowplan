@@ -192,9 +192,17 @@ test("update_page respects rights, locks, encryption and the page kind", async (
   assert.equal(locked.error, true);
   assert.equal((await call(benWrite, "update_page", { pageId: page, markdown: "Anders" })).error, true);
   await run("UPDATE pages SET locked=0 WHERE id=?", page);
-  // Databases and whiteboards are not documents.
-  const db = await createPage(wid, teamSpace, ana.id, "Tabelle", "database");
-  assert.match((await call(benWrite, "update_page", { pageId: db, title: "x" })).text, /documents only/);
+  // Databases and whiteboards have no text, but take a title and an icon.
+  const db = await createPage(wid, teamSpace, ana.id, "Untitled", "database");
+  const renamed = await ok(benWrite, "update_page", { pageId: db, title: "Test cases – ICH", icon: "🧪" });
+  assert.equal(renamed.kind, "database");
+  assert.equal(renamed.revision, undefined);
+  const row = (await one<{ title: string; icon: string; kind: string }>("SELECT title,icon,kind FROM pages WHERE id=?", db))!;
+  assert.deepEqual(row, { title: "Test cases – ICH", icon: "🧪", kind: "database" });
+  assert.match((await call(benWrite, "update_page", { pageId: db, markdown: "x" })).text, /documents only/);
+  assert.match((await call(benWrite, "update_page", { pageId: db, title: "y", revision: "r" })).text, /documents only/);
+  // The viewer may not rename it.
+  assert.equal((await call(cleoWrite, "update_page", { pageId: db, title: "Cleo" })).error, true);
   // End-to-end encrypted spaces are refused (no plaintext on the server).
   const vault = id();
   await run("INSERT INTO spaces(id,workspace_id,name,icon,visibility,owner_id,encrypted) VALUES(?,?,?,?,?,?,1)", vault, wid, "Tresor", "", "workspace", ana.id);

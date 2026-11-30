@@ -590,12 +590,14 @@ async function updatePage(
   if (args.section !== undefined && args.mode === "append")
     throw new HttpError(400, "section replaces one section; leave out mode \"append\".");
   const page = await changeable(user, args.pageId);
-  if (page.kind !== "document")
-    throw new HttpError(400, "update_page changes documents only (use update_record for database records).");
-  const stored = await storedDocument(page.id);
-  if (args.revision !== undefined && args.revision !== revisionOf(page, stored)) throw staleRevision();
+  // Any page can be renamed or get an icon; only a document has text (and a revision).
+  const isDocument = page.kind === "document";
+  if (!isDocument && (args.markdown !== undefined || args.revision !== undefined))
+    throw new HttpError(400, `update_page changes the text of documents only; for this ${page.kind} pass only title and/or icon (records: update_record).`);
+  const stored = isDocument ? await storedDocument(page.id) : null;
+  if (stored && args.revision !== undefined && args.revision !== revisionOf(page, stored)) throw staleRevision();
   const mode = args.markdown === undefined ? undefined : args.section !== undefined ? "section" : args.mode || "replace";
-  if (args.markdown !== undefined) {
+  if (stored && args.markdown !== undefined) {
     const html = mcpMarkdownToHtml(args.markdown);
     const update =
       args.section !== undefined
@@ -629,7 +631,7 @@ async function updatePage(
     ok: true,
     pageId: page.id,
     ...(mode ? { content: mode, versionKept: mode !== "append" || undefined } : {}),
-    revision: revisionOf(after, await storedDocument(page.id)),
+    ...(isDocument ? { revision: revisionOf(after, await storedDocument(page.id)) } : { kind: page.kind, title: after.title }),
     url: pageLink(page.id),
   };
 }
@@ -1477,7 +1479,7 @@ const tools: Tool[] = [
     name: "update_page",
     title: "Update a page",
     description:
-      "Changes a document: its title and/or icon (emoji), and its content as Markdown – `mode` \"replace\" (default) puts the Markdown in place of the whole text, \"append\" adds it at the end (like append_to_page); `section` replaces one section instead: the heading with that text and everything below it up to the next heading of the same or a higher level (Markdown starting with a heading replaces the heading too, otherwise the heading stays; empty Markdown removes the section's content). The text before a replace is kept as a version (restorable in Flowplan), open editors get the change live. Pass `revision` from read_page: if the page changed since (also by someone editing it), the call is refused – read it again and redo the change on the current text. Only documents (not databases, whiteboards, locked or encrypted pages). Returns the new revision. " + CODE_FENCES,
+      "Changes a document: its title and/or icon (emoji), and its content as Markdown – `mode` \"replace\" (default) puts the Markdown in place of the whole text, \"append\" adds it at the end (like append_to_page); `section` replaces one section instead: the heading with that text and everything below it up to the next heading of the same or a higher level (Markdown starting with a heading replaces the heading too, otherwise the heading stays; empty Markdown removes the section's content). The text before a replace is kept as a version (restorable in Flowplan), open editors get the change live. Pass `revision` from read_page: if the page changed since (also by someone editing it), the call is refused – read it again and redo the change on the current text. The content only for documents; title and icon for any page – a database or whiteboard too (pass only title and/or icon). Not locked or encrypted pages. Returns the new revision (documents). " + CODE_FENCES,
     input: z.object({
       pageId: id("Page ID of a document"),
       title: z.string().trim().min(1).max(500).optional(),
