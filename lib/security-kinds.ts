@@ -21,6 +21,8 @@ export const securityKinds = {
   "account.2fa_off": { severity: "warn", de: "Zwei-Faktor ausgeschaltet", en: "Two-factor turned off" },
   "account.token_created": { severity: "info", de: "API-Token erstellt", en: "API token created" },
   "account.token_revoked": { severity: "info", de: "API-Token widerrufen", en: "API token revoked" },
+  // A run token of an agent (lib/agents/run-tokens.ts) sent through the public proxy.
+  "agent.run_token_forwarded": { severity: "warn", de: "Agenten-Lauftoken über den öffentlichen Proxy abgewiesen", en: "Agent run token refused through the public proxy" },
   "account.messenger_added": { severity: "info", de: "Chat-App verbunden", en: "Chat app connected" },
   "account.messenger_removed": { severity: "info", de: "Chat-App getrennt", en: "Chat app disconnected" },
   "account.deleted": { severity: "warn", de: "Konto gelöscht", en: "Account deleted" },

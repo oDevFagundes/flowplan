@@ -963,6 +963,10 @@ async function runCommand(
   // Fitting FSRS parameters takes up to half a minute (#344): never inside
   // a transaction – it reads, and stores its result in one of its own.
   if (action === "study.optimize" && !withinTransaction) return await studyOptimize(user, b);
+  // Applying an agent's suggestion or undoing its change runs a tool, whose
+  // commands take their own transactions (lib/agents/suggestions.ts).
+  if (action === "agent.suggestion.apply" && !withinTransaction) return await applySuggestion(user, b);
+  if (action === "agent.undo" && !withinTransaction) return await undoAgentStep(user, b);
   // "Bei dieser Datei immer zulassen" (#425): the file's hash is read from
   // disk before the transaction, not inside it.
   const htmlHash = action === "profile.htmlScripts" && b.allow === true && !withinTransaction ? await htmlScriptsHash(user, b) : undefined;
@@ -4282,6 +4286,15 @@ async function runCommand(
       case "agent.restoreVersion":
         result = await restoreAgentVersion(user, b);
         break;
+      case "agent.suggestion.apply":
+        result = await applySuggestion(user, b);
+        break;
+      case "agent.suggestion.discard":
+        result = await discardSuggestion(user, b);
+        break;
+      case "agent.undo":
+        result = await undoAgentStep(user, b);
+        break;
       // E-mail inbound capture, by workspace owners (lib/inbound-mail.ts).
       case "inbound.save":
         result = await saveInboundAddress(user, b);
@@ -4676,6 +4689,7 @@ import { createApiToken, revokeApiToken } from "./api-tokens";
 import { deleteWebhook, emitWebhook, mentionWebhook } from "./webhooks";
 import { deleteSkill, restoreSkillVersion, saveSkill } from "./skills";
 import { activateAgent, agentView, pauseAgent, restoreAgentVersion, updateAgent } from "./agents/store";
+import { applySuggestion, discardSuggestion, undoAgentStep } from "./agents/suggestions";
 import { addSsoMapping, deleteSsoMapping } from "./sso-mappings";
 import { dispatchMail, mailConfig, queueInviteMail } from "./mail";
 import { documentChanged, documentKey, publishDocumentUpdate, threadsChanged } from "./document-live";

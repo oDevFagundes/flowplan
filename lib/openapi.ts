@@ -126,6 +126,7 @@ export const commandActionNames = [
   "skill.save", "skill.delete", "skill.restore",
   // Agents (lib/agents/store.ts).
   "agent.create", "agent.update", "agent.activate", "agent.pause", "agent.restoreVersion",
+  "agent.suggestion.apply", "agent.suggestion.discard", "agent.undo",
   "issueSync.connect", "issueSync.disconnect", "issueSync.map", "issueSync.unmap",
   "calendarSync.map", "calendarSync.unmap", "calendarSync.disconnect", "meeting.note",
   "e2ee.identity.setup", "e2ee.identity.update", "e2ee.identity.reset", "e2ee.member.add", "e2ee.member.remove", "e2ee.rotate",
@@ -1400,6 +1401,28 @@ export const commandActions: ActionDoc[] = [
     description: "Saved as a new version; its context is checked again. Restoring never activates an agent; with an API token it is saved as a draft.",
     input: z.object({ action: z.literal("agent.restoreVersion"), pageId: uuid, version: z.number().int().min(1) }),
     result: z.object({ pageId: uuid, version: z.number().int(), status: z.enum(["draft", "active", "paused"]), handle: z.string() }),
+  },
+  {
+    action: "agent.suggestion.apply",
+    summary: "Apply a change an agent suggested",
+    description:
+      "The person the run worked for (for scheduled and workflow runs: an editor of the agent). The tool runs again with its stored arguments as that person, with rights and the target checked again; a record changed since the suggestion is refused with 409.",
+    input: z.object({ action: z.literal("agent.suggestion.apply"), suggestionId: uuid }),
+    result: z.object({ ok: z.boolean(), state: z.literal("applied"), result: z.unknown() }),
+  },
+  {
+    action: "agent.suggestion.discard",
+    summary: "Discard a change an agent suggested",
+    description: "Who may apply it may discard it. Nothing changes.",
+    input: z.object({ action: z.literal("agent.suggestion.discard"), suggestionId: uuid }),
+    result: z.object({ ok: z.boolean(), state: z.literal("discarded") }),
+  },
+  {
+    action: "agent.undo",
+    summary: "Undo a change an agent made with an Allowed tool",
+    description: "Created pages and records go to the trash, a comment is removed, changed pages and records get their previous version.",
+    input: z.object({ action: z.literal("agent.undo"), runId: uuid, n: z.number().int().min(1).describe("The step of the run") }),
+    result: z.object({ ok: z.boolean() }),
   },
   {
     action: "inbound.save",

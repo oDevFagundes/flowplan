@@ -72,6 +72,18 @@ services:
       MCP_OAUTH_AUDIENCE: ${MCP_OAUTH_AUDIENCE:-flowplan-mcp}
       MCP_OAUTH_USER_CLAIM: ${MCP_OAUTH_USER_CLAIM:-preferred_username}
       MCP_OAUTH_WRITE_SCOPE: ${MCP_OAUTH_WRITE_SCOPE:-flowplan:write}
+      # Agents (openspec add-agents): the loop runs in personal-agents on the internal
+      # coolify network; it calls back http://flowplan:3000/api/mcp with a run token,
+      # which Flowplan refuses on requests through Traefik. Empty: agents stay off.
+      AGENTS_URL: ${AGENTS_URL:-}
+      AGENTS_SERVICE_TOKEN: ${AGENTS_SERVICE_TOKEN:-}
+    # Coolify's internal network, shared with personal-agents: both reach each other by
+    # service name (http://personal-agents:8080, http://flowplan:3000). Nothing is
+    # published; default keeps the network Coolify gives the resource.
+    networks:
+      default:
+      coolify:
+        aliases: [flowplan]
     volumes:
       - flowplan-data:/app/data
     restart: unless-stopped
@@ -90,3 +102,8 @@ services:
 
 volumes:
   flowplan-data:
+
+networks:
+  # Created by Coolify on the server (external: it must exist before `up`).
+  coolify:
+    external: true

@@ -151,6 +151,11 @@ export async function aiProviderSource(user: Identity): Promise<"instance" | "us
   return resolved.ok ? resolved.source : null;
 }
 
+// The switches alone, without Flowplan's own provider: agents run on
+// personal-agents' models (lib/agents/runs.ts).
+export async function aiGate(user: Identity, feature: AiFeature | string, options: Options = {}): Promise<AiReason | null> {
+  return await gate(user, feature, options);
+}
 export async function resolveAi(user: Identity, feature: AiFeature | string, options: Options = {}): Promise<AiResolution> {
   const reason = await gate(user, feature, options);
   if (reason) return { ok: false, reason };

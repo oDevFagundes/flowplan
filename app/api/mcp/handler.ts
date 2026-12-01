@@ -1,12 +1,15 @@
 // MCP endpoint (Streamable HTTP, JSON answers, no sessions). Personal API
 // tokens sign in here, and – with MCP_OAUTH_ISSUER – access tokens from the
-// instance's identity provider (lib/mcp-oauth.ts); never the browser session:
+// instance's identity provider (lib/mcp-oauth.ts), and the run tokens of
+// agent runs (personal-agents on the internal network, never through the
+// public proxy: lib/agents/run-tokens.ts); never the browser session:
 // a site the person visits cannot use it, and every call carries the
 // token's own rights.
 import { currentRequestId, serverError } from "@/lib/request-context";
 import { after } from "next/server";
 import { appUrl, HttpError, refuseWhileReadOnly } from "@/lib/auth";
 import { identityFromApiToken } from "@/lib/api-tokens";
+import { identityFromRunToken, isRunToken } from "@/lib/agents/run-tokens";
 import { identityFromMcpOAuth, mcpChallenge, mcpOAuthConfig } from "@/lib/mcp-oauth";
 import { recordOpsEvent } from "@/lib/ops-events";
 import { withRequestLocale } from "@/lib/content-locale";
@@ -72,7 +75,9 @@ async function handlePOST(req: Request) {
   const authorization = req.headers.get("authorization");
   const user = (await blockedRequest(req.headers))
     ? null
-    : ((await identityFromApiToken(authorization)) ?? (await identityFromMcpOAuth(authorization, oauth)));
+    : isRunToken(authorization)
+      ? await identityFromRunToken(authorization, req.headers)
+      : ((await identityFromApiToken(authorization)) ?? (await identityFromMcpOAuth(authorization, oauth)));
   if (!user || user.demo)
     return rpcError(
       401,
@@ -82,7 +87,8 @@ async function handlePOST(req: Request) {
         : "A personal Flowplan API token is required (Authorization: Bearer fp_…).",
       { "WWW-Authenticate": mcpChallenge(oauth) },
     );
-  if (limited(user.id)) {
+  // An agent run counts on its own, not against the person's own clients.
+  if (limited(user.agentRun ? `run:${user.agentRun.runId}` : user.id)) {
     recordOpsEvent("rate_limited");
     return rpcError(429, -32000, "Too many requests. Please wait a minute.", { "Retry-After": "60" });
   }
