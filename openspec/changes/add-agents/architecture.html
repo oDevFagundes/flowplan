@@ -1,0 +1,341 @@
+<title>personal-agents Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; the deployment picture first, then a chat turn with its tokens, then the token table and the name. Tokens from Flowplan's app/globals.css. */
+:root {
+  --bg: #fcfbf8; --surface: #f6f4ef; --hover: #ebe8e0; --border: #e4e0d6; --edge: #b9b4a8;
+  --text: #1d1c22; --secondary: #5e5a66; --muted: #6f6b78;
+  --blue: #3b3fd8; --blue-light: #ecebfc; --accent-strong: #2c2fb5;
+  --ok: #1f7a4a; --ok-bg: #e3f3e9; --warn: #9a6200; --warn-bg: #fbf0d6; --bad: #b42d2d; --bad-bg: #fbe5e3;
+  --font-ui: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #16151b; --surface: #1d1c23; --hover: #29272f; --border: #2e2c35; --edge: #6d6878;
+  --text: #ecebf1; --secondary: #b3afbd; --muted: #8e8a98;
+  --blue: #959bff; --blue-light: #2a2a55; --accent-strong: #b9bcff;
+  --ok: #7fd3a3; --ok-bg: #173226; --warn: #f0c96a; --warn-bg: #3a3017; --bad: #ff9a8f; --bad-bg: #3d1d1d;
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #16151b; --surface: #1d1c23; --hover: #29272f; --border: #2e2c35; --edge: #6d6878;
+  --text: #ecebf1; --secondary: #b3afbd; --muted: #8e8a98;
+  --blue: #959bff; --blue-light: #2a2a55; --accent-strong: #b9bcff;
+  --ok: #7fd3a3; --ok-bg: #173226; --warn: #f0c96a; --warn-bg: #3a3017; --bad: #ff9a8f; --bad-bg: #3d1d1d;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--font-ui); font-feature-settings: "ss01", "cv05"; }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 40px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: grid; gap: 8px; margin-bottom: 24px; }
+.eyebrow { font-size: 12px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; font-weight: 600; }
+h1 { font-size: 34px; letter-spacing: -0.028em; font-weight: 650; margin: 0; line-height: 1.2; text-wrap: balance; }
+.lead { color: var(--secondary); margin: 0; max-width: 72ch; }
+nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+nav a { font-size: 13px; color: var(--secondary); text-decoration: none; border: 1px solid var(--border); border-radius: 999px; padding: 3px 11px; }
+nav a:hover { background: var(--hover); color: var(--text); }
+section { margin-top: 44px; }
+h2 { font-size: 21px; letter-spacing: -0.018em; font-weight: 650; margin: 0 0 6px; }
+.intro { color: var(--secondary); margin: 0 0 14px; max-width: 74ch; }
+figure { margin: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.scrollx { overflow-x: auto; padding: 14px; }
+figure svg { display: block; width: 100%; height: auto; min-width: 820px; }
+figcaption { border-top: 1px solid var(--border); padding: 10px 14px; font-size: 13px; color: var(--secondary); background: var(--bg); border-radius: 0 0 10px 10px; }
+code { font-family: var(--font-mono); font-size: .86em; background: var(--hover); padding: 1px 5px; border-radius: 4px; }
+
+.box { fill: var(--bg); stroke: var(--edge); stroke-width: 1.2; }
+.box.key { fill: var(--blue-light); stroke: var(--blue); }
+.box.store { fill: var(--surface); stroke: var(--edge); }
+.box.ext { fill: var(--surface); stroke: var(--edge); stroke-dasharray: 4 3; }
+.zone { fill: none; stroke: var(--edge); stroke-width: 1; stroke-dasharray: 5 4; }
+.zone.inner { stroke: var(--border); }
+.t { fill: var(--text); font: 600 13px var(--font-ui); }
+.t.key { fill: var(--accent-strong); }
+.s { fill: var(--muted); font: 11.5px var(--font-ui); }
+.m { fill: var(--secondary); font: 11px var(--font-mono); }
+.zl { fill: var(--muted); font: 600 11px var(--font-ui); letter-spacing: .06em; }
+.e { stroke: var(--secondary); stroke-width: 1.4; fill: none; }
+.e.auth { stroke: var(--warn); }
+.e.new { stroke: var(--blue); stroke-width: 1.7; }
+.e.later { stroke-dasharray: 4 4; }
+.el { fill: var(--secondary); font: 11px var(--font-ui); }
+.el.auth { fill: var(--warn); }
+.el.new { fill: var(--blue); }
+.ah { fill: var(--secondary); }
+.ah.auth { fill: var(--warn); }
+.ah.new { fill: var(--blue); }
+.tag { fill: var(--ok-bg); stroke: var(--ok); stroke-width: 1; }
+.tag-t { fill: var(--ok); font: 600 10.5px var(--font-ui); }
+.lane { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 4; }
+.num { fill: var(--muted); font: 600 10.5px var(--font-ui); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 10px; font-size: 12.5px; color: var(--secondary); }
+.legend span { display: inline-flex; gap: 7px; align-items: center; }
+.sw { width: 22px; height: 0; border-top: 2px solid var(--secondary); }
+.sw.auth { border-top-color: var(--warn); }
+.sw.new { border-top-color: var(--blue); }
+.sw.later { border-top: 2px dashed var(--secondary); }
+.sq { width: 16px; height: 12px; border-radius: 3px; background: var(--blue-light); border: 1px solid var(--blue); }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th { text-align: left; font-size: 12.5px; color: var(--secondary); font-weight: 600; background: var(--surface); padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td.n { font-weight: 600; white-space: nowrap; }
+td.w { min-width: 240px; }
+.pill { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.pill.new { background: var(--blue-light); color: var(--accent-strong); }
+.pill.now { background: var(--hover); color: var(--secondary); }
+
+.names { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.name { border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: grid; gap: 6px; align-content: start; background: var(--bg); }
+.name.pick { border-color: var(--blue); }
+.name h3 { margin: 0; font: 600 15px var(--font-mono); display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.name h3 small { font: 600 11px var(--font-ui); color: var(--accent-strong); background: var(--blue-light); padding: 1px 7px; border-radius: 4px; }
+.name p { margin: 0; font-size: 13.5px; color: var(--secondary); }
+.name .m2 { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+@media (max-width: 820px) { .names { grid-template-columns: minmax(0, 1fr); } h1 { font-size: 28px; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">add-agents · split architecture · runtime spec: personal-agents add-agent-runtime</span>
+    <h1>Flowplan with a separate agent app</h1>
+    <p class="lead">The agent loop moves out of Flowplan into its own app, called <b>personal-agents</b> here (see the name options at the end). Keycloak and oauth2-proxy stay as they are. Flowplan stays the front end, keeps every permission check, and gives the agent app a short-lived token for each run.</p>
+    <nav aria-label="Sections"><a href="#deploy">Deployment</a><a href="#turn">One chat turn</a><a href="#tokens">Tokens</a><a href="#name">Name</a></nav>
+  </header>
+
+  <section id="deploy">
+    <h2>1. What runs where</h2>
+    <p class="intro">Everything new is blue. The agent app has no public address: it is reachable only on the Coolify server's internal Docker network. People and outside AI clients only ever talk to Flowplan.</p>
+    <div class="legend">
+      <span><i class="sw"></i>request</span>
+      <span><i class="sw auth"></i>sign-in and token checks</span>
+      <span><i class="sw new"></i>new with agents</span>
+      <span><i class="sw later"></i>later phase</span>
+      <span><i class="sq"></i>new component</span>
+    </div>
+    <figure>
+      <div class="scrollx">
+      <svg viewBox="0 0 1180 700" role="img" aria-label="Deployment: browsers and MCP clients reach Traefik on the Coolify server. Traefik asks oauth2-proxy about every Flowplan request; oauth2-proxy signs people in with Keycloak. The MCP route skips the login wall and Flowplan checks Keycloak bearer tokens itself. Flowplan starts runs in the new internal agent app, which calls back into Flowplan's MCP server with a per-run token and calls the AI providers outside.">
+        <defs>
+          <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 10 5 0 10z"/></marker>
+          <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah auth" d="M0 0 10 5 0 10z"/></marker>
+          <marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah new" d="M0 0 10 5 0 10z"/></marker>
+        </defs>
+
+        <!-- zones -->
+        <text class="zl" x="20" y="34">INTERNET</text>
+        <rect class="zone" x="196" y="16" width="800" height="672" rx="10"/>
+        <text class="zl" x="210" y="36">COOLIFY SERVER · *.odevfagundes.com</text>
+        <rect class="zone inner" x="420" y="196" width="560" height="482" rx="8"/>
+        <text class="zl" x="432" y="214">INTERNAL DOCKER NETWORK (coolify)</text>
+        <text class="zl" x="1016" y="34">PROVIDERS</text>
+
+        <!-- internet -->
+        <rect class="box" x="16" y="100" width="160" height="60" rx="8"/>
+        <text class="t" x="30" y="124">Browser</text>
+        <text class="s" x="30" y="142">people using Flowplan</text>
+        <rect class="box" x="16" y="430" width="160" height="72" rx="8"/>
+        <text class="t" x="30" y="454">Claude Code, other</text>
+        <text class="t" x="30" y="470">MCP clients</text>
+        <text class="s" x="30" y="488">sign in with Keycloak</text>
+
+        <!-- traefik -->
+        <rect class="box" x="216" y="60" width="180" height="470" rx="9"/>
+        <text class="t" x="230" y="84">Traefik</text>
+        <text class="m" x="230" y="100">coolify-proxy</text>
+        <rect class="box store" x="228" y="120" width="156" height="54" rx="6"/>
+        <text class="m" x="238" y="140">router flowplan</text>
+        <text class="s" x="238" y="160">sso@file first</text>
+        <rect class="box store" x="228" y="440" width="156" height="72" rx="6"/>
+        <text class="m" x="238" y="460">router flowplan-mcp</text>
+        <text class="s" x="238" y="478">/api/mcp, no login wall,</text>
+        <text class="s" x="238" y="494">identity headers stripped</text>
+
+        <!-- auth -->
+        <rect class="box" x="440" y="56" width="220" height="92" rx="9"/>
+        <text class="t" x="454" y="80">personal-auth-proxy</text>
+        <text class="s" x="454" y="98">oauth2-proxy · forwardAuth</text>
+        <text class="m" x="454" y="116">oauth.odevfagundes.com</text>
+        <text class="s" x="454" y="134">cookie on .odevfagundes.com</text>
+
+        <rect class="box" x="740" y="56" width="236" height="92" rx="9"/>
+        <text class="t" x="754" y="80">personal-idp · Keycloak</text>
+        <text class="s" x="754" y="98">realm oauth-proxy</text>
+        <text class="m" x="754" y="116">personal-idp.odevfagundes.com</text>
+        <text class="s" x="754" y="134">+ client for personal-agents</text>
+
+        <!-- flowplan -->
+        <rect class="box" x="440" y="240" width="250" height="250" rx="9"/>
+        <text class="t" x="454" y="264">Flowplan</text>
+        <text class="m" x="454" y="280">flowplan.odevfagundes.com</text>
+        <text class="s" x="454" y="304">signs in from X-Auth-Request-*</text>
+        <text class="s" x="454" y="322">MCP: Keycloak bearer tokens</text>
+        <rect class="box key" x="452" y="336" width="226" height="142" rx="7"/>
+        <text class="t key" x="464" y="356">New in Flowplan</text>
+        <text class="s" x="464" y="376">agent pages: Chat, Setup, Activity</text>
+        <text class="s" x="464" y="394">run tokens (user, agent, scope)</text>
+        <text class="s" x="464" y="412">AI filter on agent tool results</text>
+        <text class="s" x="464" y="430">preview mode for change tools</text>
+        <text class="s" x="464" y="448">apply suggestions as the person</text>
+        <text class="s" x="464" y="466">triggers: chat, mention, schedule</text>
+
+        <!-- agents -->
+        <rect class="box key" x="760" y="240" width="210" height="250" rx="9"/>
+        <text class="t key" x="774" y="264">personal-agents</text>
+        <text class="m" x="774" y="280">new app · no public route</text>
+        <text class="s" x="774" y="304">agent loop + tool calling</text>
+        <text class="s" x="774" y="322">model providers and keys</text>
+        <text class="s" x="774" y="340">runs, steps, streaming</text>
+        <text class="s" x="774" y="358">background runs (Flowplan starts)</text>
+        <text class="s" x="774" y="376">token costs and limits</text>
+        <text class="s" x="774" y="394">outside MCP servers (later)</text>
+        <rect class="tag" x="774" y="414" width="128" height="20" rx="10"/>
+        <text class="tag-t" x="784" y="428">expose only, no ports</text>
+        <text class="s" x="774" y="458">only Flowplan may call it</text>
+        <text class="s" x="774" y="476">(Keycloak client token)</text>
+
+        <!-- dbs -->
+        <rect class="box store" x="440" y="580" width="250" height="56" rx="8"/>
+        <text class="t" x="454" y="602">Flowplan database</text>
+        <text class="s" x="454" y="620">pages, agents setup, suggestions</text>
+        <rect class="box store key" x="760" y="580" width="210" height="56" rx="8"/>
+        <text class="t key" x="774" y="602">agents database</text>
+        <text class="s" x="774" y="620">runs, events · 72 h buffer</text>
+        <rect class="box store" x="790" y="160" width="160" height="26" rx="6"/>
+        <text class="s" x="802" y="177">Keycloak database</text>
+        <path class="e" d="M858 148 V158" />
+
+        <!-- providers -->
+        <rect class="box ext" x="1010" y="256" width="156" height="62" rx="8"/>
+        <text class="t" x="1022" y="280">AI providers</text>
+        <text class="s" x="1022" y="298">Anthropic, OpenAI,</text>
+        <text class="s" x="1022" y="312">Gemini, Ollama</text>
+        <rect class="box ext" x="1010" y="380" width="156" height="62" rx="8"/>
+        <text class="t" x="1022" y="404">Outside MCP</text>
+        <text class="s" x="1022" y="422">Jira, GitHub …</text>
+        <text class="s" x="1022" y="436">later phase</text>
+
+        <!-- edges: people -->
+        <path class="e" d="M176 130 H214" marker-end="url(#a)"/>
+        <text class="el" x="180" y="122">HTTPS</text>
+        <path class="e auth" d="M384 140 H412 V96 H438" marker-end="url(#aa)"/>
+        <text class="el auth" x="392" y="88">ask: session?</text>
+        <path class="e auth" d="M660 92 H738" marker-end="url(#aa)"/>
+        <text class="el auth" x="668" y="84">OIDC login, recheck 5 min</text>
+        <path class="e" d="M384 160 H412 V270 H438" marker-end="url(#a)"/>
+        <text class="el" x="300" y="226" transform="rotate(0)"></text>
+        <text class="el" x="404" y="220" transform="rotate(-90 404 220)">+ X-Auth-Request-User</text>
+
+        <!-- edges: mcp clients -->
+        <path class="e" d="M176 470 H226" marker-end="url(#a)"/>
+        <text class="el" x="180" y="462">MCP + bearer</text>
+        <path class="e" d="M384 470 H438" marker-end="url(#a)"/>
+        <text class="el" x="390" y="462"></text>
+        <path class="e auth" d="M690 300 H716 V128 H738" marker-end="url(#aa)"/>
+        <text class="el auth" x="722" y="190" transform="rotate(-90 722 190)">check JWT</text>
+
+        <!-- edges: new -->
+        <path class="e new" d="M690 262 H758" marker-end="url(#an)"/>
+        <text class="el new" x="694" y="255">start run + token</text>
+        <path class="e new" d="M760 400 H692" marker-end="url(#an)"/>
+        <text class="el new" x="694" y="393">MCP tools</text>
+        <text class="el new" x="694" y="415">(run token)</text>
+        <path class="e new" d="M760 446 H692" marker-end="url(#an)"/>
+        <text class="el new" x="694" y="440">run events</text>
+        <path class="e new" d="M690 480 H758" marker-end="url(#an)"/>
+        <text class="el new" x="694" y="474">stop run</text>
+        <path class="e new" d="M970 286 H1008" marker-end="url(#an)"/>
+        <text class="el new" x="972" y="278">HTTPS</text>
+        <path class="e new later" d="M970 410 H1008" marker-end="url(#an)"/>
+        <path class="e auth" d="M900 240 V150" marker-end="url(#aa)"/>
+        <text class="el auth" x="906" y="226">verify caller</text>
+        <path class="e" d="M565 490 V578" marker-end="url(#a)"/>
+        <path class="e new" d="M865 490 V578" marker-end="url(#an)"/>
+      </svg>
+      </div>
+      <figcaption>Two arrows cross the new boundary in each direction. Flowplan starts and stops runs (every trigger, schedules included, fires in Flowplan); the agent app calls Flowplan's MCP server with the run token and streams run events back. The agent app never reads Flowplan's database, and the browser never talks to the agent app.</figcaption>
+    </figure>
+  </section>
+
+  <section id="turn">
+    <h2>2. One chat turn, with its tokens</h2>
+    <p class="intro">Marta asks the agent on its page. Her login comes from oauth2-proxy as today. Flowplan then makes a token for this one run and hands it to the agent app, which can use it only for Marta, only inside the agent's context, and only until the run ends.</p>
+    <figure>
+      <div class="scrollx">
+      <svg viewBox="0 0 1000 620" role="img" aria-label="Sequence: the browser posts a chat message through Traefik and oauth2-proxy to Flowplan; Flowplan mints a run token and starts the run in the agent app; the agent app asks the model, calls Flowplan's MCP tools with the run token, and streams events that Flowplan passes to the browser; the person applies a suggestion in Flowplan with their own session; the run token is revoked at the end.">
+        <defs>
+          <marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 10 5 0 10z"/></marker>
+          <marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah auth" d="M0 0 10 5 0 10z"/></marker>
+          <marker id="sn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah new" d="M0 0 10 5 0 10z"/></marker>
+        </defs>
+        <rect class="box" x="30" y="14" width="140" height="40" rx="7"/><text class="t" x="100" y="38" text-anchor="middle">Browser</text>
+        <rect class="box" x="220" y="14" width="160" height="40" rx="7"/><text class="t" x="300" y="38" text-anchor="middle">Traefik + oauth2-proxy</text>
+        <rect class="box" x="430" y="14" width="140" height="40" rx="7"/><text class="t" x="500" y="38" text-anchor="middle">Flowplan</text>
+        <rect class="box key" x="620" y="14" width="160" height="40" rx="7"/><text class="t key" x="700" y="38" text-anchor="middle">personal-agents</text>
+        <rect class="box ext" x="830" y="14" width="140" height="40" rx="7"/><text class="t" x="900" y="38" text-anchor="middle">AI provider</text>
+        <line class="lane" x1="100" y1="54" x2="100" y2="606"/><line class="lane" x1="300" y1="54" x2="300" y2="606"/><line class="lane" x1="500" y1="54" x2="500" y2="606"/><line class="lane" x1="700" y1="54" x2="700" y2="606"/><line class="lane" x1="900" y1="54" x2="900" y2="606"/>
+
+        <text class="num" x="12" y="90">1</text><path class="e" d="M100 86 H298" marker-end="url(#s)"/><text class="el" x="108" y="80">POST /api/agents/…/chat · cookie</text>
+        <text class="num" x="12" y="126">2</text><path class="e auth" d="M300 122 H498" marker-end="url(#sa)"/><text class="el auth" x="308" y="116">session OK → X-Auth-Request-User</text>
+        <text class="num" x="12" y="162">3</text><path class="e new" d="M500 150 H540 V170 H504" marker-end="url(#sn)"/><text class="el new" x="548" y="164">may Marta use it? mint run token</text>
+        <text class="num" x="12" y="198">4</text><path class="e new" d="M500 194 H698" marker-end="url(#sn)"/><text class="el new" x="508" y="188">POST /runs · config, message, run token</text>
+        <text class="num" x="12" y="234">5</text><path class="e" d="M700 230 H898" marker-end="url(#s)"/><text class="el" x="708" y="224">messages + tool list</text>
+        <text class="num" x="12" y="270">6</text><path class="e" d="M900 266 H702" marker-end="url(#s)"/><text class="el" x="708" y="260">tool call: test_run_report</text>
+        <text class="num" x="12" y="306">7</text><path class="e new" d="M700 302 H502" marker-end="url(#sn)"/><text class="el new" x="508" y="296">MCP tools/call · run token</text>
+        <text class="num" x="12" y="342">8</text><path class="e new" d="M500 338 H698" marker-end="url(#sn)"/><text class="el new" x="508" y="332">result after rights, AI filter, scope</text>
+        <text class="num" x="12" y="378">9</text><path class="e new" d="M700 374 H502" marker-end="url(#sn)"/><text class="el new" x="508" y="368">events: step, text, suggestion</text>
+        <text class="num" x="12" y="414">10</text><path class="e" d="M500 410 H102" marker-end="url(#s)"/><text class="el" x="108" y="404">same events streamed to the page</text>
+        <text class="num" x="12" y="450">11</text><path class="e new" d="M700 446 H502" marker-end="url(#sn)"/><text class="el new" x="508" y="440">done · tokens used</text>
+        <text class="num" x="12" y="486">12</text><path class="e new" d="M500 474 H540 V494 H504" marker-end="url(#sn)"/><text class="el new" x="548" y="488">revoke run token</text>
+        <text class="num" x="12" y="522">13</text><path class="e" d="M100 518 H498" marker-end="url(#s)"/><text class="el" x="108" y="512">Apply suggestion · Marta's own session</text>
+        <text class="num" x="12" y="558">14</text><path class="e" d="M500 546 H540 V566 H504" marker-end="url(#s)"/><text class="el" x="548" y="560">command(): rights, version, audit</text>
+        <text class="s" x="548" y="594">the agent app takes no part in applying</text>
+      </svg>
+      </div>
+      <figcaption>The run token is the only thing that lets the agent app act for Marta, and Flowplan checks it on every tool call. Applying a suggestion (step 13) uses Marta's normal session, so the agent app never needs write access for Ask-first changes.</figcaption>
+    </figure>
+  </section>
+
+  <section id="tokens">
+    <h2>3. Every credential, who holds it and what it allows</h2>
+    <p class="intro">Three of these exist today. The new ones are kept short-lived and narrow, so a stolen one is worth little.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Credential</th><th></th><th>Issued by</th><th>Held by</th><th>Lives</th><th>Allows</th></tr></thead>
+        <tbody>
+          <tr><td class="n">oauth2-proxy session cookie</td><td><span class="pill now">today</span></td><td>oauth2-proxy after a Keycloak login</td><td>Browser</td><td>Session, rechecked every 5 min</td><td class="w">Reaching any app behind the login wall. Flowplan signs the person in from the headers.</td></tr>
+          <tr><td class="n">Keycloak MCP access token</td><td><span class="pill now">today</span></td><td>Keycloak, audience <code>flowplan-mcp</code></td><td>Claude Code, other MCP clients</td><td>Minutes, refreshed by the client</td><td class="w">Flowplan's MCP tools as that person; writes only with <code>flowplan:write</code>.</td></tr>
+          <tr><td class="n">AI provider keys</td><td><span class="pill now">today</span></td><td>Administrator</td><td>Moves from Flowplan to personal-agents (secrets)</td><td>Until rotated</td><td class="w">Model calls. Flowplan no longer needs them for agents.</td></tr>
+          <tr><td class="n">Service token</td><td><span class="pill new">new</span></td><td>Keycloak, client credentials</td><td>Flowplan</td><td>5 minutes</td><td class="w">Calling the agent app's API (models, start run, events, stop run). Nothing else. A shared secret until Keycloak client credentials are set up.</td></tr>
+          <tr><td class="n">Run token</td><td><span class="pill new">new</span></td><td>Flowplan, per run</td><td>personal-agents</td><td>One run, at most 15 min, revoked at the end</td><td class="w">MCP tools as the acting person, only inside the agent's context and tool modes, with the AI filter. Ask-first tools store a suggestion and return a preview only. Refused when it comes through the public proxy.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="name">
+    <h2>4. A name for the app</h2>
+    <p class="intro">Your other shared services are named <code>personal-idp</code> and <code>personal-auth-proxy</code>, with a short codeploy app name that becomes the subdomain (<code>oauth</code>). Three options in that spirit:</p>
+    <div class="names">
+      <div class="name pick">
+        <h3>personal-agents <small>suggested</small></h3>
+        <p>Matches the other shared services and isn't tied to Flowplan, so other front ends (Teams, another app) can use it later.</p>
+        <span class="m2">repo personal-agents · app agents</span>
+      </div>
+      <div class="name">
+        <h3>flowplan-agents</h3>
+        <p>Clearest if it will only ever serve Flowplan. Harder to reuse without the name being misleading.</p>
+        <span class="m2">repo flowplan-agents · app flowplan-agents</span>
+      </div>
+      <div class="name">
+        <h3>agent-runtime</h3>
+        <p>Says exactly what it does, with no owner in the name. Generic next to the other personal-* services.</p>
+        <span class="m2">repo agent-runtime · app agents</span>
+      </div>
+    </div>
+  </section>
+</div>

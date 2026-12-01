@@ -1,0 +1,432 @@
+<title>Flowplan Agents Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column of figures, each with its caption, then the risk register. Tokens from Flowplan's app/globals.css. */
+:root {
+  --bg: #fcfbf8; --surface: #f6f4ef; --hover: #ebe8e0; --border: #e4e0d6; --edge: #b9b4a8;
+  --text: #1d1c22; --secondary: #5e5a66; --muted: #6f6b78;
+  --blue: #3b3fd8; --blue-light: #ecebfc; --accent-strong: #2c2fb5;
+  --ok: #1f7a4a; --ok-bg: #e3f3e9; --warn: #9a6200; --warn-bg: #fbf0d6; --bad: #b42d2d; --bad-bg: #fbe5e3;
+  --font-ui: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #16151b; --surface: #1d1c23; --hover: #29272f; --border: #2e2c35; --edge: #6d6878;
+  --text: #ecebf1; --secondary: #b3afbd; --muted: #8e8a98;
+  --blue: #959bff; --blue-light: #2a2a55; --accent-strong: #b9bcff;
+  --ok: #7fd3a3; --ok-bg: #173226; --warn: #f0c96a; --warn-bg: #3a3017; --bad: #ff9a8f; --bad-bg: #3d1d1d;
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #16151b; --surface: #1d1c23; --hover: #29272f; --border: #2e2c35; --edge: #6d6878;
+  --text: #ecebf1; --secondary: #b3afbd; --muted: #8e8a98;
+  --blue: #959bff; --blue-light: #2a2a55; --accent-strong: #b9bcff;
+  --ok: #7fd3a3; --ok-bg: #173226; --warn: #f0c96a; --warn-bg: #3a3017; --bad: #ff9a8f; --bad-bg: #3d1d1d;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--font-ui); font-feature-settings: "ss01", "cv05"; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 40px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: grid; gap: 8px; margin-bottom: 28px; }
+.eyebrow { font-size: 12px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; font-weight: 600; }
+h1 { font-size: 34px; letter-spacing: -0.028em; font-weight: 650; margin: 0; line-height: 1.2; text-wrap: balance; }
+.lead { color: var(--secondary); margin: 0; max-width: 70ch; }
+nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+nav a { font-size: 13px; color: var(--secondary); text-decoration: none; border: 1px solid var(--border); border-radius: 999px; padding: 3px 11px; }
+nav a:hover { background: var(--hover); color: var(--text); }
+section { margin-top: 44px; }
+h2 { font-size: 21px; letter-spacing: -0.018em; font-weight: 650; margin: 0 0 6px; }
+.intro { color: var(--secondary); margin: 0 0 14px; max-width: 72ch; }
+figure { margin: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.scrollx { overflow-x: auto; padding: 14px; }
+figure svg { display: block; width: 100%; height: auto; min-width: 760px; }
+figcaption { border-top: 1px solid var(--border); padding: 10px 14px; font-size: 13px; color: var(--secondary); background: var(--bg); border-radius: 0 0 10px 10px; }
+code { font-family: var(--font-mono); font-size: .86em; background: var(--hover); padding: 1px 5px; border-radius: 4px; }
+
+/* SVG vocabulary */
+.box { fill: var(--bg); stroke: var(--edge); stroke-width: 1.2; }
+.box.key { fill: var(--blue-light); stroke: var(--blue); }
+.box.ask { fill: var(--warn-bg); stroke: var(--warn); }
+.box.store { fill: var(--surface); stroke: var(--edge); stroke-dasharray: 0; }
+.zone { fill: none; stroke: var(--border); stroke-width: 1; stroke-dasharray: 4 4; }
+.t { fill: var(--text); font: 600 13px var(--font-ui); }
+.t.key { fill: var(--accent-strong); }
+.s { fill: var(--muted); font: 11.5px var(--font-ui); }
+.m { fill: var(--secondary); font: 11px var(--font-mono); }
+.zl { fill: var(--muted); font: 600 11px var(--font-ui); letter-spacing: .06em; }
+.e { stroke: var(--secondary); stroke-width: 1.4; fill: none; }
+.e.ask { stroke: var(--warn); stroke-dasharray: 5 4; }
+.e.back { stroke: var(--blue); }
+.el { fill: var(--secondary); font: 11px var(--font-ui); }
+.el.ask { fill: var(--warn); }
+.el.back { fill: var(--blue); }
+.ah { fill: var(--secondary); }
+.ah.ask { fill: var(--warn); }
+.ah.back { fill: var(--blue); }
+.rb circle { fill: var(--bad-bg); stroke: var(--bad); stroke-width: 1.2; }
+.rb text { fill: var(--bad); font: 700 10.5px var(--font-ui); }
+.lane { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 4; }
+.num { fill: var(--muted); font: 600 10.5px var(--font-ui); }
+.gate { fill: var(--bg); stroke: var(--edge); stroke-width: 1.2; }
+.gate.result { fill: var(--ok-bg); stroke: var(--ok); }
+.t.ok { fill: var(--ok); }
+
+/* Legend */
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 10px; font-size: 12.5px; color: var(--secondary); }
+.legend span { display: inline-flex; gap: 7px; align-items: center; }
+.sw { width: 22px; height: 0; border-top: 2px solid var(--secondary); }
+.sw.ask { border-top: 2px dashed var(--warn); }
+.sw.back { border-top-color: var(--blue); }
+.dot { width: 18px; height: 18px; border-radius: 50%; background: var(--bad-bg); border: 1px solid var(--bad); color: var(--bad); font-size: 9.5px; font-weight: 700; display: grid; place-items: center; }
+
+/* Who it acts as */
+.acts { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 14px; }
+.acts th, .acts td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.acts th { font-size: 12.5px; color: var(--secondary); font-weight: 600; background: var(--surface); }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+.acts tr:last-child td { border-bottom: 0; }
+
+/* Phases */
+.phases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.phase { border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: grid; gap: 10px; align-content: start; background: var(--bg); }
+.phase.one { border-color: var(--blue); }
+.phase h3 { margin: 0; font-size: 15px; letter-spacing: -0.01em; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.phase h3 small { font-weight: 500; font-size: 12px; color: var(--muted); }
+.phase p { margin: 0; color: var(--secondary); font-size: 13.5px; }
+.groups { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 13px; }
+.groups li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 6px; }
+.groups b { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; }
+.ships { font-size: 12.5px; color: var(--ok); background: var(--ok-bg); border-radius: 6px; padding: 6px 9px; }
+
+/* Risk register */
+.risks { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.risks th { text-align: left; font-size: 12.5px; color: var(--secondary); font-weight: 600; background: var(--surface); padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.risks td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.risks tr:last-child td { border-bottom: 0; }
+.risks td:nth-child(3), .risks td:nth-child(4) { min-width: 220px; }
+.rid { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--bad-bg); border: 1px solid var(--bad); color: var(--bad); font-weight: 700; font-size: 11px; }
+.lvl { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.lvl.high { background: var(--bad-bg); color: var(--bad); }
+.lvl.med { background: var(--warn-bg); color: var(--warn); }
+.lvl.low { background: var(--ok-bg); color: var(--ok); }
+.tasks { font-family: var(--font-mono); font-size: 12px; color: var(--secondary); white-space: nowrap; }
+.risk-name { font-weight: 600; }
+.note { margin-top: 12px; font-size: 13px; color: var(--muted); }
+
+@media (max-width: 820px) {
+  .phases { grid-template-columns: minmax(0, 1fr); }
+  h1 { font-size: 28px; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">OpenSpec change · add-agents</span>
+    <h1>How agents fit into Flowplan</h1>
+    <p class="lead"><b>Updated for the split:</b> the agent loop and model calls run in personal-agents (see <code>architecture.html</code>); Flowplan keeps the setup, the tools, the guard and the suggestions. Four pictures of the plan in <code>openspec/changes/add-agents</code>: the parts and how they connect, one chat turn step by step, whose rights an agent uses, and the order of the work. The risks are marked on the first picture and listed at the end.</p>
+    <nav aria-label="Sections"><a href="#architecture">Architecture</a><a href="#turn">One chat turn</a><a href="#rights">Whose rights</a><a href="#phases">Phases</a><a href="#risks">Risks</a></nav>
+  </header>
+
+  <!-- 1. ARCHITECTURE -->
+  <section id="architecture">
+    <h2>1. The parts and how they connect</h2>
+    <p class="intro">Every way of starting an agent ends in the same loop. The loop asks the model, and every tool call passes the guard before it touches the shared tool catalogue. A change set to Ask first stops as a suggestion. It only reaches the database when a person applies it, and it is checked again then.</p>
+    <div class="legend">
+      <span><i class="sw"></i>request or call</span>
+      <span><i class="sw back"></i>results going back to the model</span>
+      <span><i class="sw ask"></i>Ask first: suggestion only</span>
+      <span><i class="dot">R1</i>risk, see the table below</span>
+    </div>
+    <figure>
+      <div class="scrollx">
+      <svg viewBox="0 0 1000 650" role="img" aria-label="Architecture: six entry points lead through the chat route, the workflow queue or the MCP server into one agent loop. The loop talks to the AI providers and sends tool calls through a guard to the shared tool catalogue. Allowed and read tools run through command() into the database; Ask-first tools become suggestions that a person applies.">
+        <defs>
+          <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 10 5 0 10z"/></marker>
+          <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah ask" d="M0 0 10 5 0 10z"/></marker>
+          <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah back" d="M0 0 10 5 0 10z"/></marker>
+        </defs>
+
+        <!-- zones -->
+        <rect class="zone" x="8" y="14" width="190" height="400" rx="8"/>
+        <text class="zl" x="18" y="32">WHERE IT STARTS</text>
+        <rect class="zone" x="216" y="14" width="190" height="400" rx="8"/>
+        <text class="zl" x="226" y="32">HOW IT ARRIVES</text>
+        <rect class="zone" x="676" y="14" width="316" height="250" rx="8"/>
+        <text class="zl" x="686" y="32">OUTSIDE FLOWPLAN</text>
+
+        <!-- entries -->
+        <rect class="box" x="18" y="46" width="170" height="38" rx="7"/><text class="t" x="30" y="63">Agent page · Chat</text><text class="s" x="30" y="77">phase 1</text>
+        <rect class="box" x="18" y="94" width="170" height="38" rx="7"/><text class="t" x="30" y="111">Ask AI panel</text><text class="s" x="30" y="125">phase 2</text>
+        <rect class="box" x="18" y="172" width="170" height="38" rx="7"/><text class="t" x="30" y="189">@mention in comment</text><text class="s" x="30" y="203">phase 2</text>
+        <rect class="box" x="18" y="220" width="170" height="38" rx="7"/><text class="t" x="30" y="237">Schedule</text><text class="s" x="30" y="251">phase 2</text>
+        <rect class="box" x="18" y="268" width="170" height="38" rx="7"/><text class="t" x="30" y="285">Workflow "Ask agent"</text><text class="s" x="30" y="299">phase 2</text>
+        <rect class="box" x="18" y="352" width="170" height="38" rx="7"/><text class="t" x="30" y="369">Claude Code, other clients</text><text class="s" x="30" y="383">phase 3 · MCP</text>
+
+        <!-- arrival -->
+        <rect class="box" x="226" y="64" width="170" height="52" rx="7"/><text class="t" x="238" y="84">Chat route</text><text class="m" x="238" y="102">SSE · reattach</text>
+        <rect class="box" x="226" y="213" width="170" height="52" rx="7"/><text class="t" x="238" y="233">Workflow queue</text><text class="m" x="238" y="251">step agent.run</text>
+        <rect class="box" x="226" y="345" width="170" height="52" rx="7"/><text class="t" x="238" y="365">MCP server</text><text class="m" x="238" y="383">ask_agent · prompts</text>
+
+        <path class="e" d="M188 65 H207 V82 H224" marker-end="url(#a)"/>
+        <path class="e" d="M188 113 H207 V98 H224" marker-end="url(#a)"/>
+        <path class="e" d="M188 191 H207 V230 H224" marker-end="url(#a)"/>
+        <path class="e" d="M188 239 H224" marker-end="url(#a)"/>
+        <path class="e" d="M188 287 H207 V248 H224" marker-end="url(#a)"/>
+        <path class="e" d="M188 371 H224" marker-end="url(#a)"/>
+
+        <!-- loop -->
+        <rect class="box key" x="446" y="150" width="190" height="150" rx="9"/>
+        <text class="t key" x="460" y="174">Agent loop (runtime)</text>
+        <text class="s" x="460" y="196">setup from Flowplan</text>
+        <text class="s" x="460" y="214">content framed as data</text>
+        <text class="s" x="460" y="232">step limit 5 / 10 / 25</text>
+        <text class="s" x="460" y="250">Stop ends the turn</text>
+        <text class="s" x="460" y="268">streams events to Flowplan</text>
+        <text class="m" x="460" y="288">POST /runs · run token</text>
+
+        <path class="e" d="M396 90 H421 V175 H444" marker-end="url(#a)"/>
+        <text class="el" x="404" y="134" transform="rotate(-90 404 134)">as the person</text>
+        <path class="e" d="M396 239 H444" marker-end="url(#a)"/>
+        <text class="el" x="398" y="232">as owner / wf</text>
+        <path class="e" d="M396 371 H421 V280 H444" marker-end="url(#a)"/>
+        <text class="el" x="430" y="340" transform="rotate(-90 430 340)">token's person</text>
+
+        <!-- providers -->
+        <rect class="box" x="700" y="150" width="200" height="96" rx="9"/>
+        <text class="t" x="714" y="172">AI providers (AI SDK)</text>
+        <text class="s" x="714" y="192">Anthropic · OpenAI-compatible</text>
+        <text class="s" x="714" y="208">Gemini · Ollama</text>
+        <text class="s" x="714" y="224">keys held by personal-agents</text>
+        <text class="m" x="714" y="240">listed by GET /models</text>
+        <path class="e" d="M636 180 H698" marker-end="url(#a)"/>
+        <text class="el" x="642" y="173">messages + tools</text>
+        <path class="e back" d="M700 214 H638" marker-end="url(#ab)"/>
+        <text class="el back" x="642" y="230">text · tool calls</text>
+        <text class="s" x="700" y="58">quota and tokens</text>
+        <text class="s" x="700" y="74">from done → lib/ai/quota.ts</text>
+        <path class="e" d="M800 150 V86" stroke-dasharray="2 3"/>
+
+        <!-- guard -->
+        <rect class="box" x="446" y="350" width="190" height="66" rx="8"/>
+        <text class="t" x="460" y="371">Guard · Flowplan MCP</text>
+        <text class="s" x="460" y="389">run token · group + mode</text>
+        <text class="s" x="460" y="405">zod input · context scope</text>
+        <path class="e" d="M520 300 V348" marker-end="url(#a)"/>
+        <text class="el" x="466" y="330">tool call</text>
+        <path class="e back" d="M566 348 V302" marker-end="url(#ab)"/>
+
+        <!-- catalogue -->
+        <rect class="box key" x="446" y="466" width="190" height="62" rx="8"/>
+        <text class="t key" x="460" y="487">Tool catalogue</text>
+        <text class="s" x="460" y="503">shared with the MCP server</text>
+        <text class="m" x="460" y="519">lib/tools/catalog.ts</text>
+        <path class="e" d="M520 416 V464" marker-end="url(#a)"/>
+        <text class="el" x="452" y="446">read · allowed</text>
+        <path class="e back" d="M566 464 V418" marker-end="url(#ab)"/>
+        <text class="el back" x="574" y="440">results:</text>
+        <text class="el back" x="574" y="454">aiFilter + scope</text>
+
+        <!-- suggestions -->
+        <rect class="box ask" x="700" y="344" width="200" height="60" rx="8"/>
+        <text class="t" x="714" y="366">Suggestion</text>
+        <text class="s" x="714" y="383">preview only, nothing changes</text>
+        <text class="m" x="714" y="398">agent_suggestions</text>
+        <path class="e ask" d="M636 374 H698" marker-end="url(#aa)"/>
+        <text class="el ask" x="644" y="367">Ask first</text>
+
+        <!-- command -->
+        <rect class="box" x="700" y="466" width="200" height="62" rx="8"/>
+        <text class="t" x="714" y="487">command()</text>
+        <text class="s" x="714" y="503">rights · versions · audit</text>
+        <text class="s" x="714" y="519">notifications · live signal</text>
+        <path class="e" d="M636 497 H698" marker-end="url(#a)"/>
+        <text class="el" x="640" y="490">as acting person</text>
+        <path class="e ask" d="M800 404 V464" marker-end="url(#aa)"/>
+        <text class="el ask" x="808" y="430">person applies,</text>
+        <text class="el ask" x="808" y="444">checked again</text>
+
+        <!-- storage -->
+        <rect class="box store" x="446" y="572" width="454" height="60" rx="8"/>
+        <text class="t" x="460" y="594">SQLite / PostgreSQL</text>
+        <text class="m" x="460" y="614">agents · agent_versions · agent_conversations · agent_messages</text>
+        <text class="m" x="460" y="627">agent_runs · agent_steps · agent_suggestions · existing pages, records, comments</text>
+        <path class="e" d="M800 528 V570" marker-end="url(#a)"/>
+        <text class="el" x="808" y="553">writes</text>
+
+        <!-- risk badges -->
+        <g class="rb"><circle cx="612" cy="440" r="11"/><text x="612" y="444" text-anchor="middle">R1</text></g>
+        <g class="rb"><circle cx="612" cy="326" r="11"/><text x="612" y="330" text-anchor="middle">R2</text></g>
+        <g class="rb"><circle cx="900" cy="150" r="11"/><text x="900" y="154" text-anchor="middle">R3</text></g>
+        <g class="rb"><circle cx="900" cy="246" r="11"/><text x="900" y="250" text-anchor="middle">R4</text></g>
+        <g class="rb"><circle cx="636" cy="466" r="11"/><text x="636" y="470" text-anchor="middle">R5</text></g>
+        <g class="rb"><circle cx="188" cy="46" r="11"/><text x="188" y="50" text-anchor="middle">R6</text></g>
+        <g class="rb"><circle cx="396" cy="64" r="11"/><text x="396" y="68" text-anchor="middle">R7</text></g>
+        <g class="rb"><circle cx="396" cy="213" r="11"/><text x="396" y="217" text-anchor="middle">R8</text></g>
+      </svg>
+      </div>
+      <figcaption>The agent has no rights of its own. Every arrow into the loop names who it acts as, and every call to the catalogue runs as that person. Results come back to the model only after the AI filter and the context scope.</figcaption>
+    </figure>
+  </section>
+
+  <!-- 2. ONE TURN -->
+  <section id="turn">
+    <h2>2. One chat turn, step by step</h2>
+    <p class="intro">Marta asks which cases failed last night. The agent reads a report with a tool it is allowed to use, then wants to create a defect. Creating records is set to Ask first, so the defect waits until Marta applies it.</p>
+    <figure>
+      <div class="scrollx">
+      <svg viewBox="0 0 1000 640" role="img" aria-label="Sequence of one chat turn across six participants: the browser, the chat route, the agent loop, the AI provider, the tool catalogue with command(), and the database. A read tool runs directly; a create tool set to Ask first only stores a suggestion until the person applies it, when it is checked and run again.">
+        <defs>
+          <marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 10 5 0 10z"/></marker>
+          <marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah ask" d="M0 0 10 5 0 10z"/></marker>
+          <marker id="sb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah back" d="M0 0 10 5 0 10z"/></marker>
+        </defs>
+        <!-- heads -->
+        <rect class="box" x="30" y="14" width="120" height="40" rx="7"/><text class="t" x="90" y="38" text-anchor="middle">Browser</text>
+        <rect class="box" x="190" y="14" width="120" height="40" rx="7"/><text class="t" x="250" y="38" text-anchor="middle">Chat route</text>
+        <rect class="box key" x="350" y="14" width="120" height="40" rx="7"/><text class="t key" x="410" y="38" text-anchor="middle">personal-agents</text>
+        <rect class="box" x="510" y="14" width="120" height="40" rx="7"/><text class="t" x="570" y="38" text-anchor="middle">AI provider</text>
+        <rect class="box" x="670" y="14" width="120" height="40" rx="7"/><text class="t" x="730" y="38" text-anchor="middle">Tools · command()</text>
+        <rect class="box store" x="830" y="14" width="120" height="40" rx="7"/><text class="t" x="890" y="38" text-anchor="middle">Database</text>
+        <line class="lane" x1="90" y1="54" x2="90" y2="626"/><line class="lane" x1="250" y1="54" x2="250" y2="626"/><line class="lane" x1="410" y1="54" x2="410" y2="626"/><line class="lane" x1="570" y1="54" x2="570" y2="626"/><line class="lane" x1="730" y1="54" x2="730" y2="626"/><line class="lane" x1="890" y1="54" x2="890" y2="626"/>
+
+        <!-- rows: y = 86 + 36n -->
+        <text class="num" x="14" y="90">1</text><path class="e" d="M90 86 H248" marker-end="url(#s)"/><text class="el" x="100" y="80">POST "Which cases failed?"</text>
+        <text class="num" x="14" y="126">2</text><path class="e" d="M250 122 H408" marker-end="url(#s)"/><text class="el" x="260" y="116">POST /runs · run token for Marta</text>
+        <text class="num" x="14" y="162">3</text><path class="e" d="M410 158 H568" marker-end="url(#s)"/><text class="el" x="420" y="152">instructions + messages + tools</text>
+        <text class="num" x="14" y="198">4</text><path class="e back" d="M570 194 H412" marker-end="url(#sb)"/><text class="el back" x="420" y="188">tool call: test_run_report</text>
+        <text class="num" x="14" y="234">5</text><path class="e" d="M410 230 H728" marker-end="url(#s)"/><text class="el" x="420" y="224">guard: read · Allowed · in scope → run as Marta</text>
+        <text class="num" x="14" y="270">6</text><path class="e back" d="M730 266 H412" marker-end="url(#sb)"/><text class="el back" x="420" y="260">report, filtered and framed as data</text>
+        <text class="num" x="14" y="306">7</text><path class="e" d="M410 302 H92" marker-end="url(#s)"/><text class="el" x="100" y="296">SSE step: "read Nightly report"</text>
+        <text class="num" x="14" y="342">8</text><path class="e" d="M410 338 H568" marker-end="url(#s)"/><text class="el" x="420" y="332">tool result</text>
+        <text class="num" x="14" y="378">9</text><path class="e back" d="M570 374 H412" marker-end="url(#sb)"/><text class="el back" x="420" y="368">tool call: create_record (defect)</text>
+        <text class="num" x="14" y="414">10</text><path class="e ask" d="M410 410 H728" marker-end="url(#sa)"/><text class="el ask" x="420" y="404">guard: Ask first → preview() only</text>
+        <text class="num" x="14" y="450">11</text><path class="e ask" d="M730 446 H888" marker-end="url(#sa)"/><text class="el ask" x="740" y="440">store suggestion</text>
+        <text class="num" x="14" y="486">12</text><path class="e" d="M410 482 H92" marker-end="url(#s)"/><text class="el" x="100" y="476">SSE suggestion + answer text, done</text>
+        <text class="num" x="14" y="522">13</text><path class="e" d="M90 518 H248" marker-end="url(#s)"/><text class="el" x="100" y="512">Apply (agent.suggestion.apply)</text>
+        <text class="num" x="14" y="558">14</text><path class="e" d="M250 554 H728" marker-end="url(#s)"/><text class="el" x="260" y="548">run create_record again as Marta, rights checked again</text>
+        <text class="num" x="14" y="594">15</text><path class="e" d="M730 590 H888" marker-end="url(#s)"/><text class="el" x="740" y="584">record + version + audit</text>
+        <text class="s" x="740" y="612">live signal → other tabs</text>
+      </svg>
+      </div>
+      <figcaption>Steps 10–11 are the safety catch: the model's wish to create a record only produces a stored suggestion. The real change happens at step 14, as Marta, with every check run again. The stored preview is never trusted.</figcaption>
+    </figure>
+  </section>
+
+  <!-- 3. RIGHTS -->
+  <section id="rights">
+    <h2>3. Whose rights an agent uses</h2>
+    <p class="intro">An agent can do only what passes all three gates. Missing any one of them means the tool call is refused, and the model is told why.</p>
+    <figure>
+      <div class="scrollx">
+      <svg viewBox="0 0 1000 190" role="img" aria-label="Three gates in a row: the acting person's rights, the agent's context, and the tool mode. Only what passes all three becomes what the agent can do.">
+        <defs><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 10 5 0 10z"/></marker></defs>
+        <rect class="gate" x="20" y="30" width="210" height="120" rx="9"/>
+        <text class="t" x="36" y="56">1 · The acting person</text>
+        <text class="s" x="36" y="80">pages and records they may read</text>
+        <text class="s" x="36" y="98">and change; token scope over MCP</text>
+        <text class="s" x="36" y="116">locked for AI, private records,</text>
+        <text class="s" x="36" y="134">PIN journals always out</text>
+        <path class="e" d="M230 90 H268" marker-end="url(#g)"/>
+        <rect class="gate" x="270" y="30" width="210" height="120" rx="9"/>
+        <text class="t" x="286" y="56">2 · The agent's context</text>
+        <text class="s" x="286" y="80">its space, selected pages,</text>
+        <text class="s" x="286" y="98">or extra spaces of the</text>
+        <text class="s" x="286" y="116">same workspace, never</text>
+        <text class="s" x="286" y="134">another workspace</text>
+        <path class="e" d="M480 90 H518" marker-end="url(#g)"/>
+        <rect class="gate" x="520" y="30" width="210" height="120" rx="9"/>
+        <text class="t" x="536" y="56">3 · The tool mode</text>
+        <text class="s" x="536" y="80">Off · Ask first · Allowed</text>
+        <text class="s" x="536" y="98">per tool group, set in Setup;</text>
+        <text class="s" x="536" y="116">fixed for the whole run,</text>
+        <text class="s" x="536" y="134">the model cannot change it</text>
+        <path class="e" d="M730 90 H768" marker-end="url(#g)"/>
+        <rect class="gate result" x="770" y="30" width="210" height="120" rx="9"/>
+        <text class="t ok" x="786" y="56">What the agent can do</text>
+        <text class="s" x="786" y="80">only what passes all three</text>
+        <text class="s" x="786" y="98">reads → results to the model</text>
+        <text class="s" x="786" y="116">Ask first → suggestion</text>
+        <text class="s" x="786" y="134">Allowed → change, with Undo</text>
+      </svg>
+      </div>
+      <figcaption>Gate 1 depends on how the agent was started. The table says who the acting person is for each trigger.</figcaption>
+    </figure>
+    <div class="table-wrap" style="margin-top:14px">
+      <table class="acts">
+        <thead><tr><th>Started from</th><th>Acts as</th><th>Ask-first changes</th></tr></thead>
+        <tbody>
+          <tr><td>Agent page chat, Ask AI panel</td><td>The person talking to it</td><td>Shown in the chat for that person to apply</td></tr>
+          <tr><td>@mention in a comment</td><td>The person who mentioned it</td><td>Shown in the reply for that person to apply</td></tr>
+          <tr><td>Schedule</td><td>The agent's owner, loaded fresh (no admin rights)</td><td>Wait in the Activity tab; the owner is notified</td></tr>
+          <tr><td>Workflow "Ask agent" step</td><td>The person the workflow runs as</td><td>Passed to the next step; test runs change nothing</td></tr>
+          <tr><td>MCP client</td><td>The token's person; a read token turns every change tool off</td><td>Returned to the client as suggestions</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 4. PHASES -->
+  <section id="phases">
+    <h2>4. The order of the work</h2>
+    <p class="intro">Three phases, each useful on its own. The numbers are the task groups in <code>tasks.md</code>. Group 13 checks everything together at the end.</p>
+    <div class="phases">
+      <div class="phase one">
+        <h3>Phase 1 <small>groups 1–7</small></h3>
+        <p>Agents on their own page.</p>
+        <ul class="groups">
+          <li><b>1</b><span>Page kind, tables, module, setup commands</span></li>
+          <li><b>2</b><span>One tool catalogue for MCP and agents</span></li>
+          <li><b>3</b><span>Connection to personal-agents, run tokens</span></li>
+          <li><b>4</b><span>Run-token guard, scope, suggestions, limits</span></li>
+          <li><b>5</b><span>Chat route and Chat tab, help page</span></li>
+          <li><b>6</b><span>Setup tab, versions, activation</span></li>
+          <li><b>7</b><span>Activity tab, audit, retention</span></li>
+        </ul>
+        <div class="ships">Ships: create an agent, chat with it, apply its suggestions.</div>
+      </div>
+      <div class="phase">
+        <h3>Phase 2 <small>groups 8–11</small></h3>
+        <p>Agents that work without the page open.</p>
+        <ul class="groups">
+          <li><b>8</b><span>Background runs on the workflow queue, schedules</span></li>
+          <li><b>9</b><span>Mentions in comments</span></li>
+          <li><b>10</b><span>Agent picker in Ask AI</span></li>
+          <li><b>11</b><span>"Ask agent" workflow step</span></li>
+        </ul>
+        <div class="ships">Ships: morning summaries, @release-qa in threads, agents in workflows.</div>
+      </div>
+      <div class="phase">
+        <h3>Phase 3 <small>group 12</small></h3>
+        <p>Agents for outside AI clients.</p>
+        <ul class="groups">
+          <li><b>12</b><span>MCP prompts, ask_agent, list_agents, get_agent_run, save_agent (Draft)</span></li>
+        </ul>
+        <div class="ships">Ships: /mcp__flowplan__release-qa in Claude Code.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. RISKS -->
+  <section id="risks">
+    <h2>5. Risks</h2>
+    <p class="intro">Each risk has a marker in the architecture picture where it sits. "Tasks" points to the tasks in <code>tasks.md</code> that carry the mitigation and its test.</p>
+    <div class="table-wrap">
+      <table class="risks">
+        <thead><tr><th></th><th>Level</th><th>Risk</th><th>Mitigation</th><th>Tasks</th></tr></thead>
+        <tbody>
+          <tr><td><span class="rid">R1</span></td><td><span class="lvl high">High</span></td><td><div class="risk-name">Prompt injection through workspace content</div>A page, comment or e-mail the agent reads tells it to delete records or leak data.</td><td>Content reaches the model framed as data. Tools, modes and scope are fixed for the run. Change groups default to Ask first. Unattended runs never apply Ask-first changes. Setup saved with an API token stays a draft.</td><td class="tasks">4.2 4.3 1.4 8.1</td></tr>
+          <tr><td><span class="rid">R2</span></td><td><span class="lvl high">High</span></td><td><div class="risk-name">Data reaching a model it should not</div>A page the person may not read, or one locked for AI, ends up in the model's context.</td><td>Every tool runs as the acting person. Every result passes the AI filter and the context scope before it returns. Search and query results are filtered to the context. The AI switches of the instance and the person apply.</td><td class="tasks">4.1 4.2</td></tr>
+          <tr><td><span class="rid">R8</span></td><td><span class="lvl med">Medium</span></td><td><div class="risk-name">Unattended runs acting as the owner</div>A scheduled run keeps working after the owner lost access, or changes things nobody approved.</td><td>The owner is loaded fresh before every run, with no admin rights. Losing access pauses the agent and notifies the space owners. Ask-first changes wait for a person.</td><td class="tasks">8.1 8.2</td></tr>
+          <tr><td><span class="rid">R3</span></td><td><span class="lvl med">Medium</span></td><td><div class="risk-name">Cost</div>An answer takes several model calls, so an agent costs more than Ask AI.</td><td>Step limit per answer, 60 messages per person per hour, the existing token quotas, and token totals on the Activity tab.</td><td class="tasks">3.3 4.5 7.2</td></tr>
+          <tr><td><span class="rid">R4</span></td><td><span class="lvl med">Medium</span></td><td><div class="risk-name">personal-agents down, or the contract drifts</div>The runtime is unreachable, or the two repositories change the API differently.</td><td>Starting a run is refused with "agents are unavailable"; a run without <code>done</code> is marked failed and its token revoked. Contract tests on both sides against a fake of the other.</td><td class="tasks">3.1 3.2</td></tr>
+          <tr><td><span class="rid">R5</span></td><td><span class="lvl med">Medium</span></td><td><div class="risk-name">Moving the MCP tools breaks existing clients</div>The tool catalogue refactor changes what Claude Code and others see.</td><td>Move the definitions first with no change in behavior. The existing MCP tests and a snapshot of the tool list must pass before agents use the catalogue.</td><td class="tasks">2.1</td></tr>
+          <tr><td><span class="rid">R6</span></td><td><span class="lvl med">Medium</span></td><td><div class="risk-name">A new page kind touches about 30 files</div>Export, sharing, archive or offline code forgets the agent kind.</td><td>A test lists every switch on page kinds and fails when one has no case for agents.</td><td class="tasks">1.2</td></tr>
+          <tr><td><span class="rid">R7</span></td><td><span class="lvl low">Low</span></td><td><div class="risk-name">Long answers and dropped connections</div>A browser closes mid-answer, or a proxy cuts a long request.</td><td>The run continues on the server and the browser reattaches. Background triggers never hold a request open; they use the queue.</td><td class="tasks">5.1 8.1</td></tr>
+          <tr><td><span class="rid">R9</span></td><td><span class="lvl med">Medium</span></td><td><div class="risk-name">Privacy of conversations</div>Editors of an agent can read other people's runs in the Activity tab.</td><td>Open question in the design. Results the editor may not read are already hidden. A setting to show only steps and outcomes can be added later without changing the plan.</td><td class="tasks">7.2</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">R9 has no marker in the picture: it is about who reads the Activity tab, not about a part of the flow.</p>
+  </section>
+</div>
