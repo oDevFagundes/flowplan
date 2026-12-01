@@ -395,3 +395,62 @@ test("personal-agents unreachable: agents are unavailable, nothing recorded as s
   assert.equal(Number((await one<{ n: number }>("SELECT COUNT(*) n FROM agent_runs"))!.n), runsBefore);
   assert.equal(Number((await one<{ n: number }>("SELECT COUNT(*) n FROM agent_messages"))!.n), messagesBefore);
 });
+
+test("a chat turn is recorded as a run with its steps, suggestions, outcome and tokens, and in the audit log", async () => {
+  await command(marta, { action: "agent.update", pageId: agentPage, instructions: "Help with releases." });
+  await command(marta, { action: "agent.activate", pageId: agentPage });
+  const r = await turn(ben, "Record me", async (ctx) => {
+    await callTool(ctx, "read_page", { pageId: plan });
+    await callTool(ctx, "create_record", { databaseId: defects, properties: { [fields[0].name]: "Audited" } });
+    ctx.emit({ type: "text", text: "Done." });
+    ctx.usage.inputTokens += 321;
+    ctx.usage.outputTokens += 12;
+  });
+  const row = (await one<{ trigger: string; acting_user_id: string; status: string; tokens_in: number; tokens_out: number; agent_version: number; finished_at: number | null }>("SELECT * FROM agent_runs WHERE id=?", r.runId))!;
+  assert.equal(row.trigger, "chat");
+  assert.equal(row.acting_user_id, ben.id);
+  assert.equal(row.status, "done");
+  assert.equal(Number(row.tokens_in), 321);
+  assert.equal(Number(row.tokens_out), 12);
+  assert.ok(row.finished_at);
+  assert.equal(row.agent_version, (await one<{ version: number }>("SELECT version FROM agents WHERE page_id=?", agentPage))!.version);
+  assert.deepEqual((await steps(r.runId)).map((s) => [s.tool, s.mode, s.outcome]), [["read_page", "read", "ok"], ["create_record", "ask", "suggested"]]);
+  assert.equal((await all("SELECT 1 FROM agent_suggestions WHERE run_id=? AND state='open'", r.runId)).length, 1);
+  const audit = await one<{ actor_id: string; resource_id: string; detail: string }>("SELECT actor_id,resource_id,detail FROM audit WHERE action='agent.run' AND detail LIKE ?", `%${r.runId}%`);
+  assert.equal(audit?.actor_id, ben.id);
+  assert.equal(audit?.resource_id, agentPage);
+  assert.match(audit!.detail, /chat done, 2 tool calls, 321\+12 tokens/);
+});
+
+test("retention: a run older than FLOWPLAN_AGENT_RUN_DAYS goes with its steps, and the totals no longer count it", async () => {
+  const { workflowRetention } = await import("../lib/workflows/retention");
+  const { agentTotals } = await import("../lib/agents/retention");
+  const r = await turn(ben, "Old question", async (ctx) => {
+    await callTool(ctx, "read_page", { pageId: plan });
+    ctx.usage.inputTokens += 1000;
+  });
+  const before = await agentTotals(agentPage);
+  // Started 100 days ago: outside the totals' 30 days, and older than 90.
+  await run("UPDATE agent_runs SET started_at=?,finished_at=? WHERE id=?", Date.now() - 100 * 86_400_000, Date.now() - 100 * 86_400_000, r.runId);
+  const shifted = await agentTotals(agentPage);
+  assert.equal(shifted.runs, before.runs - 1);
+  assert.equal(shifted.tokens, before.tokens - 1000);
+  // A newer run (40 days) stays with the default of 90 days.
+  const kept = await turn(ben, "Newer question", async () => {});
+  await run("UPDATE agent_runs SET started_at=?,finished_at=? WHERE id=?", Date.now() - 40 * 86_400_000, Date.now() - 40 * 86_400_000, kept.runId);
+  const result = await workflowRetention();
+  assert.ok(result.agentRuns >= 1);
+  assert.equal(await one("SELECT 1 FROM agent_runs WHERE id=?", r.runId), undefined);
+  assert.equal((await all("SELECT 1 FROM agent_steps WHERE run_id=?", r.runId)).length, 0);
+  assert.ok(await one("SELECT 1 FROM agent_runs WHERE id=?", kept.runId));
+  // The conversation and its messages stay.
+  assert.ok(await one("SELECT 1 FROM agent_messages WHERE conversation_id=? AND content=?", r.conversationId, "Old question"));
+  // A shorter period removes the newer one too.
+  process.env.FLOWPLAN_AGENT_RUN_DAYS = "30";
+  try {
+    await workflowRetention();
+  } finally {
+    delete process.env.FLOWPLAN_AGENT_RUN_DAYS;
+  }
+  assert.equal(await one("SELECT 1 FROM agent_runs WHERE id=?", kept.runId), undefined);
+});

@@ -45,9 +45,9 @@ The agent loop runs in personal-agents (repository `oDevFagundes/personal-agents
 
 ## 7. Activity tab, audit and retention (phase 1)
 
-- [ ] 7.1 Record every run with trigger, acting person, model, steps, suggestions, changes, outcome and tokens, and add an audit entry `agent.run` per run. Verify: tests check the run rows and the audit entry for a chat turn.
+- [x] 7.1 Record every run with trigger, acting person, model, steps, suggestions, changes, outcome and tokens, and add an audit entry `agent.run` per run. Verify: tests check the run rows and the audit entry for a chat turn.
 - [ ] 7.2 Build `components/agent/agent-activity.tsx`: 30-day totals (conversations, changes applied, suggestions waiting, tokens), the runs table, and a run detail with each tool call's input and result, hiding results the viewer may not read. Verify: the browser spec opens a run as an editor; a test checks a hidden result for an editor without access to that page.
-- [ ] 7.3 Add agent runs to retention (`lib/workflows/retention.ts`, `FLOWPLAN_AGENT_RUN_DAYS`, default 90) and document the variable. Verify: a retention test deletes a run older than the limit with its steps, and totals no longer count it.
+- [x] 7.3 Add agent runs to retention (`lib/workflows/retention.ts`, `FLOWPLAN_AGENT_RUN_DAYS`, default 90) and document the variable. Verify: a retention test deletes a run older than the limit with its steps, and totals no longer count it.
 
 ## 8. Background runs and schedules (phase 2)
 
