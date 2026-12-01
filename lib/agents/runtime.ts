@@ -15,7 +15,7 @@ const CALL_TIMEOUT_MS = 10_000;
 export type RuntimeModel = { id: string; provider: string; default?: boolean };
 export type RunRequest = {
   runId: string;
-  agent: { id: string; version: number; name: string; instructions: string; model: string | null; maxSteps: number };
+  agent: { id: string; version: number; name: string; instructions: string; model: string; maxSteps: number };
   messages: { role: "user" | "assistant"; content: string }[];
   context: { trigger: AgentTrigger; description: string };
   runToken: string;
@@ -79,6 +79,17 @@ async function errorText(res: Response) {
   } catch {
     return "";
   }
+}
+
+// The model a run uses: the agent's own, or the runtime's default when none is
+// chosen (agent-pages "Model and limits"). personal-agents requires a model
+// name in every run request, so it is resolved here, before anything starts.
+export async function runModel(chosen: string | null): Promise<string> {
+  if (chosen) return chosen;
+  const models = await runtimeModels();
+  const model = (models.find((m) => m.default) ?? models[0])?.id;
+  if (!model) throw unavailable();
+  return model;
 }
 
 // GET /models: the models a run may use (the model choice in Setup).

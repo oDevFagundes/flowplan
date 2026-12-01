@@ -15,7 +15,7 @@ import { requireQuota } from "../ai/quota";
 import type { Identity } from "../types";
 import { mayUseAgent, requireAgent } from "./store";
 import { mintRunToken, revokeRunTokens } from "./run-tokens";
-import { startRun } from "./runtime";
+import { runModel, startRun } from "./runtime";
 import { contextChecker } from "./scope";
 import { renderSkill, usableSkills } from "../skills";
 import type { Agent, AgentTrigger } from "./types";
@@ -67,9 +67,11 @@ export async function startAgentRun(user: Identity, raw: unknown, trigger: Agent
   }
   // The quota before anything is started (task 3.3): an estimate, settled
   // with the tokens the runtime reports at done.
+  // Resolved first, so the quota, the stored run and the request use the same model.
+  const model = await runModel(agent.model);
   const history = conversationId ? await conversationHistory(conversationId) : [];
   const size = history.reduce((n, m) => n + m.content.length, 0) + input.message.length + agent.instructions.length;
-  const grant = await requireQuota(user, { feature: "agents", model: agent.model ?? "agents", tokensIn: Math.ceil(size / 4) + 2000, tokensOut: 2048 });
+  const grant = await requireQuota(user, { feature: "agents", model, tokensIn: Math.ceil(size / 4) + 2000, tokensOut: 2048 });
   if (grant.model) {
     // A continuation on another of Flowplan's models does not apply to agents.
     grant.release();
@@ -104,7 +106,7 @@ export async function startAgentRun(user: Identity, raw: unknown, trigger: Agent
     trigger,
     user.id,
     agent.version,
-    agent.model ?? "",
+    model,
     now,
   );
   await run("INSERT INTO agent_messages(id,conversation_id,role,content,run_id,created_at) VALUES(?,?,'user',?,?,?)", messageId, conversationId, input.message, runId, now);
@@ -114,7 +116,7 @@ export async function startAgentRun(user: Identity, raw: unknown, trigger: Agent
   try {
     await startRun({
       runId,
-      agent: { id: page.id, version: agent.version, name: agent.name, instructions, model: agent.model, maxSteps: agent.stepLimit },
+      agent: { id: page.id, version: agent.version, name: agent.name, instructions, model, maxSteps: agent.stepLimit },
       messages: [...history, { role: "user", content: input.message }],
       context: { trigger, description: contextDescription(agent, trigger) },
       runToken: token,

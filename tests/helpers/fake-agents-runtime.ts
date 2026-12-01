@@ -13,7 +13,7 @@ import type { AddressInfo } from "node:net";
 export type FakeEvent = { type: string; [key: string]: unknown };
 export type FakeRunBody = {
   runId: string;
-  agent: { id: string; version: number; name: string; instructions: string; model: string | null; maxSteps: number };
+  agent: { id: string; version: number; name: string; instructions: string; model: string; maxSteps: number };
   messages: { role: string; content: string }[];
   context: { trigger: string; description: string };
   runToken: string;
@@ -123,7 +123,9 @@ export async function startFakeRuntime(options: { token?: string; models?: { id:
         if (!body[field]) return json(res, 400, { error: `${field} is required` });
       const existing = state.runs.get(body.runId);
       if (existing) return json(res, 200, { runId: body.runId, status: existing.status });
-      const model = body.agent.model ?? models.find((m) => m.default)?.id;
+      // Like personal-agents: the model is required (a string), never filled in here.
+      const model = body.agent.model;
+      if (typeof model !== "string" || !model) return json(res, 400, { error: "agent.model is required" });
       if (!models.some((m) => m.id === model)) return json(res, 422, { error: `model not allowed: ${body.agent.model}` });
       if (running() >= state.maxConcurrent) return json(res, 429, { error: "too many runs" });
       const run: FakeRun = { body, events: [], listeners: new Set(), status: "running", usage: { inputTokens: 0, outputTokens: 0 }, steps: 0, abort: new AbortController(), startedAt: Date.now(), finishedAt: null };

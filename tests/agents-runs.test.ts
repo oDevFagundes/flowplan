@@ -460,3 +460,17 @@ test("retention: a run older than FLOWPLAN_AGENT_RUN_DAYS goes with its steps, a
   }
   assert.equal(await one("SELECT 1 FROM agent_runs WHERE id=?", kept.runId), undefined);
 });
+
+test("an agent without a chosen model runs with the runtime's default, sent as a model name", async () => {
+  const agent = await one<{ model: string | null }>("SELECT model FROM agents WHERE page_id=?", agentPage);
+  assert.equal(agent?.model ?? null, null, "this agent has no model of its own");
+  fake.state.script = async (ctx) => {
+    ctx.emit({ type: "text", text: "ok" });
+  };
+  const started = await startAgentRun(ben, { pageId: agentPage, message: "Which model?" });
+  const sent = fake.state.runs.get(started.runId)!.body.agent.model;
+  assert.equal(sent, "google:gemini-flash-lite-latest");
+  const stored = await one<{ model: string }>("SELECT model FROM agent_runs WHERE id=?", started.runId);
+  assert.equal(stored?.model, "google:gemini-flash-lite-latest");
+  await followRun(started.runId, { retryMs: 10 });
+});
