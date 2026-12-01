@@ -4,10 +4,11 @@
 // works until the run ends, Flowplan stops it, or 15 minutes after minting,
 // whichever comes first, never with administration rights, and only on
 // requests that reach Flowplan directly on the internal network: a request
-// that came through the public proxy (X-Forwarded-For/-Host) is refused.
+// that came through the public proxy is refused (cameThroughProxy).
 import { createHash, randomBytes } from "node:crypto";
 import { one, run } from "../db";
 import { securityEvent } from "../security-events";
+import { appUrl } from "../auth";
 import type { Identity, User } from "../types";
 import type { AgentTrigger } from "./types";
 
@@ -48,8 +49,22 @@ export async function revokeRunTokens(runId: string) {
 }
 
 export const isRunToken = (authorization: string | null) => !!authorization && /^Bearer\s+fprun_/.test(authorization);
-// Traefik (and any proxy in front of the public address) adds these.
-export const cameThroughProxy = (headers: Headers) => !!(headers.get("x-forwarded-for") || headers.get("x-forwarded-host"));
+// Whether a request came through the public proxy. Next.js itself fills
+// X-Forwarded-For/-Host/-Proto on every request (node_modules/next/dist/
+// server/base-server.js), so those alone say nothing. Traefik adds
+// X-Forwarded-Server and X-Real-Ip, which Next.js does not, and passes the
+// public host on: a request for APP_URL's host, or with one of those
+// headers, came through the proxy. personal-agents calls
+// http://flowplan:3000/api/mcp directly, with neither.
+export function cameThroughProxy(headers: Headers) {
+  if (headers.get("x-forwarded-server") || headers.get("x-real-ip")) return true;
+  const host = (headers.get("x-forwarded-host") || headers.get("host") || "").split(",")[0].trim().toLowerCase();
+  let publicHost = "";
+  try {
+    publicHost = new URL(appUrl()).host.toLowerCase();
+  } catch {}
+  return !!host && !!publicHost && host === publicHost;
+}
 
 // The person a run token acts for, as an Identity with the run attached; null
 // for anything that is not a valid run token on a direct request.

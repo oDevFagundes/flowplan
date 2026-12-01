@@ -121,8 +121,14 @@ test("a run token acts as the person; expired, revoked and proxied tokens are re
     assert.match(token, /^fprun_/);
     const read = await callTool(ctx, "read_page", { pageId: plan });
     assert.equal(read.error, false, read.text);
-    // Through the public proxy: refused, even while the run is going.
-    assert.equal((await mcp(token, "tools/list", {}, { "x-forwarded-for": "203.0.113.9" })).status, 401);
+    // Through the public proxy: refused, even while the run is going –
+    // the public host, or Traefik's own headers.
+    assert.equal((await mcp(token, "tools/list", {}, { "x-forwarded-for": "203.0.113.9", "x-forwarded-host": "flowplan.example.test" })).status, 401);
+    assert.equal((await mcp(token, "tools/list", {}, { host: "flowplan.example.test" })).status, 401);
+    assert.equal((await mcp(token, "tools/list", {}, { "x-forwarded-for": "203.0.113.9", "x-forwarded-host": "flowplan:3000", "x-forwarded-server": "traefik-1" })).status, 401);
+    assert.equal((await mcp(token, "tools/list", {}, { "x-real-ip": "203.0.113.9", host: "flowplan:3000" })).status, 401);
+    // Directly on the internal network: the headers Next.js adds itself are fine.
+    assert.equal((await mcp(token, "tools/list", {}, { host: "flowplan:3000", "x-forwarded-host": "flowplan:3000", "x-forwarded-for": "10.0.1.7", "x-forwarded-proto": "http", "x-forwarded-port": "3000" })).status, 200);
     ctx.emit({ type: "text", text: "Two cases failed." });
     ctx.usage.inputTokens += 10;
   });
