@@ -409,6 +409,7 @@ const StudyFocus = dynamic(() => import("./study/focus").then((m) => m.StudyFocu
 const NotebookView = dynamic(() => loadView(loadNotebookView), { ssr: false, loading: () => <PageSkeleton compact /> });
 // Workflows bring the canvas (xyflow): loaded with the first workflow page.
 const WorkflowView = dynamic(() => loadView(() => import("./workflow/workflow-view")), { ssr: false, loading: () => <PageSkeleton compact /> });
+const AgentPage = dynamic(() => loadView(() => import("./agent/agent-page")), { ssr: false, loading: () => <PageSkeleton compact /> });
 // The introduction (with its import and admin steps) and the checklist
 // "Erste Schritte": loaded only for the people who see them.
 const Onboarding = dynamic(() => import("./onboarding").then((m) => m.Onboarding), { ssr: false });
@@ -445,6 +446,7 @@ const MyTasks = dynamic(() => loadView(() => import("./my-tasks").then((m) => ({
 type PageData = DatabaseData & {
   whiteboard?: { state: string; generation: string };
   workflow?: import("./workflow/model").WorkflowState;
+  agent?: import("./agent/agent-page").AgentPayload | null;
   dashboard?: import("./dashboard-view").DashboardPayload;
   notebook?: import("@/lib/notebook").NotebookPayload;
   journal?: { days: JournalDay[]; settings?: JournalSettings };
@@ -1394,6 +1396,8 @@ export default function WorkspaceApp({
               ? () => import("./dashboard-view")
               : kind === "workflow"
                 ? () => import("./workflow/workflow-view")
+                : kind === "agent"
+                  ? () => import("./agent/agent-page")
                 : kind === "document"
                   ? loadEditor
                   : kind === "database"
@@ -6001,6 +6005,8 @@ export default function WorkspaceApp({
                     <NotebookView key={data.page.id} pageId={data.page.id} title={data.page.title} notebook={data.notebook} editable={editable && !data.page.locked} onError={(message) => notifyError(message)} />
                   ) : data.page.kind === "dashboard" && data.dashboard ? (
                     <DashboardView key={data.page.id} pageId={data.page.id} dashboard={data.dashboard} editable={editable} userId={boot.user.id} members={boot.members} pages={activePages} onRefresh={refresh} onError={notifyError} />
+                  ) : data.page.kind === "agent" && data.agent ? (
+                    <AgentPage key={data.page.id} agent={data.agent} />
                   ) : data.page.kind === "workflow" && data.workflow ? (
                     <WorkflowView
                       key={`${data.page.id}-${data.workflow.draft?.generation || ""}`}

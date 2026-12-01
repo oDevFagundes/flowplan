@@ -1,6 +1,6 @@
 import type { Locale } from "./i18n";
 export type Role = "owner" | "editor" | "viewer";
-export type PageKind = "document" | "database" | "whiteboard" | "journal" | "dashboard" | "notebook" | "workflow";
+export type PageKind = "document" | "database" | "whiteboard" | "journal" | "dashboard" | "notebook" | "workflow" | "agent";
 export type User = {
   id: string;
   name: string;
@@ -53,6 +53,10 @@ export type Identity = User & {
   // This request confirmed the account once more (lib/step-up.ts); set
   // only by the server after confirmStep, never from the request body.
   stepUp?: boolean;
+  // Set when the request came with an agent's run token (lib/agents/run-tokens.ts):
+  // the run, the agent page and its version at the run's start, the token
+  // scope and what started it. The MCP handler guards every call by it.
+  agentRun?: { runId: string; pageId: string; agentVersion: number; scope: "read" | "write"; trigger: string };
 };
 export type Workspace = {
   id: string;

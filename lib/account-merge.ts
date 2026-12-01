@@ -239,6 +239,14 @@ export const USER_REFERENCES: Record<string, MergeStrategy> = {
   "skills.created_by": "move",
   "skills.updated_by": "move",
   "skill_versions.saved_by": "move",
+  // Agents (lib/agents/): owners, savers, conversations, runs and decisions.
+  "agents.owner_id": "move",
+  "agents.updated_by": "move",
+  "agent_versions.saved_by": "move",
+  "agent_conversations.user_id": "move",
+  "agent_runs.acting_user_id": "move",
+  "agent_suggestions.decided_by": "move",
+  "agent_run_tokens.acting_user_id": "move",
   // Test runs (lib/test-runs.ts): who started a run, tests it and recorded a result.
   "test_runs.tester_id": "move",
   "test_runs.created_by": "move",

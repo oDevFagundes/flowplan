@@ -35,6 +35,7 @@ export const WORKFLOW_DYNAMIC_MAIL_STEP = "workflow-dynamic-mail-099";
 export const CARD_STATES_NEW_STEP = "card-states-new-105";
 export const FEATURE_MODULES_STEP = "feature-modules-378";
 export const TEXT_LINKS_STEP = "text-links-107";
+export const AGENTS_OFF_STEP = "agents-off-124";
 
 // In the order the schema versions introduced them. A function: the
 // modules of the steps import lib/db.ts, which may still be loading.
@@ -54,7 +55,26 @@ export const dataSteps = (): DataStep[] => [
   { name: CARD_STATES_NEW_STEP, run: cardStatesNewCheck },
   { name: FEATURE_MODULES_STEP, run: modulesForExistingAccounts },
   { name: TEXT_LINKS_STEP, run: textLinksOfAllSources },
+  { name: AGENTS_OFF_STEP, run: agentsOffForExistingInstances },
 ];
+
+// Schema 124 (openspec add-agents): the agents module starts switched off on
+// an instance that already has accounts; an administrator switches it on
+// under Administration → Modules. New installations have none and keep it on.
+async function agentsOffForExistingInstances() {
+  if (!(await one("SELECT 1 FROM users LIMIT 1"))) return;
+  const stored = await one<{ value: string }>("SELECT value FROM instance_settings WHERE key='modulesOff'");
+  let off: unknown[] = [];
+  try {
+    off = stored ? (JSON.parse(stored.value) as unknown[]) : [];
+  } catch {}
+  if (!Array.isArray(off)) off = [];
+  if (off.includes("agents")) return;
+  await run(
+    "INSERT INTO instance_settings(key,value) VALUES('modulesOff',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+    JSON.stringify([...off, "agents"]),
+  );
+}
 
 // Schema 108 (#383): the links of every page and record read once
 // (lib/text-links.ts); afterwards the triggers mark what changes.

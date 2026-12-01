@@ -89,6 +89,8 @@ export async function publishPage(
   if (enabled && await inPinJournal(page)) throw new HttpError(423, PIN_JOURNAL_NOT_SHARED);
   // Workflow pages are never published, not even below a published page (#168).
   if (enabled && page.kind === "workflow") throw new HttpError(409, "Workflow-Seiten lassen sich nicht veröffentlichen oder per Link teilen.");
+  // Agent pages neither (lib/agents/).
+  if (enabled && page.kind === "agent") throw new HttpError(409, "Agenten lassen sich nicht veröffentlichen oder per Link teilen.");
   const pinned = enabled && includeChildren ? (await pinJournalPageIds(page.workspace_id)) : new Set<string>();
   const pages = includeChildren
     ? (await all<Page>(
@@ -145,7 +147,7 @@ export async function publishPage(
 // Never part of a publication, also not as a sub-page: workflow pages
 // (#168) and every page of a journal with a PIN.
 function neverPublished(p: Page, pinned: Set<string>) {
-  return pinned.has(p.id) || p.kind === "workflow";
+  return pinned.has(p.id) || p.kind === "workflow" || p.kind === "agent";
 }
 // "Neue Unterseiten automatisch veröffentlichen" (publications.auto_children):
 // the sub-pages below the published page that are not in its stored list –

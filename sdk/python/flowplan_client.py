@@ -329,7 +329,7 @@ Page = TypedDict("Page", {
     "icon": Required[str],
     "cover": Required[str],
     "cover_position": float,
-    "kind": Required[Literal["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow"]],
+    "kind": Required[Literal["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow", "agent"]],
     "position": Required[float],
     "deleted_at": Required[Optional[str]],
     "created_by": Required[str],
@@ -1171,10 +1171,10 @@ CommandProfileSettingsLevelResult = TypedDict("CommandProfileSettingsLevelResult
     "settingsLevel": Required[dict[str, Any]],
 }, total=False)
 
-# Features the caller switches off for a calmer interface. For the caller, on all devices: `hidden` lists the features (flashcards, whiteboards, notebooks, journal, dashboards, workflows, drawio, ai, views, forms, meetings, skills, testplans) whose entry points the interface leaves out – the kinds of page in "New page", entries of the "/" menu and the formatting toolbar, quick search commands, sidebar places, home widgets and view types. Only the interface: pages, records and views of a hidden kind stay visible and usable, and nothing about permissions or this API changes. null goes back to the instance's default (what new accounts start with, set by the administration). The bootstrap's `modules` carries the hidden features that apply, whether they are the caller's own choice and the instance's default, and `off` (only when there are any): features the administration switched off for the whole instance – hidden whatever the choice and refused by the server (403) in commands, routes and MCP tools.
+# Features the caller switches off for a calmer interface. For the caller, on all devices: `hidden` lists the features (flashcards, whiteboards, notebooks, journal, dashboards, workflows, drawio, ai, views, forms, meetings, skills, testplans, agents) whose entry points the interface leaves out – the kinds of page in "New page", entries of the "/" menu and the formatting toolbar, quick search commands, sidebar places, home widgets and view types. Only the interface: pages, records and views of a hidden kind stay visible and usable, and nothing about permissions or this API changes. null goes back to the instance's default (what new accounts start with, set by the administration). The bootstrap's `modules` carries the hidden features that apply, whether they are the caller's own choice and the instance's default, and `off` (only when there are any): features the administration switched off for the whole instance – hidden whatever the choice and refused by the server (403) in commands, routes and MCP tools.
 CommandProfileModules = TypedDict("CommandProfileModules", {
     "action": Required[Literal["profile.modules"]],
-    "hidden": Required[Optional[list[Literal["flashcards", "whiteboards", "notebooks", "journal", "dashboards", "workflows", "drawio", "ai", "views", "forms", "meetings", "skills", "testplans"]]]],
+    "hidden": Required[Optional[list[Literal["flashcards", "whiteboards", "notebooks", "journal", "dashboards", "workflows", "drawio", "ai", "views", "forms", "meetings", "skills", "testplans", "agents"]]]],
 }, total=False)
 
 CommandProfileModulesResult = TypedDict("CommandProfileModulesResult", {
@@ -1262,7 +1262,7 @@ CommandPageCreate = TypedDict("CommandPageCreate", {
     "workspaceId": Required[str],
     "spaceId": Required[str],
     "title": str,  # Required unless `templateId` or `starterTemplate` is given: from a template the given title wins, without one the page takes the template's name
-    "kind": Literal["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow"],  # Default: document
+    "kind": Literal["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow", "agent"],  # Default: document
     "parentId": str,  # Parent page in the same space
     "parentRowId": str,  # A record of the parent database (`parentId`): the page goes below that record and inherits its access. Needs edit rights on the record
     "databaseKind": Literal["tasks", "documents", "contacts", "empty", "flashcards"],
@@ -2081,6 +2081,83 @@ CommandSkillRestoreResult = TypedDict("CommandSkillRestoreResult", {
     "status": Required[Literal["draft", "active"]],  # As saved: draft with an API token
 }, total=False)
 
+# Create an agent page. A page of kind `agent` in a space, with the same checks as `page.create` (editors of the space). It starts as a draft owned by its creator: a handle made from the title, the whole space as context, the runtime's default model, read tools Allowed, change tools Ask first, run tools Off, only chat as its trigger. 403 while the agents module is off.
+CommandAgentCreate = TypedDict("CommandAgentCreate", {
+    "action": Required[Literal["agent.create"]],
+    "workspaceId": Required[str],
+    "spaceId": Required[str],
+    "parentId": str,
+    "title": Required[str],
+}, total=False)
+
+CommandAgentCreateResult = TypedDict("CommandAgentCreateResult", {
+    "id": Required[str],
+}, total=False)
+
+# Change an agent's setup. Editors of the agent page. Every save keeps a version. `handle` is unique among the agents of the workspace (2–40 lowercase letters, digits, hyphens) and a changed handle stays reserved for this agent for 90 days. `context` stays inside the agent's workspace. Read groups (`read`, `tests`) are only `off` or `allowed`. With an API token the agent is always saved as a draft, so an AI client cannot put instructions in front of other people; a person activates it in the browser.
+CommandAgentUpdate = TypedDict("CommandAgentUpdate", {
+    "action": Required[Literal["agent.update"]],
+    "pageId": Required[str],
+    "name": str,
+    "handle": str,
+    "description": str,
+    "instructions": str,  # Markdown
+    "context": dict[str, Any],
+    "model": Optional[str],  # A model of the runtime's GET /models; null: its default
+    "stepLimit": Union[Literal[5], Literal[10], Literal[25]],
+    "tools": dict[str, Literal["off", "ask", "allowed"]],
+    "triggers": dict[str, Any],
+    "access": dict[str, Any],
+    "baseVersion": int,  # Refused with 409 when the agent has a newer version
+}, total=False)
+
+CommandAgentUpdateResult = TypedDict("CommandAgentUpdateResult", {
+    "pageId": Required[str],
+    "version": Required[int],
+    "status": Required[Literal["draft", "active", "paused"]],
+    "handle": Required[str],
+}, total=False)
+
+# Activate an agent. Editors of the agent page, signed in in the browser; refused for API tokens.
+CommandAgentActivate = TypedDict("CommandAgentActivate", {
+    "action": Required[Literal["agent.activate"]],
+    "pageId": Required[str],
+}, total=False)
+
+CommandAgentActivateResult = TypedDict("CommandAgentActivateResult", {
+    "pageId": Required[str],
+    "version": Required[int],
+    "status": Required[Literal["draft", "active", "paused"]],
+    "handle": Required[str],
+}, total=False)
+
+# Pause an agent. Editors of the agent page. A paused agent answers only its editors and runs on no trigger.
+CommandAgentPause = TypedDict("CommandAgentPause", {
+    "action": Required[Literal["agent.pause"]],
+    "pageId": Required[str],
+}, total=False)
+
+CommandAgentPauseResult = TypedDict("CommandAgentPauseResult", {
+    "pageId": Required[str],
+    "version": Required[int],
+    "status": Required[Literal["draft", "active", "paused"]],
+    "handle": Required[str],
+}, total=False)
+
+# Restore an earlier version of an agent's setup. Saved as a new version; its context is checked again. Restoring never activates an agent; with an API token it is saved as a draft.
+CommandAgentRestoreVersion = TypedDict("CommandAgentRestoreVersion", {
+    "action": Required[Literal["agent.restoreVersion"]],
+    "pageId": Required[str],
+    "version": Required[int],
+}, total=False)
+
+CommandAgentRestoreVersionResult = TypedDict("CommandAgentRestoreVersionResult", {
+    "pageId": Required[str],
+    "version": Required[int],
+    "status": Required[Literal["draft", "active", "paused"]],
+    "handle": Required[str],
+}, total=False)
+
 # Create or change an inbound e-mail address. Workspace owners only. Mail to the address becomes a page below `pageId` (a document) or a record in it (a database). Only the listed senders (addresses or domains) get in. Without `id` a new address with a fresh token is created (at most 50 per workspace). `secret` sets a signing key for the HMAC check of the webhook ("" removes it).
 CommandInboundSave = TypedDict("CommandInboundSave", {
     "action": Required[Literal["inbound.save"]],
@@ -2258,7 +2335,7 @@ CommandHomeSaveResult = TypedDict("CommandHomeSaveResult", {
 }, total=False)
 
 # One action of the interface, as sent by POST /api/command.
-Command = Union["CommandStudySettings", "CommandStudyQueue", "CommandStudyReview", "CommandStudyReviews", "CommandStudyReminder", "CommandStudyUndo", "CommandStudyPrefs", "CommandStudyHistory", "CommandStudyParams", "CommandStudyOptimize", "CommandStudyDue", "CommandStudyStats", "CommandWorkspaceCreate", "CommandWorkspaceTheme", "CommandWorkspaceLinkRules", "CommandWorkspacePrintPresets", "CommandProfilePrint", "CommandProfilePlainLook", "CommandProfileTextMenu", "CommandProfilePageIcon", "CommandProfileExternalLinkIcon", "CommandProfileQuoteShortcut", "CommandProfileFormattingToolbar", "CommandProfileToolbarLayout", "CommandProfileMotion", "CommandProfileFullWidthPages", "CommandProfileCommentMargin", "CommandProfileWhiteboardCanvas", "CommandProfileNotificationSound", "CommandProfileStartScreen", "CommandProfileUpdateNotes", "CommandProfileSettingsLevel", "CommandProfileModules", "CommandProfileHtmlScripts", "CommandProfileHtmlScriptsClear", "CommandReleaseNotesList", "CommandSpaceCreate", "CommandSpaceUpdate", "CommandSpaceReorder", "CommandPageCreate", "CommandBlockIds", "CommandPageUpdate", "CommandE2eeAppend", "CommandPageOwner", "CommandPageReview", "CommandPageAliases", "CommandPageProperties", "CommandPagesTag", "CommandTagSave", "CommandCollectionCreate", "CommandCollectionUpdate", "CommandPropertySave", "CommandTagScope", "CommandPropertyScope", "CommandMetaUsage", "CommandPageMoveCheck", "CommandTemplateCopy", "CommandTemplateDependencies", "CommandRowRepeat", "CommandDatabaseSettings", "CommandPageMove", "CommandPageDelete", "CommandPageRestore", "CommandPagePurge", "CommandFileDelete", "CommandFilesDeleteUnused", "CommandFileRestore", "CommandFilePurge", "CommandTemplatePurge", "CommandTrashEmpty", "CommandPageDuplicate", "CommandPageFollow", "CommandPageCollapseProperties", "CommandDatabaseCollapseRecordProperties", "CommandJournalCompletedMine", "CommandSidebarState", "CommandTaskAdd", "CommandTasksSeen", "CommandFavorite", "CommandDatabaseUpdate", "CommandRowCreate", "CommandRowUpdate", "CommandRowDelete", "CommandWhiteboardToRecords", "CommandPageTasksToDatabase", "CommandPageTasksToDatabaseUndo", "CommandRowsImport", "CommandCommentCreate", "CommandCommentResolve", "CommandMemberInvite", "CommandInviteLinkCreate", "CommandInviteLinkRevoke", "CommandCalendarFeed", "CommandCalendarFeedRevoke", "CommandDashboardSave", "CommandNotebookSheetAdd", "CommandWebhookDelete", "CommandTestrunStart", "CommandTestrunRecord", "CommandSkillSave", "CommandSkillDelete", "CommandSkillRestore", "CommandInboundSave", "CommandInboundRotate", "CommandInboundDelete", "CommandIssueSyncConnect", "CommandIssueSyncDisconnect", "CommandIssueSyncMap", "CommandIssueSyncUnmap", "CommandCalendarSyncMap", "CommandCalendarSyncUnmap", "CommandCalendarSyncDisconnect", "CommandMeetingNote", "CommandNotificationWeekly", "CommandShortcutsSave", "CommandHomeSave", "CommandOther"]
+Command = Union["CommandStudySettings", "CommandStudyQueue", "CommandStudyReview", "CommandStudyReviews", "CommandStudyReminder", "CommandStudyUndo", "CommandStudyPrefs", "CommandStudyHistory", "CommandStudyParams", "CommandStudyOptimize", "CommandStudyDue", "CommandStudyStats", "CommandWorkspaceCreate", "CommandWorkspaceTheme", "CommandWorkspaceLinkRules", "CommandWorkspacePrintPresets", "CommandProfilePrint", "CommandProfilePlainLook", "CommandProfileTextMenu", "CommandProfilePageIcon", "CommandProfileExternalLinkIcon", "CommandProfileQuoteShortcut", "CommandProfileFormattingToolbar", "CommandProfileToolbarLayout", "CommandProfileMotion", "CommandProfileFullWidthPages", "CommandProfileCommentMargin", "CommandProfileWhiteboardCanvas", "CommandProfileNotificationSound", "CommandProfileStartScreen", "CommandProfileUpdateNotes", "CommandProfileSettingsLevel", "CommandProfileModules", "CommandProfileHtmlScripts", "CommandProfileHtmlScriptsClear", "CommandReleaseNotesList", "CommandSpaceCreate", "CommandSpaceUpdate", "CommandSpaceReorder", "CommandPageCreate", "CommandBlockIds", "CommandPageUpdate", "CommandE2eeAppend", "CommandPageOwner", "CommandPageReview", "CommandPageAliases", "CommandPageProperties", "CommandPagesTag", "CommandTagSave", "CommandCollectionCreate", "CommandCollectionUpdate", "CommandPropertySave", "CommandTagScope", "CommandPropertyScope", "CommandMetaUsage", "CommandPageMoveCheck", "CommandTemplateCopy", "CommandTemplateDependencies", "CommandRowRepeat", "CommandDatabaseSettings", "CommandPageMove", "CommandPageDelete", "CommandPageRestore", "CommandPagePurge", "CommandFileDelete", "CommandFilesDeleteUnused", "CommandFileRestore", "CommandFilePurge", "CommandTemplatePurge", "CommandTrashEmpty", "CommandPageDuplicate", "CommandPageFollow", "CommandPageCollapseProperties", "CommandDatabaseCollapseRecordProperties", "CommandJournalCompletedMine", "CommandSidebarState", "CommandTaskAdd", "CommandTasksSeen", "CommandFavorite", "CommandDatabaseUpdate", "CommandRowCreate", "CommandRowUpdate", "CommandRowDelete", "CommandWhiteboardToRecords", "CommandPageTasksToDatabase", "CommandPageTasksToDatabaseUndo", "CommandRowsImport", "CommandCommentCreate", "CommandCommentResolve", "CommandMemberInvite", "CommandInviteLinkCreate", "CommandInviteLinkRevoke", "CommandCalendarFeed", "CommandCalendarFeedRevoke", "CommandDashboardSave", "CommandNotebookSheetAdd", "CommandWebhookDelete", "CommandTestrunStart", "CommandTestrunRecord", "CommandSkillSave", "CommandSkillDelete", "CommandSkillRestore", "CommandAgentCreate", "CommandAgentUpdate", "CommandAgentActivate", "CommandAgentPause", "CommandAgentRestoreVersion", "CommandInboundSave", "CommandInboundRotate", "CommandInboundDelete", "CommandIssueSyncConnect", "CommandIssueSyncDisconnect", "CommandIssueSyncMap", "CommandIssueSyncUnmap", "CommandCalendarSyncMap", "CommandCalendarSyncUnmap", "CommandCalendarSyncDisconnect", "CommandMeetingNote", "CommandNotificationWeekly", "CommandShortcutsSave", "CommandHomeSave", "CommandOther"]
 
 # ---- Parameters of the operations ----
 

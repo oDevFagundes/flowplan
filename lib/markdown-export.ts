@@ -157,10 +157,12 @@ async function collect(user: Identity, options: MarkdownExportOptions) {
     throw new HttpError(400, "Unterseiten sind nur im ZIP-Export verfügbar.");
   if (options.rowId && (root?.kind !== "database" || options.includeSubpages))
     throw new HttpError(400, "Nur ein Eintrag einer Datenbank.");
+  // Agent pages (lib/agents/) have no content to export: left out.
+  if (root?.kind === "agent") throw new HttpError(409, "Agenten lassen sich nicht als Markdown exportieren.");
   const visible = await filterAsync(await all<Page>(
     "SELECT * FROM pages WHERE workspace_id=? AND deleted_at IS NULL ORDER BY position,id",
     workspaceId,
-  ), async (page) => !locked.has(page.id) && (!scope || scope.has(page.space_id)) && await pageRole(user, page));
+  ), async (page) => page.kind !== "agent" && !locked.has(page.id) && (!scope || scope.has(page.space_id)) && await pageRole(user, page));
   // Top-level pages: the one page, or all the person may read in the space.
   const roots = space ? visible.filter((page) => page.space_id === space.id && !page.parent_id) : [root!];
   const selected: Page[] = [...roots],

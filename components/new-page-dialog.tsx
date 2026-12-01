@@ -9,6 +9,7 @@ import { useEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
 import {
   FileText,
   FlowArrow,
+  Robot,
   Folder,
   Gauge,
   Notebook,
@@ -153,6 +154,7 @@ export function NewPageDialog({
     ...(boot.workspace.guest
       ? []
       : [{ id: "workflow" as const, icon: FlowArrow, label: t("Workflow", "Workflow"), description: t("Abläufe automatisch: wenn etwas passiert, dann …", "Automatic flows: when something happens, then …") }]),
+    { id: "agent" as const, icon: Robot, label: t("Agent", "Agent"), description: t("Ein KI-Assistent mit Anweisungen, Kontext und Werkzeugen", "An AI assistant with instructions, context and tools") },
     {
       id: "template",
       icon: SquaresFour,

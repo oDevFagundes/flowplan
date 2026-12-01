@@ -30,7 +30,7 @@ const tokens: Record<string, Identity> = {
 
 let seq = 0;
 const rpc = async (user: Identity, method: string, params: Record<string, unknown> = {}) =>
-  ((await handleMcpMessage(user, { jsonrpc: "2.0", id: ++seq, method, params })) as { result: Record<string, unknown> }).result;
+  ((await handleMcpMessage(user, { jsonrpc: "2.0", id: ++seq, method, params })) as unknown as { result: Record<string, unknown> }).result;
 
 async function capture() {
   const out: Record<string, unknown> = {};

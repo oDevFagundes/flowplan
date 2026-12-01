@@ -18,6 +18,7 @@ const exact: Record<string, string> = {
   "Formulare sind auf dieser Instanz ausgeschaltet.": "Forms are switched off on this instance.",
   "Besprechungen sind auf dieser Instanz ausgeschaltet.": "Meetings are switched off on this instance.",
   "Skills sind auf dieser Instanz ausgeschaltet.": "Skills are switched off on this instance.",
+  "Agenten sind auf dieser Instanz ausgeschaltet.": "Agents are switched off on this instance.",
   "Testpläne sind auf dieser Instanz ausgeschaltet.": "Test plans are switched off on this instance.",
   // Test runs (lib/test-runs.ts).
   "Die Anforderungen müssen eine Datenbank in diesem Arbeitsbereich sein.": "The requirements must be a database in this workspace.",
@@ -1658,12 +1659,36 @@ const exact: Record<string, string> = {
   "Eine Vorlage gehört zum Bereich ihrer Seite oder zum ganzen Arbeitsbereich.": "A template belongs to its page's space or to the whole workspace.",
   "Keine Checkliste „Erste Schritte“ in diesem Arbeitsbereich.": "No “Getting started” checklist in this workspace.",
   "Kein Beispielbereich vorhanden.": "There is no sample space.",
+  // Agents (lib/agents/).
+  "Agent nicht gefunden.": "Agent not found.",
+  "Ein Handle hat 2–40 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche.": "A handle has 2–40 characters: lowercase letters, digits and hyphens.",
+  "Das Schrittlimit ist 5, 10 oder 25.": "The step limit is 5, 10 or 25.",
+  "Der Kontext eines Agenten muss in seinem Arbeitsbereich liegen.": "An agent's context must lie in its workspace.",
+  "Wähle mindestens eine Seite für den Kontext.": "Choose at least one page for the context.",
+  "Lese-Werkzeuge sind nur aus oder erlaubt.": "Read tools are only off or allowed.",
+  "Der Agent wurde inzwischen geändert. Lade ihn neu.": "The agent was changed meanwhile. Reload it.",
+  "Einen Agenten aktiviert nur eine Person im Browser.": "Only a person in the browser can activate an agent.",
+  "Dieser Agent liegt im Papierkorb.": "This agent is in the trash.",
+  "Dieser Agent ist nicht aktiv.": "This agent is not active.",
+  "Diesen Agenten dürfen nur Bearbeiter des Bereichs nutzen.": "Only editors of the space may use this agent.",
+  "Diesen Agenten dürfen nur ausgewählte Personen nutzen.": "Only selected people may use this agent.",
+  "Agenten lassen sich nicht als Vorlage speichern.": "Agents cannot be saved as templates.",
+  "Agenten lassen sich nicht als Markdown exportieren.": "Agents cannot be exported as Markdown.",
+  "Agenten lassen sich nicht veröffentlichen oder per Link teilen.": "Agents cannot be published or shared by link.",
+  "Versionen eines Agenten stellst du in seinem Setup wieder her.": "Restore an agent's versions in its Setup.",
+  "Agenten sind gerade nicht erreichbar. Versuche es später noch einmal.": "Agents are unavailable, try again later.",
+  "Gerade laufen zu viele Agenten. Versuche es gleich noch einmal.": "Too many agents are running right now. Try again shortly.",
+  "Der Agent konnte nicht gestartet werden.": "The agent could not be started.",
 };
 const patterns: [RegExp, string][] = [
   // Skills (lib/skills.ts).
   [/^Einen Skill „(.+)“ gibt es in diesem Arbeitsbereich schon\.$/, "A skill “$1” already exists in this workspace."],
   [/^Das Argument „(.+)“ fehlt\.$/, "The argument “$1” is missing."],
   [/^Das Argument „(.+)“ steht zweimal da\.$/, "The argument “$1” is listed twice."],
+  // Agents (lib/agents/store.ts).
+  [/^Der Handle @(.+) gehört schon dem Agenten „(.+)“\.$/, "The handle @$1 already belongs to the agent “$2”."],
+  [/^Der Handle @(.+) wurde bis vor Kurzem vom Agenten „(.+)“ verwendet\.$/, "The handle @$1 was used by the agent “$2” until recently."],
+  [/^Das Modell (.*) wird von personal-agents nicht angeboten\.$/, "The model $1 is not offered by personal-agents."],
   // The instance's AI quota for administrators (lib/ai/quota.ts instanceAlertText).
   [/^Das KI-Kontingent der Instanz für heute ist zu (\d+) % verbraucht\.$/, "$1 % of the instance's AI quota for today is used."],
   [/^Das KI-Kontingent der Instanz für heute ist aufgebraucht – bis (.+) ist KI über den Anbieter der Instanz gesperrt\.$/, "The instance's AI quota for today is used up – AI through the instance's provider is blocked until $1."],

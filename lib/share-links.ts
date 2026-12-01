@@ -37,6 +37,7 @@ export async function manageShareLink(
   // A journal behind a PIN is shared only by someone who has entered it.
   await requireUnlocked(user, root);
   if (input.action !== "share.revoke" && root.kind === "workflow") throw new HttpError(409, "Workflow-Seiten lassen sich nicht veröffentlichen oder per Link teilen.");
+  if (input.action !== "share.revoke" && root.kind === "agent") throw new HttpError(409, "Agenten lassen sich nicht veröffentlichen oder per Link teilen.");
   if (input.action === "share.revoke") {
     const token = z.string().uuid().parse(input.token);
     if ((await run("DELETE FROM share_links WHERE token=? AND root_id=?", token, pageId)).changes) await dropLiveProjections([token]);
@@ -103,6 +104,6 @@ export async function manageShareLink(
   );
   // Workflow pages are never shared by link (#168).
   for (const page of pages)
-    if ((page as { kind?: string }).kind !== "workflow") await run("INSERT INTO share_link_pages VALUES(?,?)", token, page.id);
+    if ((page as { kind?: string }).kind !== "workflow" && (page as { kind?: string }).kind !== "agent") await run("INSERT INTO share_link_pages VALUES(?,?)", token, page.id);
   return { token };
 }

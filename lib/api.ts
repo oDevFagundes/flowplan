@@ -710,6 +710,22 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
       workflow: await workflowState(user, pid),
       html: "",
     };
+  // Agent pages (lib/agents/store.ts): their setup and whether this person
+  // may use them; never shared by link or published.
+  if (p.kind === "agent")
+    return {
+      page: p,
+      images: [],
+      publication: null,
+      shareLinks: [],
+      role,
+      comments,
+      snapshots,
+      present,
+      backlinks,
+      agent: await agentView(user, p),
+      html: "",
+    };
   if (p.kind === "notebook")
     return {
       page: p,
@@ -941,6 +957,9 @@ async function runCommand(
   // Features switched off for the instance (#386, lib/instance-modules.ts):
   // their commands are refused, whoever sends them.
   await refuseOffCommand(action);
+  // A new agent is a new page of kind "agent" (lib/agents/store.ts): the
+  // same checks as any page, its setup made with it.
+  if (action === "agent.create") b.kind = "agent";
   // Fitting FSRS parameters takes up to half a minute (#344): never inside
   // a transaction – it reads, and stores its result in one of its own.
   if (action === "study.optimize" && !withinTransaction) return await studyOptimize(user, b);
@@ -1633,6 +1652,7 @@ async function runCommand(
         );
         break;
       }
+      case "agent.create":
       case "page.create": {
         await requireMember(user, wid(), "editor");
         const sid = uuid.parse(b.spaceId),
@@ -1664,7 +1684,7 @@ async function runCommand(
         const kind =
           savedTemplate?.kind ||
           z
-            .enum(["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow"])
+            .enum(["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow", "agent"])
             .parse(b.kind || "document");
         // Workflows (#168): not when switched off on the instance; no kind
         // switched off for the instance (#386).
@@ -2486,6 +2506,8 @@ async function runCommand(
         if (!s) throw new HttpError(404, "Version nicht gefunden.");
         const appearance = await snapshotAppearance(p.id, s.appearance);
         if (appearance) await applyAppearance(p.id, appearance);
+        // An agent's versions are its setup's (agent.restoreVersion).
+        if (p.kind === "agent") throw new HttpError(409, "Versionen eines Agenten stellst du in seinem Setup wieder her.");
         if (p.kind === "workflow") {
           // Back into the draft, never the active version (#168).
           if (!s.state) throw new HttpError(400, "Version ohne Inhalt.");
@@ -4010,6 +4032,8 @@ async function runCommand(
         // Workflows start from the gallery's templates (lib/workflows/templates.ts)
         // or an export (lib/workflows/portable.ts), not from saved page templates.
         if (p.kind === "workflow") throw new HttpError(409, "Workflow-Seiten lassen sich noch nicht als Vorlage speichern.");
+        // Agents are copied with "Duplicate", not kept as templates.
+        if (p.kind === "agent") throw new HttpError(409, "Agenten lassen sich nicht als Vorlage speichern.");
         const payload =
           p.kind === "database"
             ? JSON.stringify({
@@ -4245,6 +4269,19 @@ async function runCommand(
       case "skill.restore":
         result = await restoreSkillVersion(user, b);
         break;
+      // Agents (lib/agents/store.ts): editors of the agent page.
+      case "agent.update":
+        result = await updateAgent(user, b);
+        break;
+      case "agent.activate":
+        result = await activateAgent(user, b);
+        break;
+      case "agent.pause":
+        result = await pauseAgent(user, b);
+        break;
+      case "agent.restoreVersion":
+        result = await restoreAgentVersion(user, b);
+        break;
       // E-mail inbound capture, by workspace owners (lib/inbound-mail.ts).
       case "inbound.save":
         result = await saveInboundAddress(user, b);
@@ -4363,7 +4400,7 @@ async function runCommand(
       await pageChangedEvent(b.pageId, user.id, ["title"]);
     // Whoever creates a page follows it.
     const createdId = (result as { id?: unknown } | null)?.id;
-    if (action === "page.create" && typeof createdId === "string" && !user.apiScope)
+    if ((action === "page.create" || action === "agent.create") && typeof createdId === "string" && !user.apiScope)
       await setFollowing(user, createdId, true);
     if (
       ![
@@ -4555,7 +4592,7 @@ async function commandWebhooks(action: string, b: Record<string, unknown>, resul
   const capturedRow = (result as { rowId?: unknown } | null)?.rowId;
   if ((action === "page.fromShare" || action === "capture.record") && typeof capturedRow === "string")
     return await commandWebhooks("row.create", b, { id: capturedRow }, actor);
-  if ((action === "page.create" || action === "page.fromShare") && typeof created === "string") {
+  if ((action === "page.create" || action === "agent.create" || action === "page.fromShare") && typeof created === "string") {
     const page = await one<{ workspace_id: string; title: string; kind: string; parent_id: string | null }>(
       "SELECT workspace_id,title,kind,parent_id FROM pages WHERE id=?",
       created,
@@ -4638,6 +4675,7 @@ import { createCalendarFeed, revokeCalendarFeed } from "./calendar-feed";
 import { createApiToken, revokeApiToken } from "./api-tokens";
 import { deleteWebhook, emitWebhook, mentionWebhook } from "./webhooks";
 import { deleteSkill, restoreSkillVersion, saveSkill } from "./skills";
+import { activateAgent, agentView, pauseAgent, restoreAgentVersion, updateAgent } from "./agents/store";
 import { addSsoMapping, deleteSsoMapping } from "./sso-mappings";
 import { dispatchMail, mailConfig, queueInviteMail } from "./mail";
 import { documentChanged, documentKey, publishDocumentUpdate, threadsChanged } from "./document-live";
