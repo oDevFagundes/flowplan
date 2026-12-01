@@ -8,7 +8,7 @@
 // exactly their rights: reads go through requirePage, the journal lock and
 // record access; writes go through command() like an edit in the browser
 // (versions, notifications, webhooks). Read tokens only get read tools.
-import { moduleOff } from "../instance-modules";
+import { kindModule, moduleOff, requireModule } from "../instance-modules";
 import { randomBytes } from "node:crypto";
 import { isFormattedText } from "../inline-markdown";
 import { aliasList } from "../aliases";
@@ -50,6 +50,8 @@ import { cleanOptions } from "../option-renames";
 import { readableDatabase, stripHiddenCells } from "../field-access";
 import { ensureRowDocument, requireRow } from "../row-documents";
 import type { Field, Identity, Page, Row, Space, View } from "../types";
+import type { ToolGroup } from "../agents/types";
+import { requireAiRead } from "../ai/access";
 import { filterAsync, flatMapAsync, mapAsync } from "../each-async";
 import { workflowTools } from "../workflows/mcp-tools";
 import { offThread } from "../worker-pool";
@@ -80,7 +82,21 @@ export type Tool = {
   // Answers with content other people wrote (or that came from outside):
   // marked as such, see thirdPartyAnswer.
   thirdParty?: boolean;
+  // The tool group an agent's setup switches (lib/agents/types.ts); null:
+  // never offered to agents (openspec add-agents design §2).
+  group: ToolGroup | null;
   run: (user: Identity, args: never) => unknown;
+  // Change tools: what the call would do, checked like the call itself,
+  // without changing anything – for Ask-first suggestions.
+  preview?: (user: Identity, args: never) => Promise<ToolPreview>;
+};
+// One change an agent suggests, as the person will see it (the shape of AI
+// actions' previews, lib/ai/actions.ts). `target` is what applying checks
+// again: the page, the record and the version or revision it saw.
+export type ToolPreview = {
+  summary: string;
+  target: { pageId: string; rowId?: string; version?: number; revision?: string };
+  view: { target: string; title?: string; markdown?: string; cells?: { name: string; value: string }[] };
 };
 
 // Content in an answer is written by other people – members, guests, a
@@ -1083,6 +1099,151 @@ async function manageableSkills(user: Identity, args: { workspaceId: string }) {
     groups: settings.groups.map((g) => ({ access: g.id, name: g.name, workspace: g.workspace, directory: g.directory })),
   };
 }
+// ---- Previews: what a change tool would do (openspec add-agents §2) ----
+// Each checks what the call checks – rights, the journal lock, field
+// permissions, locked pages – plus "locked for AI", and changes nothing:
+// no version, record, page, comment or notification.
+
+const cellView = (fields: Field[], cells: Record<string, unknown>) =>
+  Object.entries(cells).map(([key, value]) => ({ name: fields.find((f) => f.id === key)?.name ?? key, value: cellText(value) }));
+
+async function previewCreatePage(
+  user: Identity,
+  args: { workspaceId: string; spaceId: string; parentId?: string; parentRowId?: string; title: string; kind?: string; markdown?: string },
+): Promise<ToolPreview> {
+  const kind = args.kind || "document";
+  if (args.markdown && kind !== "document") throw new HttpError(400, "Inhalt nur für Dokumente.");
+  await requireMember(user, args.workspaceId, "editor");
+  const space = await one<Space>("SELECT * FROM spaces WHERE id=? AND workspace_id=?", args.spaceId, args.workspaceId);
+  if (!space || !["editor", "owner"].includes((await spaceRole(user, space)) || "")) throw new HttpError(403, "Kein Zugriff auf Bereich.");
+  if (args.parentRowId && !args.parentId) throw new HttpError(400, "Die Datenbank des Eintrags fehlt.");
+  let where = space.name;
+  if (args.parentId) {
+    const parent = await requirePage(user, args.parentId, true);
+    await requireUnlocked(user, parent);
+    if (parent.space_id !== args.spaceId) throw new HttpError(400, "Übergeordnete Seite liegt in anderem Bereich.");
+    await requireAiRead(user, parent.id, args.parentRowId ?? null);
+    where = parent.title;
+  }
+  await requireModule(kindModule(kind));
+  return {
+    summary: `Create ${kind === "document" ? "page" : kind} “${args.title}” in “${where}”`,
+    target: { pageId: args.parentId ?? args.spaceId },
+    view: { target: where, title: args.title, ...(args.markdown ? { markdown: args.markdown } : {}) },
+  };
+}
+
+async function previewAppendToPage(user: Identity, args: { pageId: string; markdown: string }): Promise<ToolPreview> {
+  const page = await requirePage(user, args.pageId, true);
+  await requireUnlocked(user, page);
+  if (page.kind !== "document") throw new HttpError(400, "Kein Dokument.");
+  await requireAiRead(user, page.id);
+  return { summary: `Append text to “${page.title}”`, target: { pageId: page.id }, view: { target: page.title, markdown: args.markdown } };
+}
+
+async function previewUpdatePage(
+  user: Identity,
+  args: { pageId: string; title?: string; icon?: string; markdown?: string; mode?: "replace" | "append"; section?: string; occurrence?: number; revision?: string },
+): Promise<ToolPreview> {
+  if (args.markdown === undefined && args.title === undefined && args.icon === undefined)
+    throw new HttpError(400, "Nothing to change: pass title, icon or markdown.");
+  if (args.markdown === undefined && (args.section !== undefined || args.mode !== undefined)) throw new HttpError(400, "section and mode need markdown.");
+  if (args.section !== undefined && args.mode === "append") throw new HttpError(400, 'section replaces one section; leave out mode "append".');
+  const page = await changeable(user, args.pageId);
+  await requireAiRead(user, page.id);
+  const isDocument = page.kind === "document";
+  if (!isDocument && (args.markdown !== undefined || args.revision !== undefined))
+    throw new HttpError(400, `update_page changes the text of documents only; for this ${page.kind} pass only title and/or icon (records: update_record).`);
+  const stored = isDocument ? await storedDocument(page.id) : null;
+  const revision = stored ? revisionOf(page, stored) : undefined;
+  if (stored && args.revision !== undefined && args.revision !== revision) throw staleRevision();
+  // The section must exist (and be unique): worked out, not written.
+  if (stored && args.markdown !== undefined && args.section !== undefined)
+    documentRewrite(stored.state, stored.html, (doc) => replaceSection(doc, htmlNode(mcpMarkdownToHtml(args.markdown!)), args.section!, args.occurrence));
+  const what = [
+    args.title !== undefined && args.title !== page.title ? `rename to “${args.title}”` : "",
+    args.icon !== undefined ? "change the icon" : "",
+    args.markdown !== undefined ? (args.section !== undefined ? `replace section “${args.section}”` : args.mode === "append" ? "append text" : "replace the text") : "",
+  ].filter(Boolean);
+  return {
+    summary: `Update “${page.title}”: ${what.join(", ") || "no change"}`,
+    target: { pageId: page.id, ...(revision ? { revision } : {}) },
+    view: { target: page.title, ...(args.title !== undefined ? { title: args.title } : {}), ...(args.markdown !== undefined ? { markdown: args.markdown } : {}) },
+  };
+}
+
+async function previewCreateRecord(user: Identity, args: { databaseId: string; properties: Record<string, unknown>; document?: string }): Promise<ToolPreview> {
+  const page = await requirePage(user, args.databaseId, true);
+  await requireUnlocked(user, page);
+  if (page.kind !== "database") throw new HttpError(400, "Keine Datenbank.");
+  await requireAiRead(user, page.id);
+  const fields = (await readableDatabase(user, page, await database(page.id))).fields;
+  const cells = await cellPatch(user, page, fields, args.properties);
+  const cellsShown = cellView(fields, cells);
+  const title = cellsShown.find((c) => c.value)?.value;
+  return {
+    summary: `Create a record${title ? ` “${title}”` : ""} in “${page.title}”`,
+    target: { pageId: page.id },
+    view: { target: page.title, cells: cellsShown, ...(args.document !== undefined ? { markdown: args.document } : {}) },
+  };
+}
+
+async function previewUpdateRecord(
+  user: Identity,
+  args: { databaseId: string; recordId: string; properties?: Record<string, unknown>; version?: number; document?: string; documentMode?: "append" | "replace" },
+): Promise<ToolPreview> {
+  if (args.properties === undefined && args.document === undefined) throw new HttpError(400, "Nothing to change: pass properties or document.");
+  const { page, row } = await requireRow(user, args.databaseId, args.recordId, true);
+  await requireUnlocked(user, page);
+  await requireAiRead(user, page.id, row.id);
+  const fields = (await readableDatabase(user, page, await database(page.id))).fields;
+  let cellsShown: { name: string; value: string }[] | undefined;
+  if (args.properties !== undefined) {
+    const before = typeof row.cells === "string" ? (JSON.parse(row.cells) as Record<string, unknown>) : (row.cells as Record<string, unknown>);
+    cellsShown = cellView(fields, await cellPatch(user, page, fields, args.properties, before));
+  }
+  return {
+    summary: `Update a record in “${page.title}”${cellsShown?.length ? `: ${cellsShown.map((c) => c.name).join(", ")}` : ""}`,
+    target: { pageId: page.id, rowId: row.id, version: args.version ?? row.version },
+    view: { target: page.title, ...(cellsShown ? { cells: cellsShown } : {}), ...(args.document !== undefined ? { markdown: args.document } : {}) },
+  };
+}
+
+// ---- Comments (openspec add-agents task 2.3) ----
+
+export const COMMENT_MAX = 5000;
+async function commentTarget(user: Identity, args: { pageId: string; recordId?: string }) {
+  const page = await requirePage(user, args.pageId);
+  await requireUnlocked(user, page);
+  if (args.recordId) {
+    if (page.kind !== "database") throw new HttpError(400, "Keine Datenbank.");
+    await requireRow(user, page.id, args.recordId);
+  }
+  return page;
+}
+async function previewComment(user: Identity, args: { pageId: string; recordId?: string; markdown: string }): Promise<ToolPreview> {
+  const page = await commentTarget(user, args);
+  await requireAiRead(user, page.id, args.recordId ?? null);
+  return {
+    summary: `Comment on “${page.title}”${args.recordId ? " (a record)" : ""}`,
+    target: { pageId: page.id, ...(args.recordId ? { rowId: args.recordId } : {}) },
+    view: { target: page.title, markdown: args.markdown },
+  };
+}
+async function addComment(user: Identity, args: { pageId: string; recordId?: string; markdown: string }) {
+  const page = await commentTarget(user, args);
+  const body = args.markdown.trim();
+  await command(user, { action: "comment.create", pageId: page.id, ...(args.recordId ? { rowId: args.recordId } : {}), body });
+  const created = await one<{ id: string }>(
+    "SELECT id FROM comments WHERE page_id=? AND author_id=? AND body=? AND row_id IS NOT DISTINCT FROM ? ORDER BY created_at DESC LIMIT 1",
+    page.id,
+    user.id,
+    body,
+    args.recordId ?? null,
+  );
+  return { ok: true, commentId: created?.id ?? null, pageId: page.id, ...(args.recordId ? { recordId: args.recordId } : {}), url: args.recordId ? `${pageLink(page.id)}&row=${args.recordId}` : pageLink(page.id) };
+}
+
 export const tools: Tool[] = [
   {
     name: "list_workspaces",
@@ -1091,6 +1252,7 @@ export const tools: Tool[] = [
       "Lists the Flowplan workspaces you are a member of, with your role and the spaces you can see. Start here to find workspace and space IDs.",
     input: z.object({}),
     write: false,
+    group: "read",
     run: async (user) => ({ workspaces: await workspaces(user) }),
   },
   {
@@ -1100,6 +1262,7 @@ export const tools: Tool[] = [
       "Lists the skills you may use: instructions for AI assistants that the owners of your Flowplan workspaces wrote (how to review, write, plan …). Each has a name, a description of when to use it and its arguments. When a task matches a skill's description, load it with get_skill and follow it.",
     input: z.object({}),
     write: false,
+    group: "read",
     run: async (user) => ({ skills: await skillList(user) }),
   },
   {
@@ -1112,6 +1275,7 @@ export const tools: Tool[] = [
       arguments: z.record(z.string(), z.string().max(10_000)).optional().describe("Values of the skill's arguments"),
     }),
     write: false,
+    group: "read",
     run: getSkill as Tool["run"],
   },
   {
@@ -1121,6 +1285,7 @@ export const tools: Tool[] = [
       "For one workspace: the skills you may change (drafts included) with their full text, and what you may choose for save_skill – the workspaces you own, and people and groups as `access` entries. Workspace owners and administrators only; others get empty lists.",
     input: z.object({ workspaceId: id("Workspace ID") }),
     write: false,
+    group: null,
     thirdParty: true,
     run: manageableSkills as Tool["run"],
   },
@@ -1143,6 +1308,7 @@ export const tools: Tool[] = [
       access: z.array(z.string().max(200)).max(200).optional().describe("Who may use it: `access` entries from list_manageable_skills; empty: everyone in those workspaces"),
     }),
     write: true,
+    group: null,
     run: saveSkillTool as Tool["run"],
   },
   {
@@ -1151,6 +1317,7 @@ export const tools: Tool[] = [
     description: "Deletes a skill you manage, with its versions. AI assistants no longer get it. Cannot be undone.",
     input: z.object({ skillId: id("Skill ID") }),
     write: true,
+    group: null,
     destructive: true,
     run: deleteSkillTool as Tool["run"],
   },
@@ -1165,6 +1332,7 @@ export const tools: Tool[] = [
       parentId: id("Only direct sub-pages of this page").optional(),
     }),
     write: false,
+    group: "read",
     thirdParty: true,
     run: listPages as Tool["run"],
   },
@@ -1177,6 +1345,7 @@ export const tools: Tool[] = [
       .object({ spaceId: id("Space ID from list_workspaces").optional(), workspaceId: id("Workspace ID: all shelves of its library").optional() })
       .refine((a) => !!a.spaceId || !!a.workspaceId, { message: "spaceId or workspaceId is required" }),
     write: false,
+    group: "read",
     thirdParty: true,
     run: (async (user: Identity, args: { spaceId?: string; workspaceId?: string }) =>
       args.spaceId ? await spaceLibrary(user, args.spaceId) : await libraryOverview(user, args.workspaceId!)) as Tool["run"],
@@ -1191,6 +1360,7 @@ export const tools: Tool[] = [
       query: z.string().min(1).max(500).describe("Search words and filters"),
     }),
     write: false,
+    group: "read",
     thirdParty: true,
     run: (async (user: Identity, args: { workspaceId: string; query: string }) => await searchLibrary(user, args.workspaceId, args.query)) as Tool["run"],
   },
@@ -1206,6 +1376,7 @@ export const tools: Tool[] = [
       spaceId: id("Only in this space").optional(),
     }),
     write: false,
+    group: "read",
     thirdParty: true,
     run: search as Tool["run"],
   },
@@ -1216,6 +1387,7 @@ export const tools: Tool[] = [
       "The saved collections of a workspace (own ones and those shared with the workspace) with their query in the search language: words, #tag, -#tag, Property:value, OR, NOT, parentheses, created_by:, updated_by:, created:/updated: (-7d, this-week, 2026-03 …), type:, in:, title:.",
     input: z.object({ workspaceId: id("Workspace ID") }),
     write: false,
+    group: "read",
     run: collections as Tool["run"],
   },
   {
@@ -1229,6 +1401,7 @@ export const tools: Tool[] = [
       offset: z.number().int().min(0).optional().describe("Skip this many results (nextOffset of the previous call)"),
     }),
     write: false,
+    group: "read",
     thirdParty: true,
     run: collectionResults as Tool["run"],
   },
@@ -1246,6 +1419,7 @@ export const tools: Tool[] = [
       shared: z.boolean().optional().describe("Share with all members of the workspace"),
     }),
     write: true,
+    group: null,
     run: saveCollection as Tool["run"],
   },
   {
@@ -1254,6 +1428,7 @@ export const tools: Tool[] = [
     description: "Moves a collection to the trash (its creator; workspace owners for shared ones).",
     input: z.object({ collectionId: id("Collection ID") }),
     write: true,
+    group: null,
     run: removeCollection as Tool["run"],
   },
   {
@@ -1263,6 +1438,7 @@ export const tools: Tool[] = [
       "Returns a page as Markdown: documents with their text, databases with their records and properties. A second text block (JSON) gives for documents the `revision` to pass to update_page, the headings (update_page `section`) and the tasks with index and key (set_task).",
     input: z.object({ pageId: id("Page ID") }),
     write: false,
+    group: "read",
     thirdParty: true,
     run: readPage as Tool["run"],
   },
@@ -1279,6 +1455,7 @@ export const tools: Tool[] = [
       offset: z.number().int().min(0).max(100000).optional(),
     }),
     write: false,
+    group: "read",
     thirdParty: true,
     // In a worker thread when one is free (#383 wave 3): it only reads.
     run: ((user: Identity, args: Parameters<typeof queryDatabase>[1]) =>
@@ -1291,6 +1468,7 @@ export const tools: Tool[] = [
       "Returns one database record with all properties and its record document (the page-like text of the record) as Markdown. Write the document with create_record or update_record (`document`), not with a separate page.",
     input: z.object({ databaseId: id("Page ID of the database"), recordId: id("Record ID") }),
     write: false,
+    group: "read",
     thirdParty: true,
     run: getRecord as Tool["run"],
   },
@@ -1304,6 +1482,7 @@ export const tools: Tool[] = [
       includeDone: z.boolean().optional().describe("Also completed tasks"),
     }),
     write: false,
+    group: "read",
     thirdParty: true,
     run: tasks as Tool["run"],
   },
@@ -1317,6 +1496,7 @@ export const tools: Tool[] = [
       timeZone: z.string().max(100).optional().describe("IANA time zone, e.g. Europe/Berlin"),
     }),
     write: false,
+    group: null,
     thirdParty: true,
     run: (async (user: Identity, args: { workspaceId: string; timeZone?: string }) => {
       await requireMember(user, args.workspaceId);
@@ -1332,6 +1512,7 @@ export const tools: Tool[] = [
       "The runs of a test plan (a database of test cases), newest first: name, build, environment, tester, state (active or completed), when it started and completed, the count of passed, failed, blocked, skipped and not run cases, and the pass rate (passed ÷ (passed + failed + blocked), in percent, null when none of those).",
     input: z.object({ pageId: id("Page ID of the test plan") }),
     write: false,
+    group: "tests",
     thirdParty: true,
     run: (async (user: Identity, args: { pageId: string }) => ({ ...(await testRunList(user, args.pageId)), link: pageLink(args.pageId) })) as Tool["run"],
   },
@@ -1346,6 +1527,7 @@ export const tools: Tool[] = [
       cases: z.boolean().optional().describe("Include every case of the run"),
     }),
     write: false,
+    group: "tests",
     thirdParty: true,
     run: (async (user: Identity, args: { pageId: string; runId: string; cases?: boolean }) => {
       const detail = await testRunDetail(user, args.pageId, args.runId);
@@ -1361,6 +1543,7 @@ export const tools: Tool[] = [
       "The test cases of a test plan that you may read, for writing or checking automated tests: each with its case ID (e.g. TC-12 – name it in the automated test so its result reaches the case), title, suite, priority, pre-conditions, steps, expected output, requirement link, how it is tested (manual, automated or both), its Automation ID and its last result. prefix is the plan's case ID prefix. To set up a project that reports to this plan, see get_test_automation_guide.",
     input: z.object({ pageId: id("Page ID of the test plan") }),
     write: false,
+    group: "tests",
     thirdParty: true,
     run: (async (user: Identity, args: { pageId: string }) => ({ ...(await testCaseList(user, args.pageId)), link: pageLink(args.pageId) })) as Tool["run"],
   },
@@ -1374,6 +1557,7 @@ export const tools: Tool[] = [
       report: z.string().min(1).max(2_000_000).describe("The report's text: JUnit XML or JSON"),
     }),
     write: false,
+    group: "tests",
     thirdParty: true,
     run: (async (user: Identity, args: { pageId: string; report: string }) => ({ ...(await checkTestLink(user, args.pageId, parseReport(args.report))), link: pageLink(args.pageId) })) as Tool["run"],
   },
@@ -1388,6 +1572,7 @@ export const tools: Tool[] = [
       ci: z.enum(GUIDE_CIS).optional().describe("github (default) or azure"),
     }),
     write: false,
+    group: "tests",
     run: (async (user: Identity, args: { pageId: string; framework?: GuideFramework; ci?: GuideCi }) => {
       const list = await testCaseList(user, args.pageId);
       const reported = new Set(
@@ -1424,6 +1609,7 @@ export const tools: Tool[] = [
       timeZone: z.string().max(100).optional().describe("IANA time zone, e.g. Europe/Berlin"),
     }),
     write: false,
+    group: null,
     // Straight to the domain (it only reads; read tokens may not send commands).
     run: (async (user: Identity, args: { pageId: string; scope?: "deck" | "all"; group?: string; minutesPerDay?: number; timeZone?: string }) =>
       await studyOptimize(user, { pageId: args.pageId, scope: args.scope, group: args.group, minutesPerDay: args.minutesPerDay, zone: args.timeZone, apply: false })) as Tool["run"],
@@ -1441,6 +1627,7 @@ export const tools: Tool[] = [
       timeZone: z.string().max(100).optional(),
     }),
     write: true,
+    group: null,
     run: (async (user: Identity, args: { pageId: string; scope?: "deck" | "all"; group?: string; weights: number[] | null; timeZone?: string }) => {
       const answer = (await command(user, { action: "study.params", pageId: args.pageId, scope: args.scope, group: args.group, weights: args.weights, zone: args.timeZone })) as { model?: unknown; recomputed?: number };
       return { model: answer.model, recomputed: answer.recomputed };
@@ -1461,7 +1648,9 @@ export const tools: Tool[] = [
       markdown: z.string().max(1_000_000).optional().describe(`Initial content (documents only). ${CODE_FENCES}`),
     }),
     write: true,
+    group: "pages",
     run: createPage as Tool["run"],
+    preview: previewCreatePage as Tool["preview"],
   },
   {
     name: "append_to_page",
@@ -1473,7 +1662,9 @@ export const tools: Tool[] = [
       markdown: z.string().min(1).max(1_000_000),
     }),
     write: true,
+    group: "pages",
     run: appendToPage as Tool["run"],
+    preview: previewAppendToPage as Tool["preview"],
   },
   {
     name: "update_page",
@@ -1491,8 +1682,10 @@ export const tools: Tool[] = [
       revision: z.string().max(64).optional().describe("revision from read_page"),
     }),
     write: true,
+    group: "pages",
     destructive: true,
     run: updatePage as Tool["run"],
+    preview: previewUpdatePage as Tool["preview"],
   },
   {
     name: "move_page",
@@ -1509,6 +1702,7 @@ export const tools: Tool[] = [
       tagsAndProperties: z.enum(["auto", "copy", "remove"]).optional(),
     }),
     write: true,
+    group: null,
     run: movePage as Tool["run"],
   },
   {
@@ -1518,6 +1712,7 @@ export const tools: Tool[] = [
       "Moves a page and the pages below it to the trash. Nothing is deleted permanently: it can be restored in Flowplan (Trash → Restore) until the trash's retention ends; the answer says how. Not for locked or encrypted pages. Records: use trash_record.",
     input: z.object({ pageId: id("Page ID") }),
     write: true,
+    group: null,
     destructive: true,
     run: trashPage as Tool["run"],
   },
@@ -1538,6 +1733,7 @@ export const tools: Tool[] = [
       assignee: z.string().max(200).nullable().optional().describe("E-mail address or name of a workspace member; null clears it"),
     }),
     write: true,
+    group: null,
     run: setTask as Tool["run"],
   },
   {
@@ -1551,7 +1747,9 @@ export const tools: Tool[] = [
       document: z.string().max(MAX_TEXT).optional().describe(`The record's document as Markdown. ${CODE_FENCES}`),
     }),
     write: true,
+    group: "records",
     run: createRecord as Tool["run"],
+    preview: previewCreateRecord as Tool["preview"],
   },
   {
     name: "update_record",
@@ -1567,7 +1765,24 @@ export const tools: Tool[] = [
       documentMode: z.enum(["replace", "append"]).optional().describe("Default: replace"),
     }),
     write: true,
+    group: "records",
     run: updateRecord as Tool["run"],
+    preview: previewUpdateRecord as Tool["preview"],
+  },
+  {
+    name: "add_comment",
+    title: "Add a comment",
+    description:
+      "Adds a comment to a page, or to a record of a database (pageId is the database, recordId the record). The text is Markdown, up to 5,000 characters. Followers, the record's people and whoever the comment names with @Name are notified, as for a comment in the browser.",
+    input: z.object({
+      pageId: id("Page or database ID"),
+      recordId: id("Record ID, to comment on a record of the database").optional(),
+      markdown: z.string().trim().min(1).max(COMMENT_MAX).describe("The comment, Markdown"),
+    }),
+    write: true,
+    group: "comments",
+    run: addComment as Tool["run"],
+    preview: previewComment as Tool["preview"],
   },
   {
     name: "update_database_properties",
@@ -1613,6 +1828,7 @@ export const tools: Tool[] = [
       version: z.number().int().min(0).optional(),
     }),
     write: true,
+    group: null,
     destructive: true,
     run: updateDatabaseProperties as Tool["run"],
   },
@@ -1623,6 +1839,7 @@ export const tools: Tool[] = [
       "Moves a database record (with its document and the pages below it) to the trash. Nothing is deleted permanently: it can be restored in Flowplan (Trash → Restore) until the trash's retention ends; the answer says how. Not in locked databases.",
     input: z.object({ databaseId: id("Page ID of the database"), recordId: id("Record ID") }),
     write: true,
+    group: null,
     destructive: true,
     run: trashRecord as Tool["run"],
   },
@@ -1647,6 +1864,7 @@ export const tools: Tool[] = [
       consent: z.boolean().optional().describe("Everyone recorded agreed (required when the workspace asks for consent)"),
     }),
     write: true,
+    group: null,
     ai: true,
     // Audio and transcript go to the transcription and AI providers.
     openWorld: true,
@@ -1658,6 +1876,7 @@ export const tools: Tool[] = [
     description: "The processing status of a meeting created with create_meeting_note, and once done its summary (Markdown), agenda and transcript.",
     input: z.object({ meetingId: id("Meeting ID from create_meeting_note") }),
     write: false,
+    group: "read",
     ai: true,
     thirdParty: true,
     run: (async (user: Identity, args: { meetingId: string }) => {

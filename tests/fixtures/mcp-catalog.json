@@ -2205,6 +2205,44 @@
     }
    },
    {
+    "name": "add_comment",
+    "title": "Add a comment",
+    "description": "Adds a comment to a page, or to a record of a database (pageId is the database, recordId the record). The text is Markdown, up to 5,000 characters. Followers, the record's people and whoever the comment names with @Name are notified, as for a comment in the browser.",
+    "inputSchema": {
+     "type": "object",
+     "properties": {
+      "pageId": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+       "description": "Page or database ID"
+      },
+      "recordId": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+       "description": "Record ID, to comment on a record of the database"
+      },
+      "markdown": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 5000,
+       "description": "The comment, Markdown"
+      }
+     },
+     "required": [
+      "pageId",
+      "markdown"
+     ]
+    },
+    "annotations": {
+     "title": "Add a comment",
+     "readOnlyHint": false,
+     "destructiveHint": false,
+     "openWorldHint": false
+    }
+   },
+   {
     "name": "update_database_properties",
     "title": "Add, change or remove database properties",
     "description": "Changes the properties (columns) of a database, like the property dialog in Flowplan: `add` new ones (name and type; select/multiselect take `options`, formula takes `formula` with properties as {Name}, relation takes `relationDatabaseId`), `update` existing ones by name or ID (rename, change type, replace the options – records keep values that are no longer options), `remove` ones by name or ID (the title property stays). Pass `version` from the answer of an earlier call to avoid overwriting a newer change. The state before is kept as a snapshot. Returns the properties as query_database lists them.",
@@ -4188,6 +4226,44 @@
     },
     "annotations": {
      "title": "Update a database record",
+     "readOnlyHint": false,
+     "destructiveHint": false,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "add_comment",
+    "title": "Add a comment",
+    "description": "Adds a comment to a page, or to a record of a database (pageId is the database, recordId the record). The text is Markdown, up to 5,000 characters. Followers, the record's people and whoever the comment names with @Name are notified, as for a comment in the browser.",
+    "inputSchema": {
+     "type": "object",
+     "properties": {
+      "pageId": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+       "description": "Page or database ID"
+      },
+      "recordId": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+       "description": "Record ID, to comment on a record of the database"
+      },
+      "markdown": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 5000,
+       "description": "The comment, Markdown"
+      }
+     },
+     "required": [
+      "pageId",
+      "markdown"
+     ]
+    },
+    "annotations": {
+     "title": "Add a comment",
      "readOnlyHint": false,
      "destructiveHint": false,
      "openWorldHint": false
@@ -6802,6 +6878,44 @@
     },
     "annotations": {
      "title": "Update a database record",
+     "readOnlyHint": false,
+     "destructiveHint": false,
+     "openWorldHint": false
+    }
+   },
+   {
+    "name": "add_comment",
+    "title": "Add a comment",
+    "description": "Adds a comment to a page, or to a record of a database (pageId is the database, recordId the record). The text is Markdown, up to 5,000 characters. Followers, the record's people and whoever the comment names with @Name are notified, as for a comment in the browser.",
+    "inputSchema": {
+     "type": "object",
+     "properties": {
+      "pageId": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+       "description": "Page or database ID"
+      },
+      "recordId": {
+       "type": "string",
+       "format": "uuid",
+       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+       "description": "Record ID, to comment on a record of the database"
+      },
+      "markdown": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 5000,
+       "description": "The comment, Markdown"
+      }
+     },
+     "required": [
+      "pageId",
+      "markdown"
+     ]
+    },
+    "annotations": {
+     "title": "Add a comment",
      "readOnlyHint": false,
      "destructiveHint": false,
      "openWorldHint": false
