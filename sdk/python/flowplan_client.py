@@ -2849,6 +2849,10 @@ ListWebhooksQuery = TypedDict("ListWebhooksQuery", {
     "workspace": Required[str],  # Workspace ID
 }, total=False)
 
+AgentRunEventsQuery = TypedDict("AgentRunEventsQuery", {
+    "after": int,  # The last event id seen
+}, total=False)
+
 ListSkillsQuery = TypedDict("ListSkillsQuery", {
     "workspace": Required[str],  # Workspace ID
 }, total=False)
@@ -3566,6 +3570,18 @@ class FlowplanClient:
     def create_webhook(self, body: "WebhookCreate", headers: Optional[dict[str, str]] = None, idempotency_key: Optional[str] = None) -> "WebhookCreated":
         """Register a webhook — Owners with a write token. At most 20 per workspace. Deliveries are signed and retried up to six times; see the WebhookDelivery schema. Removing: `webhook.delete` via POST /api/command. (POST /api/webhooks)"""
         return self._json("POST", "/api/webhooks", json_body=body, headers=headers, idempotent=True, idempotency_key=idempotency_key)
+
+    def agent_chat(self, page_id: str, body: dict[str, Any], headers: Optional[dict[str, str]] = None) -> bytes:
+        """Send a message to an agent — People who may use the agent (agent pages, openspec add-agents). Checks the agents module, the AI switches, the AI quota, 60 messages per person and agent per hour and one running answer per conversation (429 with `Retry-After`), then starts the run on personal-agents (503 when it is unavailable; nothing is recorded then). Answers with Server-Sent Events: `run` (runId, conversationId), then `step`, `text`, `suggestion`, and `done` or `error`. The run goes on when the connection drops; reattach with GET …/runs/{runId}/events. (POST /api/agents/{pageId}/chat)"""
+        return self._bytes("POST", "/api/agents/" + _p(page_id) + "/chat", json_body=body, headers=headers)
+
+    def agent_run_events(self, page_id: str, run_id: str, query: Optional["AgentRunEventsQuery"] = None, headers: Optional[dict[str, str]] = None) -> bytes:
+        """Follow an agent run again — The person the run worked for, or an editor of the agent. With `Last-Event-ID` (or `after`) the events after that one; a run that ended answers with its stored answer and its end. (GET /api/agents/{pageId}/runs/{runId}/events)"""
+        return self._bytes("GET", "/api/agents/" + _p(page_id) + "/runs/" + _p(run_id) + "/events", query=dict(query) if query else None, headers=headers)
+
+    def agent_run_stop(self, page_id: str, run_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Stop an agent's answer — The person the run worked for, or an editor of the agent. The run token ends at once, so no further tool is called; changes made and suggestions stay. (POST /api/agents/{pageId}/runs/{runId}/stop)"""
+        return self._json("POST", "/api/agents/" + _p(page_id) + "/runs/" + _p(run_id) + "/stop", headers=headers)
 
     def list_skills(self, query: "ListSkillsQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
         """Skills offered in a workspace — Members see the active skills they may use; owners all skills of the workspace with their access, versions and what they can choose (their workspaces, people and groups). Changed with `skill.save`, `skill.delete` and `skill.restore`. (GET /api/skills)"""

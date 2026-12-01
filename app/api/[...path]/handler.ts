@@ -1,5 +1,7 @@
 import { currentRequestId, serverError } from "@/lib/request-context";
 import { requireModule } from "@/lib/instance-modules";
+import { agentChatResponse, agentEventsResponse, agentStopResponse } from "@/lib/agents/http";
+import { LimitError } from "@/lib/action-limits";
 import { e2eBuild } from "@/lib/e2e-build";
 import { e2eFailure, failForE2e } from "@/lib/e2e-failure";
 import { CSV_FORMULA } from "@/lib/cell-text";
@@ -198,6 +200,9 @@ import { studyDue, studyStats } from "@/lib/study-stats";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 function error(e: unknown) {
+  // A limit with a retry time (agents, lib/action-limits.ts): Retry-After.
+  if (e instanceof LimitError)
+    return NextResponse.json({ error: e.message, retryAfter: e.retryAfter }, { status: 429, headers: { "Retry-After": String(e.retryAfter) } });
   if (e instanceof z.ZodError)
     return NextResponse.json(
       { error: "Ungültige Eingabe.", details: e.issues.map((i) => i.message) },
@@ -287,6 +292,9 @@ async function handleGET(
     // page only asks, its button checks in.
     if (path.length === 2 && path[0] === "deadman" && path[1] === "here") return await deadmanHerePage(url.searchParams.get("token") || "");
     const user = await requireUser();
+    // An agent run's events, to reattach after a disconnect (lib/agents/http.ts).
+    if (path.length === 5 && path[0] === "agents" && path[2] === "runs" && path[4] === "events")
+      return await agentEventsResponse(user, z.uuid().parse(path[1]), path[3], req.headers.get("last-event-id") ?? url.searchParams.get("after"), req.signal);
     // A test plan's pipeline connection, without its token (lib/test-pipelines.ts).
     if (path.length === 1 && path[0] === "test-pipeline") {
       await requireModule("testplans");
@@ -1596,6 +1604,12 @@ async function handlePOST(
       return await deadmanHere(String(form.get("token") || ""));
     }
     const user = await requireUser();
+    // Agent pages (lib/agents/http.ts): a chat turn as Server-Sent Events,
+    // and Stop.
+    if (path.length === 3 && path[0] === "agents" && path[2] === "chat")
+      return await agentChatResponse(user, z.uuid().parse(path[1]), await req.json().catch(() => ({})), req.signal);
+    if (path.length === 5 && path[0] === "agents" && path[2] === "runs" && path[4] === "stop")
+      return await agentStopResponse(user, z.uuid().parse(path[1]), path[3]);
     // Every POST here changes something; read tokens only read (the
     // Markdown export has a route of its own).
     // The start page: data of its widgets (reads, but with the layout in

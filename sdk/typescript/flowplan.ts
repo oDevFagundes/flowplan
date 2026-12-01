@@ -5387,6 +5387,28 @@ export class FlowplanClient {
     return this.json<WebhookCreated>("POST", `/api/webhooks`, { json: body, idempotent: true }, options);
   }
 
+  /** Send a message to an agent — People who may use the agent (agent pages, openspec add-agents). Checks the agents module, the AI switches, the AI quota, 60 messages per person and agent per hour and one running answer per conversation (429 with `Retry-After`), then starts the run on personal-agents (503 when it is unavailable; nothing is recorded then). Answers with Server-Sent Events: `run` (runId, conversationId), then `step`, `text`, `suggestion`, and `done` or `error`. The run goes on when the connection drops; reattach with GET …/runs/{runId}/events. (POST /api/agents/{pageId}/chat) */
+  async agentChat(pageId: string, body: {
+    message: string;
+    conversationId?: string;
+  }, options?: RequestOptions): Promise<Response> {
+    return this.request("POST", `/api/agents/${encodeURIComponent(pageId)}/chat`, { json: body }, options);
+  }
+
+  /** Follow an agent run again — The person the run worked for, or an editor of the agent. With `Last-Event-ID` (or `after`) the events after that one; a run that ended answers with its stored answer and its end. (GET /api/agents/{pageId}/runs/{runId}/events) */
+  async agentRunEvents(pageId: string, runId: string, query?: { after?: number }, options?: RequestOptions): Promise<Response> {
+    return this.request("GET", `/api/agents/${encodeURIComponent(pageId)}/runs/${encodeURIComponent(runId)}/events`, { query }, options);
+  }
+
+  /** Stop an agent's answer — The person the run worked for, or an editor of the agent. The run token ends at once, so no further tool is called; changes made and suggestions stay. (POST /api/agents/{pageId}/runs/{runId}/stop) */
+  async agentRunStop(pageId: string, runId: string, options?: RequestOptions): Promise<{
+    status?: string;
+  }> {
+    return this.json<{
+    status?: string;
+  }>("POST", `/api/agents/${encodeURIComponent(pageId)}/runs/${encodeURIComponent(runId)}/stop`, {}, options);
+  }
+
   /** Skills offered in a workspace — Members see the active skills they may use; owners all skills of the workspace with their access, versions and what they can choose (their workspaces, people and groups). Changed with `skill.save`, `skill.delete` and `skill.restore`. (GET /api/skills) */
   async listSkills(query: { workspace: string }, options?: RequestOptions): Promise<Record<string, unknown>> {
     return this.json<Record<string, unknown>>("GET", `/api/skills`, { query }, options);
