@@ -11,7 +11,7 @@ The agent loop runs in personal-agents (repository `oDevFagundes/personal-agents
 
 ## 2. One tool catalogue (phase 1)
 
-- [ ] 2.1 Move the tool definitions from `lib/mcp.ts` to `lib/tools/catalog.ts` without changing behavior; `lib/mcp.ts` keeps the protocol and reads the catalogue. Verify: every existing MCP test passes unchanged, and `tools/list` answers the same as before (snapshot test).
+- [x] 2.1 Move the tool definitions from `lib/mcp.ts` to `lib/tools/catalog.ts` without changing behavior; `lib/mcp.ts` keeps the protocol and reads the catalogue. Verify: every existing MCP test passes unchanged, and `tools/list` answers the same as before (snapshot test).
 - [ ] 2.2 Add `group` to every tool and `preview(user, args)` to change tools (`create_record`, `update_record`, `create_page`, `append_to_page`, `update_page`, comments), returning what AI actions show without changing anything. Verify: unit tests call each preview and find no new version, record, page or notification; previews refuse what the run would refuse (rights, field permissions, locked for AI).
 - [ ] 2.3 Add a comment tool `add_comment` (page or record, Markdown) to the catalogue, so agents and MCP clients can comment. Verify: tests add a comment with a write token, are refused with a read token, and see the comment's notifications.
 
