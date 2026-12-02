@@ -7924,6 +7924,8 @@
   "No permission for this workspace.": "No permission for this workspace.",
   "No permission.": "No permission.",
   "No person (search index, counted earlier)": "No person (search index, counted earlier)",
+  "No person or agent matches “{0}”.": "No person or agent matches “{0}”.",
+  "No person or agent to mention.": "No person or agent to mention.",
   "no person property": "no person property",
   "No person with access found.": "No person with access found.",
   "No personal limit applies to you.": "No personal limit applies to you.",

@@ -35,3 +35,61 @@ export function typedMenu(
   if (text === "/") return from === to ? "slash" : null;
   return mentionStartsAt($from) ? "mention" : null;
 }
+
+// ---- Plain-text comment boxes (components/mention-field.tsx) ----
+// Page and record comments are plain text: "@" at the start of the box or
+// after a space opens the mention list (openspec add-comment-mention-list,
+// design §1), with the same pattern as the text comment composer. An "@"
+// inside a word – an e-mail address – opens nothing.
+
+export type TextMentionRange = { from: number; to: number; query: string };
+export type MentionAgent = { id: string; handle: string; renamedFrom?: string };
+
+export const TEXT_MENTION_AGENTS_MAX = 3;
+const TEXT_TRIGGER = /(?:^|\s)@([\p{L}\p{N} ._-]{0,80})$/u;
+
+// The "@" query that ends at the cursor: `from` is the index of the "@",
+// `to` the cursor. `closedAt`: the "@" whose list was picked from or
+// closed – it stays closed (the inserted "@Full Name " would match again).
+export function textMentionQuery(text: string, cursor: number, closedAt: number | null = null): TextMentionRange | null {
+  const match = TEXT_TRIGGER.exec(text.slice(0, cursor));
+  if (!match) return null;
+  const from = cursor - match[1].length - 1;
+  return from === closedAt ? null : { from, to: cursor, query: match[1] };
+}
+
+// Puts "@mention " in place of the typed "@query"; the cursor after it.
+// A space already after the range is kept, not doubled.
+export function insertTextMention(text: string, range: { from: number; to: number }, mention: string) {
+  const before = text.slice(0, range.from),
+    after = text.slice(range.to),
+    inserted = `@${mention}${/^\s/.test(after) ? "" : " "}`;
+  return { text: before + inserted + after, cursor: before.length + inserted.length + (/^\s/.test(after) ? 1 : 0) };
+}
+
+// The server's boundaries (textAgentIds, lib/agents/mentions.ts): no letter,
+// digit or _.+- before the "@", none of the handle's characters after it.
+const HANDLE_AT = /(^|[^\p{L}\p{N}_.+-])@([a-z0-9][a-z0-9-]{1,63})(?![\p{L}\p{N}_-])/giu;
+
+// The agents a text mentions, by their current or a reserved old handle,
+// in order, each once. Only agents the list has seen are known.
+export function mentionedAgentIds(text: string, agents: MentionAgent[]): string[] {
+  const byHandle = new Map<string, string>();
+  for (const a of agents) {
+    byHandle.set(a.handle.toLowerCase(), a.id);
+    if (a.renamedFrom) byHandle.set(a.renamedFrom.toLowerCase(), a.id);
+  }
+  const ids: string[] = [];
+  for (const m of text.matchAll(HANDLE_AT)) {
+    const agentId = byHandle.get(m[2].toLowerCase());
+    if (agentId && !ids.includes(agentId)) ids.push(agentId);
+  }
+  return ids;
+}
+
+// The choices still worth offering (design §3): no agent already mentioned,
+// no agent at all once three are. People always stay.
+export function offeredMentions<T extends { id: string; kind?: "agent" }>(choices: T[], mentioned: string[]): T[] {
+  const full = mentioned.length >= TEXT_MENTION_AGENTS_MAX;
+  return choices.filter((c) => c.kind !== "agent" || (!full && !mentioned.includes(c.id)));
+}

@@ -7924,6 +7924,8 @@
   "No permission for this workspace.": "没有此工作区的权限。",
   "No permission.": "没有权限。",
   "No person (search index, counted earlier)": "无人员（搜索索引，之前统计）",
+  "No person or agent matches “{0}”.": "没有与“{0}”匹配的人员或智能体。",
+  "No person or agent to mention.": "没有可提及的人员或智能体。",
   "no person property": "没有人员属性",
   "No person with access found.": "未找到具有访问权限的人员。",
   "No personal limit applies to you.": "你不受个人限额约束。",

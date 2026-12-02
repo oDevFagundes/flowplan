@@ -7924,6 +7924,8 @@
   "No permission for this workspace.": "Pas d’autorisation pour cet espace de travail.",
   "No permission.": "Aucune autorisation.",
   "No person (search index, counted earlier)": "Sans personne (index de recherche, compté auparavant)",
+  "No person or agent matches “{0}”.": "Aucune personne ni aucun agent ne correspond à « {0} ».",
+  "No person or agent to mention.": "Aucune personne ni aucun agent à mentionner.",
   "no person property": "aucune propriété de personne",
   "No person with access found.": "Aucune personne ayant accès trouvée.",
   "No personal limit applies to you.": "Aucune limite personnelle ne s’applique à vous.",
