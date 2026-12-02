@@ -88,6 +88,8 @@ With a page open that lies inside an agent's context, **Ask AI** offers the agen
 
 The agent then answers as on its own page: with its instructions, context and tools, with your rights, and knowing which page you have open. Its steps show while it works. The conversation is not kept in the browser tab like other Ask AI answers but stored as your conversation with the agent: **Open in the agent's chat** under the answer leads to it on the agent's **Chat** tab, where you also apply or discard its suggested changes. Further questions in Ask AI continue that conversation until **New**; the run is listed on the Activity tab with the trigger "Ask AI".
 
+If agents are on for you and the workspace has one you may use, but none works on the open page, **Who answers?** shows a short note instead of a list: an agent works only inside its context, which you change in its Setup under **Context**.
+
 ## Workflow step
 
 It can also be one step of a workflow, for example to draft defects after a test import. Under **Where it works** in Setup, switch on **As a workflow step** and activate it. In the workflow, add the node **Ask agent** (category AI) and choose:
@@ -100,6 +102,16 @@ The step starts it in the background and waits for its answer. It runs as the pe
 - **Changes made**: each change it made, with its tool and input.
 
 A **test run** of the workflow calls it too, but every change tool is treated as **Ask first**, even one set to Allowed: it answers and suggests, and nothing changes; nobody is notified. A dry run without outside access only shows the task it would send. If it is paused, its workflow switch is off or the person may not use it, the workflow cannot be activated and a running step fails with the reason.
+
+## Over MCP
+
+Turn on **Over MCP** under **Where it works** in an agent's Setup and activate it, and AI clients connected to Flowplan over MCP can ask it. Claude Code and others get it as the prompt `/mcp__flowplan__<handle>` (for example `/mcp__flowplan__release-qa`) and through the tool `ask_agent`.
+
+The agent works as the person of the API token, with their rights, inside its context and with its tools. With a read token it only reads: change tools are off for that run, even those set to Allowed. With a write token, tools set to **Allowed** make their changes, and changes of tools set to **Ask first** wait as suggestions on the agent's **Chat** tab, where you apply or discard them; the client never applies them. Asking runs a model, so the token needs the permission **AI and transcription**, and your AI switches and quota apply as in the chat.
+
+`ask_agent` waits up to a minute for the answer; a longer run answers with its run ID, and `get_agent_run` reads the answer later. Each question is stored as your conversation with the agent (pass `conversationId` to continue it), and the run is listed on the Activity tab with the trigger "MCP". `list_agents` lists the agents you may use and whether they can be asked over MCP.
+
+With a write token, `save_agent` creates an agent or changes its setup. It is always saved as a draft, also when the agent was active: only a person in the browser can activate it again.
 
 ## Who may use it
 

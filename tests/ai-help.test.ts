@@ -65,3 +65,8 @@ test("help: the agent as a workflow step (openspec add-agents task 11.1) – Ask
   assert.equal(top("en", "how do I use an agent as a workflow step")[0], "agents#Workflow step");
   assert.equal(top("de", "wie nutze ich einen agenten als workflow-schritt")[0], "agents#Workflow-Schritt");
 });
+
+test("help: agents over MCP (openspec add-agents task 12) – Ask AI finds how to call an agent from Claude Code", () => {
+  assert.equal(top("en", "how do I ask an agent over mcp from claude code")[0], "agents#Over MCP");
+  assert.equal(top("de", "wie frage ich einen agenten über mcp aus claude code")[0], "agents#Über MCP");
+});

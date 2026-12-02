@@ -88,6 +88,8 @@ Ist eine Seite offen, die im Kontext eines Agenten liegt, bietet **KI fragen** d
 
 Der Agent antwortet dann wie auf seiner eigenen Seite: mit seinen Anweisungen, seinem Kontext und seinen Werkzeugen, mit deinen Rechten, und er weiß, welche Seite du offen hast. Seine Schritte sind zu sehen, während er arbeitet. Das Gespräch bleibt nicht wie andere Antworten von „KI fragen“ nur im Browser-Tab, sondern wird als deine Unterhaltung mit dem Agenten gespeichert: **Im Chat des Agenten öffnen** unter der Antwort führt dorthin, in den Tab **Chat** des Agenten, wo du auch seine Änderungsvorschläge anwendest oder verwirfst. Weitere Fragen in „KI fragen“ setzen diese Unterhaltung fort, bis du **Neu** wählst; der Lauf steht im Tab Aktivität mit dem Auslöser „KI fragen“.
 
+Sind Agenten für dich eingeschaltet und gibt es im Arbeitsbereich einen, den du nutzen darfst, aber keiner arbeitet auf der offenen Seite, zeigt **Wer antwortet?** statt einer Liste einen kurzen Hinweis: Ein Agent arbeitet nur in seinem Kontext, den du in seinem Setup unter **Kontext** änderst.
+
 ## Workflow-Schritt
 
 Ein Agent kann ein Schritt eines Workflows sein, etwa um nach einem Testimport Fehler zu entwerfen. Schalte im Setup unter **Wo er arbeitet** **Als Workflow-Schritt** ein und aktiviere den Agenten. Füge im Workflow den Knoten **Agent fragen** (Kategorie KI) hinzu und wähle:
@@ -100,6 +102,16 @@ Der Schritt startet den Agenten im Hintergrund und wartet auf seine Antwort. Er 
 - **Gemachte Änderungen**: jede Änderung des Agenten mit Werkzeug und Eingabe.
 
 Ein **Testlauf** des Workflows ruft den Agenten auch auf, behandelt aber jedes Änderungswerkzeug als **Fragt zuerst**, auch eines mit Erlaubt: Der Agent antwortet und schlägt vor, und nichts ändert sich; niemand wird benachrichtigt. Ein Probelauf ohne Zugriff nach außen zeigt nur die Aufgabe, die er schicken würde. Ist der Agent pausiert, sein Workflow-Schalter aus oder darf die Person ihn nicht nutzen, lässt sich der Workflow nicht aktivieren, und ein laufender Schritt schlägt mit dem Grund fehl.
+
+## Über MCP
+
+Schalte im Setup eines Agenten unter **Wo er arbeitet** **Über MCP** ein und aktiviere ihn, dann können KI-Clients, die per MCP mit Flowplan verbunden sind, ihn fragen. Claude Code und andere bekommen ihn als Prompt `/mcp__flowplan__<handle>` (zum Beispiel `/mcp__flowplan__release-qa`) und über das Werkzeug `ask_agent`.
+
+Der Agent arbeitet als die Person des API-Tokens, mit ihren Rechten, in seinem Kontext und mit seinen Werkzeugen. Mit einem Lese-Token liest er nur: Änderungswerkzeuge sind für diesen Lauf aus, auch solche mit Erlaubt. Mit einem Schreib-Token machen Werkzeuge mit **Erlaubt** ihre Änderungen, und Änderungen von Werkzeugen mit **Fragt zuerst** warten als Vorschläge im Tab **Chat** des Agenten, wo du sie anwendest oder verwirfst; der Client wendet sie nie an. Fragen lässt ein Modell laufen, deshalb braucht das Token die Berechtigung **KI und Transkription**, und deine KI-Schalter und dein Kontingent gelten wie im Chat.
+
+`ask_agent` wartet bis zu einer Minute auf die Antwort; ein längerer Lauf antwortet mit seiner Lauf-ID, und `get_agent_run` liest die Antwort später. Jede Frage wird als deine Unterhaltung mit dem Agenten gespeichert (mit `conversationId` setzt du sie fort), und der Lauf steht im Tab Aktivität mit dem Auslöser „MCP“. `list_agents` listet die Agenten, die du nutzen darfst, und ob sie über MCP gefragt werden können.
+
+Mit einem Schreib-Token legt `save_agent` einen Agenten an oder ändert sein Setup. Gespeichert wird immer als Entwurf, auch wenn der Agent aktiv war: Nur eine Person im Browser kann ihn wieder aktivieren.
 
 ## Wer ihn nutzen darf
 

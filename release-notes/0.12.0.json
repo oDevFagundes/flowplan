@@ -35,6 +35,10 @@
     {
       "de": "Agenten in Workflows: Der Knoten „Agent fragen“ gibt einem Agenten eine Aufgabe mit Platzhaltern, etwa nach einem Testimport, und reicht Antwort, Vorschläge und Änderungen an die nächsten Schritte weiter; Testläufe ändern dabei nichts.",
       "en": "Agents in workflows: the node “Ask agent” gives an agent a task with placeholders, for example after a test import, and passes its answer, suggestions and changes to the next steps; test runs change nothing."
+    },
+    {
+      "de": "Agenten über MCP: Mit „Über MCP“ im Setup fragen Claude Code und andere KI-Clients einen Agenten als Prompt mit seinem Handle oder über ein Werkzeug, als die Person des Tokens – mit einem Lese-Token liest er nur. Ein Setup, das ein KI-Client speichert, bleibt immer ein Entwurf.",
+      "en": "Agents over MCP: with “Over MCP” in Setup, Claude Code and other AI clients ask an agent as a prompt named after its handle or through a tool, as the token's person – with a read token it only reads. A setup saved by an AI client always stays a draft."
     }
   ],
   "improvements": [

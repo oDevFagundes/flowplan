@@ -33,6 +33,7 @@ type Draft = {
   chat: boolean;
   mention: boolean;
   workflow: boolean;
+  mcp: boolean;
   schedule: ScheduleDraft;
   access: AgentAccess;
 };
@@ -63,6 +64,7 @@ const draftOf = (a: AgentPayload): Draft => ({
   chat: a.triggers.chat,
   mention: a.triggers.mention,
   workflow: a.triggers.workflow,
+  mcp: !!a.triggers.mcp,
   schedule: scheduleDraftOf(a),
   access: a.access,
 });
@@ -124,7 +126,7 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
         model: draft.model,
         stepLimit: draft.stepLimit,
         tools: draft.tools,
-        triggers: { chat: draft.chat, mention: draft.mention, workflow: draft.workflow, schedule: draft.schedule.on ? { cron: scheduleCron(draft.schedule), tz: draft.schedule.tz, task: draft.schedule.task } : null },
+        triggers: { chat: draft.chat, mention: draft.mention, workflow: draft.workflow, mcp: draft.mcp, schedule: draft.schedule.on ? { cron: scheduleCron(draft.schedule), tz: draft.schedule.tz, task: draft.schedule.task } : null },
         access: draft.access,
       });
       setSaved(true);
@@ -370,19 +372,20 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
               <span aria-hidden />
             </button>
           </div>
-          {(
-            [
-              [t("Über MCP", "Over MCP"), t(`Claude Code und andere bekommen ihn als /mcp__flowplan__${handle}.`, `Claude Code and others get it as /mcp__flowplan__${handle}.`)],
-            ] as const
-          ).map(([title, hint]) => (
-            <div key={title} className="agent-trigger soon">
-              <div>
-                <b>{title}</b>
-                <small>{hint}</small>
-              </div>
-              <span className="agent-soon">{t("Kommt später", "Coming later")}</span>
+          <div className="agent-trigger">
+            <div>
+              <b>{t("Über MCP", "Over MCP")}</b>
+              <small>
+                {t(
+                  `Claude Code und andere KI-Clients fragen ihn mit ask_agent oder als Prompt /mcp__flowplan__${handle}, als die Person des API-Tokens; mit einem Lese-Token ändert er nichts.`,
+                  `Claude Code and other AI clients ask it with ask_agent or as the prompt /mcp__flowplan__${handle}, as the person of the API token; with a read token it changes nothing.`,
+                )}
+              </small>
             </div>
-          ))}
+            <button type="button" role="switch" className="switch" aria-checked={draft.mcp} aria-label={t("Über MCP", "Over MCP")} disabled={ro} onClick={() => set("mcp", !draft.mcp)}>
+              <span aria-hidden />
+            </button>
+          </div>
         </div>
         <Field id="agent-access" label={t("Wer ihn nutzen darf", "Who can use it")}>
           <Select id="agent-access" value={draft.access.mode} disabled={ro} onChange={(e) => set("access", { mode: e.target.value as AgentAccess["mode"], keys: draft.access.keys })}>

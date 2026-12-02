@@ -21,6 +21,7 @@ import type { Identity, Page } from "./types";
 import { filterAsync } from "./each-async";
 import { noteSkillUse, renderSkill } from "./skills";
 import { agentCallTool, agentToolList } from "./agents/guard";
+import { agentPrompts, agentPromptText } from "./agents/mcp-tools";
 import { clip, json, namedSkills, pageMarkdown, Parts, skillTitle, thirdPartyAnswer, thirdPartyText, tools, uuid, type Tool, type ToolResult } from "./tools/catalog";
 
 // Kept here for the modules that import them from lib/mcp.ts.
@@ -247,6 +248,13 @@ async function dispatch(user: Identity, method: string, params: Record<string, u
               description: skill.description || skillTitle(skill),
               arguments: skill.arguments.map((a) => ({ name: a.name, description: a.description || undefined, required: a.required })),
             })),
+          // Agents with "Over MCP" on that this person may ask (lib/agents/mcp-tools.ts).
+          ...[...(await agentPrompts(user))].map(([name, { agent }]) => ({
+            name,
+            title: agent.name,
+            description: agent.description || `Ask the Flowplan agent @${agent.handle}.`,
+            arguments: [{ name: "message", description: "What to ask the agent", required: false }],
+          })),
         ],
       };
     case "prompts/get": {
@@ -300,6 +308,12 @@ async function dispatch(user: Identity, method: string, params: Record<string, u
         await noteSkillUse(skill.id);
         return { description: skill.description || skillTitle(skill), messages: [{ role: "user", content: { type: "text", text } }] };
       }
+      const asked = typeof params.name === "string" && !skill ? (await agentPrompts(user)).get(params.name) : undefined;
+      if (asked)
+        return {
+          description: asked.agent.description || `Ask the Flowplan agent @${asked.agent.handle}.`,
+          messages: [{ role: "user", content: { type: "text", text: agentPromptText(asked, String(args.message || "").slice(0, 20_000)) } }],
+        };
       throw new RpcError(-32602, "Unknown prompt.");
     }
     default:

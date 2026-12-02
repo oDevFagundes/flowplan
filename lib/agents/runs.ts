@@ -54,6 +54,11 @@ export async function startAgentRun(user: Identity, raw: unknown, trigger: Agent
   const use = await mayUseAgent(user, page, agent);
   if (!use.ok) throw new HttpError(403, use.reason);
   if ((trigger === "chat" || trigger === "ask") && !agent.triggers.chat) throw new HttpError(403, "Dieser Agent antwortet nicht im Chat.");
+  // Over MCP (ask_agent): only an active agent with the MCP trigger on.
+  if (trigger === "mcp") {
+    if (agent.status !== "active") throw new HttpError(403, "Dieser Agent ist nicht aktiv.");
+    if (!agent.triggers.mcp) throw new HttpError(403, "Dieser Agent ist über MCP nicht erreichbar.");
+  }
   // Ask AI: the open page must lie inside the agent's context and be open to the AI.
   let openPage: { id: string; title: string } | null = null;
   if (trigger === "ask") {
@@ -123,7 +128,7 @@ export async function startAgentRun(user: Identity, raw: unknown, trigger: Agent
   await run("INSERT INTO agent_messages(id,conversation_id,role,content,run_id,created_at) VALUES(?,?,'user',?,?,?)", messageId, conversationId, input.message, runId, now);
   // Skills named in the instructions, for the acting person only (task 4.4).
   const instructions = await withSkills(user, runId, agent.instructions);
-  const token = await mintRunToken({ runId, pageId: page.id, agentVersion: agent.version, actingUserId: user.id, scope: user.apiScope === "read" ? "read" : "write", trigger });
+  const token = await mintRunToken({ runId, pageId: page.id, agentVersion: agent.version, actingUserId: user.id, scope: user.apiScope && user.apiScope !== "write" ? "read" : "write", trigger });
   try {
     await startRun({
       runId,
@@ -131,7 +136,7 @@ export async function startAgentRun(user: Identity, raw: unknown, trigger: Agent
       messages: [...history, { role: "user", content: input.message }],
       context: {
         trigger,
-        description: contextDescription(agent, trigger, openPage ? `Asked from the Ask AI panel while the person has the page "${openPage.title.replace(/"/g, "'").slice(0, 200)}" (id ${openPage.id}) open; "this page" means that page.` : ""),
+        description: contextDescription(agent, trigger, trigger === "mcp" ? `Asked by an outside AI client over MCP for ${user.name.replace(/"/g, "'").slice(0, 120)}${user.apiScope === "write" ? "" : " with a read-only token: change tools are off"}.` : openPage ? `Asked from the Ask AI panel while the person has the page "${openPage.title.replace(/"/g, "'").slice(0, 200)}" (id ${openPage.id}) open; "this page" means that page.` : ""),
       },
       runToken: token,
     });

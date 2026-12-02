@@ -58,10 +58,10 @@ function push(runId: string, event: ChatEvent) {
 
 // Starts a turn: the run on personal-agents and its follower here. Errors
 // before the run starts (access, quota, limits, unavailable) are thrown.
-export async function startAgentTurn(user: Identity, raw: unknown, trigger: "chat" | "ask" = "chat"): Promise<StartedRun> {
+export async function startAgentTurn(user: Identity, raw: unknown, trigger: "chat" | "ask" | "mcp" = "chat"): Promise<StartedRun & { followed: Promise<void> }> {
   const started = await startAgentRun(user, raw, trigger);
   live.set(started.runId, { events: [], listeners: new Set(), done: false });
-  void followRun(started.runId, {
+  const followed = followRun(started.runId, {
     onEvent: (e) => {
       const event = chatEvent(e.event);
       if (event) push(started.runId, event);
@@ -76,7 +76,8 @@ export async function startAgentTurn(user: Identity, raw: unknown, trigger: "cha
       console.error("Agent run follower failed", error);
       push(started.runId, { type: "error", message: "Der Agent konnte nicht antworten." });
     });
-  return started;
+  // Settles once the run's end is stored (ask_agent over MCP waits for it).
+  return { ...started, followed };
 }
 
 // The events of a run after `after`, then every new one until done. Without

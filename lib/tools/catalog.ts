@@ -54,6 +54,7 @@ import type { ToolGroup } from "../agents/types";
 import { requireAiRead } from "../ai/access";
 import { filterAsync, flatMapAsync, mapAsync } from "../each-async";
 import { workflowTools } from "../workflows/mcp-tools";
+import { agentTools } from "../agents/mcp-tools";
 import { offThread } from "../worker-pool";
 import { noteSkillUse, promptNames, renderSkill, skillSettings, usableSkills, type Skill } from "../skills";
 import { SKILL_ARGUMENTS_MAX, SKILL_BODY_MAX, SKILL_DESCRIPTION_MAX } from "../skill-render";
@@ -1886,6 +1887,7 @@ export const tools: Tool[] = [
   },
   // Workflows (#168, lib/workflows/mcp-tools.ts): no activation, no approvals.
   ...workflowTools,
+  ...agentTools,
 ];
 
 async function createMeetingNote(
