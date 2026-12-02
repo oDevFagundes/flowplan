@@ -1700,6 +1700,11 @@ async function runCommand(
         // From a template (#213): the given title wins; without one the
         // template's name.
         const givenTitle = typeof b.title === "string" && b.title.trim() ? b.title : undefined;
+        // An agent's handle is made from its name (design §15): a typed
+        // name whose handle is taken or too short is refused; without one
+        // it is "Neuer Agent", numbered with its handle when taken.
+        if (kind === "agent" && givenTitle) await checkNewAgentName(wid(), givenTitle);
+        const agentDefault = kind === "agent" && !givenTitle ? ct("Neuer Agent", "New agent") : undefined;
         const starterName =
           typeof b.starterTemplate === "string" && Object.hasOwn(starterTemplates, b.starterTemplate)
             ? catalogFor(contentLocale())[b.starterTemplate]?.name
@@ -1721,7 +1726,7 @@ async function runCommand(
           wid(),
           sid,
           user.id,
-          str.parse(givenTitle ?? savedTemplate?.name ?? starterName ?? b.title),
+          str.parse(givenTitle ?? agentDefault ?? savedTemplate?.name ?? starterName ?? b.title),
           kind,
           parent,
           b.aiDatabase !== undefined ? "empty" : z.enum(databaseKinds).default("tasks").parse(b.databaseKind ?? undefined),
@@ -1816,6 +1821,12 @@ async function runCommand(
         if (data.icon !== undefined) await validateIcon(p.id, data.icon);
         if (data.title !== undefined && data.title !== p.title)
           afterCommit.push(...await followRename(user, p.workspace_id, { pageId: p.id }, p.title, data.title));
+        // An agent's handle follows its name (lib/agents/store.ts, design
+        // §15): its title is written there, with a version.
+        if (p.kind === "agent" && data.title !== undefined) {
+          if (data.title !== p.title) result = { ok: true, handle: (await renameAgent(user, p, data.title)).handle };
+          delete data.title;
+        }
         for (const [key, val] of Object.entries(data))
           await run(
             `UPDATE pages SET ${key}=?,updated_at=? WHERE id=?`,
@@ -4691,7 +4702,7 @@ import { createCalendarFeed, revokeCalendarFeed } from "./calendar-feed";
 import { createApiToken, revokeApiToken } from "./api-tokens";
 import { deleteWebhook, emitWebhook, mentionWebhook } from "./webhooks";
 import { deleteSkill, restoreSkillVersion, saveSkill } from "./skills";
-import { activateAgent, agentView, pauseAgent, restoreAgentVersion, updateAgent } from "./agents/store";
+import { activateAgent, agentView, checkNewAgentName, pauseAgent, renameAgent, restoreAgentVersion, updateAgent } from "./agents/store";
 import { applySuggestion, discardSuggestion, undoAgentStep } from "./agents/suggestions";
 import { addSsoMapping, deleteSsoMapping } from "./sso-mappings";
 import { dispatchMail, mailConfig, queueInviteMail } from "./mail";

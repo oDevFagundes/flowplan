@@ -138,6 +138,8 @@ test("New → Agent, Setup saved and reloaded, a version restored, the draft act
   const tree = page.locator("aside.sidebar");
   await expect(tree.getByRole("button", { name, exact: true })).toBeVisible();
   await expect(page.locator(".agent-head").getByText("Entwurf")).toBeVisible();
+  // The handle is made from the name, shown read only under it.
+  await expect(page.locator("#agent-handle")).toContainText(`@${name.toLowerCase().replace(/ /g, "-")}`);
 
   // Tool modes and the context, saved.
   const records = page.getByRole("radiogroup", { name: "Einträge anlegen und ändern" });
@@ -177,13 +179,73 @@ test("New → Agent, Setup saved and reloaded, a version restored, the draft act
   expect(errors).toEqual([]);
 });
 
+test("the handle follows the name: shown live in Setup, refused when taken or too short, renamed through the page title", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Setup is checked on the desktop.");
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { command, where } = await signIn(page);
+  const tag = randomUUID().slice(0, 6);
+  const agent = (await command({ action: "agent.create", ...where, title: `Release QA ${tag}` })).id as string;
+  await command({ action: "agent.create", ...where, title: `Taken ${tag}` });
+  await command({ action: "agent.activate", pageId: agent });
+  await open(page, `#page=${agent}&tab=setup`);
+  await page.getByRole("tab", { name: "Setup" }).click();
+
+  // No field of its own: the handle is shown read only under the name.
+  await expect(page.getByRole("textbox", { name: "Erwähnen als" })).toHaveCount(0);
+  const handle = page.locator("#agent-handle");
+  await expect(handle).toContainText(`@release-qa-${tag}`);
+  const name = page.getByLabel("Name", { exact: true });
+  const save = page.getByRole("button", { name: "Speichern", exact: true });
+
+  // Typing changes it live; an active agent warns about the mention and the MCP prompt.
+  await name.fill(`Prüfer (Testläufe) ${tag}`);
+  await expect(handle).toContainText(`@pruefer-testlaeufe-${tag}`);
+  const warning = page.locator(".agent-warn").filter({ hasText: "/mcp__flowplan__" });
+  await expect(warning).toContainText(`/mcp__flowplan__pruefer-testlaeufe-${tag}`);
+  await expect(warning).toContainText(`@release-qa-${tag} bleibt 90 Tage`);
+
+  // Too short: refused before saving.
+  await name.fill("🤖");
+  await expect(page.locator(".agent-setup p.agent-error[role=alert]")).toContainText("mindestens zwei Buchstaben a–z oder Ziffern");
+  await expect(save).toBeDisabled();
+
+  // Taken: the server refuses, nothing changes.
+  await name.fill(`Taken ${tag}`);
+  await save.click();
+  await expect(page.locator(".agent-save-bar").getByRole("alert")).toContainText(`Ein anderer Agent heißt schon @taken-${tag}.`);
+
+  // Saved: the header and the tree follow.
+  await name.fill(`Prüfer (Testläufe) ${tag}`);
+  await save.click();
+  await expect(page.getByRole("status").filter({ hasText: "Gespeichert." })).toBeVisible();
+  await expect(page.locator(".agent-head .agent-handle")).toHaveText(`@pruefer-testlaeufe-${tag}`);
+  await expect(page.locator("aside.sidebar").getByRole("button", { name: `Prüfer (Testläufe) ${tag}`, exact: true })).toBeVisible();
+  await expect(warning).toHaveCount(0);
+
+  // Renaming the page in its title changes the handle too.
+  const title = page.locator("textarea.page-title");
+  await title.fill(`QA lead ${tag}`);
+  await title.blur();
+  await expect(page.locator(".agent-head .agent-handle")).toHaveText(`@qa-lead-${tag}`);
+  await expect(handle).toContainText(`@qa-lead-${tag}`);
+  // A taken name in the title is refused and the old name comes back.
+  await title.fill(`Taken ${tag}`);
+  await title.blur();
+  await expect(page.getByText(`Ein anderer Agent heißt schon @taken-${tag}.`)).toBeVisible();
+  await expect(title).toHaveValue(`QA lead ${tag}`);
+  await expect(page.locator(".agent-head .agent-handle")).toHaveText(`@qa-lead-${tag}`);
+  expect(errors).toEqual([]);
+});
+
 test("a message streams its steps and answer; a suggested record is applied; the run in Activity", async ({ page }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const { command, where } = await signIn(page);
   const defects = (await command({ action: "page.create", ...where, title: `Defects ${randomUUID().slice(0, 6)}`, kind: "database" })).id as string;
-  const agent = (await command({ action: "agent.create", ...where, title: "Defect helper" })).id as string;
+  const agent = (await command({ action: "agent.create", ...where, title: `Defect helper ${randomUUID().slice(0, 6)}` })).id as string;
   await command({ action: "agent.update", pageId: agent, description: "Drafts defects for failed cases." });
   await command({ action: "agent.activate", pageId: agent });
   const db = database();
@@ -255,7 +317,7 @@ test("a message streams its steps and answer; a suggested record is applied; the
 test("a member outside the access list: Setup read only, the chat box disabled with who may use it", async ({ page, browser }) => {
   test.setTimeout(120_000);
   const { command, where, boot } = await signIn(page);
-  const agent = (await command({ action: "agent.create", ...where, title: "QA only" })).id as string;
+  const agent = (await command({ action: "agent.create", ...where, title: `QA only ${randomUUID().slice(0, 6)}` })).id as string;
   await command({ action: "agent.update", pageId: agent, access: { mode: "selected", keys: [`user:${boot.user.id}`] } });
   await command({ action: "agent.activate", pageId: agent });
   // A member of the workspace who may read the page (a viewer), not in the list.

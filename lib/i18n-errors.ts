@@ -1661,7 +1661,9 @@ const exact: Record<string, string> = {
   "Kein Beispielbereich vorhanden.": "There is no sample space.",
   // Agents (lib/agents/).
   "Agent nicht gefunden.": "Agent not found.",
-  "Ein Handle hat 2–40 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche.": "A handle has 2–40 characters: lowercase letters, digits and hyphens.",
+  // The handle is made from the name (lib/agents/handle.ts, design §15).
+  "Dieser Name ergibt keinen Erwähnungsnamen: Er braucht mindestens zwei Buchstaben a–z oder Ziffern.": "This name gives no mention handle: it needs at least two letters a–z or digits.",
+  "Ein Agent braucht einen Namen.": "An agent needs a name.",
   "Das Schrittlimit ist 5, 10 oder 25.": "The step limit is 5, 10 or 25.",
   "Der Kontext eines Agenten muss in seinem Arbeitsbereich liegen.": "An agent's context must lie in its workspace.",
   "Wähle mindestens eine Seite für den Kontext.": "Choose at least one page for the context.",
@@ -1702,7 +1704,8 @@ const patterns: [RegExp, string][] = [
   [/^Das Argument „(.+)“ fehlt\.$/, "The argument “$1” is missing."],
   [/^Das Argument „(.+)“ steht zweimal da\.$/, "The argument “$1” is listed twice."],
   // Agents (lib/agents/store.ts).
-  [/^Der Handle @(.+) gehört schon dem Agenten „(.+)“\.$/, "The handle @$1 already belongs to the agent “$2”."],
+  [/^Ein anderer Agent heißt schon @(.+)\.$/, "Another agent is already called @$1."],
+  [/^Der Name eines Agenten hat höchstens (\d+) Zeichen\.$/, "An agent's name has at most $1 characters."],
   [/^Der Handle @(.+) wurde bis vor Kurzem vom Agenten „(.+)“ verwendet\.$/, "The handle @$1 was used by the agent “$2” until recently."],
   [/^Das Modell (.*) wird von personal-agents nicht angeboten\.$/, "The model $1 is not offered by personal-agents."],
   [/^Zu viele Nachrichten an diesen Agenten\. Versuche es in (\d+) Minuten wieder\.$/, "Too many messages to this agent. Try again in $1 minutes."],

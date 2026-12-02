@@ -5861,14 +5861,19 @@ export default function WorkspaceApp({
                       defaultValue={data.page.title}
                       readOnly={!editable || !!data.draft}
                       onBlur={(e) => {
+                        const field = e.target;
                         if (
-                          e.target.value.trim() &&
-                          e.target.value !== data.page.title
+                          field.value.trim() &&
+                          field.value !== data.page.title
                         )
                           void act({
                             action: "page.update",
                             pageId,
-                            patch: { title: e.target.value },
+                            patch: { title: field.value },
+                          }).then((done) => {
+                            // An agent's name it may not have (its handle
+                            // taken or too short): the old name is back.
+                            if (!done && data.page.kind === "agent") field.value = data.page.title;
                           });
                       }}
                     />
@@ -7290,7 +7295,11 @@ export default function WorkspaceApp({
             spaceId,
             parentId: parent,
             ...(parent && parentRow ? { parentRowId: parentRow } : {}),
-            title: titleEncrypted ? ENCRYPTED_TITLE : newTitle.trim() || savedTemplate?.name || (starterTemplate && catalogFor(LOCALE_TAG === "de-DE" ? "de" : "en")[starterTemplate]?.name) || t("Ohne Titel", "Untitled"),
+            // An agent without a typed name: the server names it "Neuer
+            // Agent" (numbered with its handle when taken, design §15).
+            ...(newKind === "agent" && !newTitle.trim() && !titleEncrypted
+              ? {}
+              : { title: titleEncrypted ? ENCRYPTED_TITLE : newTitle.trim() || savedTemplate?.name || (starterTemplate && catalogFor(LOCALE_TAG === "de-DE" ? "de" : "en")[starterTemplate]?.name) || t("Ohne Titel", "Untitled") }),
             kind: newKind,
             // A workflow's schedule and "today" in the creator's time zone.
             ...(newKind === "workflow" ? { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" } : {}),

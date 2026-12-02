@@ -17,6 +17,8 @@ Ein Agent ist ein KI-Assistent, der als Seite in einem Bereich lebt: ein Name, f
 
 Setup ausfüllen, **Speichern**, mit **Im Chat testen** ausprobieren und oben auf der Seite **Aktivieren**. Nur ein aktiver Agent antwortet auch anderen als seinen Bearbeitern. **Pausieren** hält ihn wieder an; seine Unterhaltungen bleiben lesbar. Aktive Agenten haben in der Seitenleiste einen Punkt neben dem Namen.
 
+Der Handle folgt immer dem Namen: Benennst du den Agenten im Setup, im Seitentitel oder in der Seitenleiste um, ändert sich der Handle mit (`Prüfer (Testläufe)` → `@pruefer-testlaeufe`). Ein Name braucht mindestens zwei Buchstaben oder Ziffern, und zwei Agenten eines Arbeitsbereichs können keine Namen haben, die denselben Handle ergeben. Wird ein aktiver oder pausierter Agent umbenannt, bleibt sein alter Handle 90 Tage für ihn reserviert.
+
 ## Anweisungen und Skills
 
 Die Anweisungen sagen, was der Agent tut und wie – in Markdown, bis zu 20.000 Zeichen: wen er unterstützt, wovon er ausgeht, wie er antwortet, was er vorschlägt. Nenne einen Skill mit seinem Slash-Namen (`/release-readiness`), damit der Agent ihn nutzt. Ein Skill wird nur geladen, wenn die Person, die mit dem Agenten spricht, ihn nutzen darf; sonst antwortet der Agent ohne ihn, und seine Schritte sagen es.

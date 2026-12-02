@@ -1355,20 +1355,19 @@ export const commandActions: ActionDoc[] = [
     action: "agent.create",
     summary: "Create an agent page",
     description:
-      "A page of kind `agent` in a space, with the same checks as `page.create` (editors of the space). It starts as a draft owned by its creator: a handle made from the title, the whole space as context, the runtime's default model, read tools Allowed, change tools Ask first, run tools Off, only chat as its trigger. 403 while the agents module is off.",
-    input: z.object({ action: z.literal("agent.create"), workspaceId: uuid, spaceId: uuid, parentId: uuid.optional(), title: z.string().max(500) }),
+      "A page of kind `agent` in a space, with the same checks as `page.create` (editors of the space). It starts as a draft owned by its creator: a handle made from the title (see `agent.update`), the whole space as context, the runtime's default model, read tools Allowed, change tools Ask first, run tools Off, only chat as its trigger. A title whose handle is taken or reserved is refused with 409, one whose handle would have fewer than 2 characters with 400. Without a title the agent is named \"Neuer Agent\" (\"New agent\"); when that handle is taken, name and handle get the next free number (\"New agent 2\", `new-agent-2`). 403 while the agents module is off.",
+    input: z.object({ action: z.literal("agent.create"), workspaceId: uuid, spaceId: uuid, parentId: uuid.optional(), title: z.string().min(1).max(120).optional() }),
     result: z.object({ id: uuid }),
   },
   {
     action: "agent.update",
     summary: "Change an agent's setup",
     description:
-      "Editors of the agent page. Every save keeps a version. `handle` is unique among the agents of the workspace (2–40 lowercase letters, digits, hyphens) and a changed handle stays reserved for this agent for 90 days. `context` stays inside the agent's workspace. Read groups (`read`, `tests`) are only `off` or `allowed`. With an API token the agent is always saved as a draft, so an AI client cannot put instructions in front of other people; a person activates it in the browser.",
+      "Editors of the agent page. Every save keeps a version. The mention handle is always made from `name` (the page title) and is not an input (a `handle` sent is ignored): lowercase, ä/ö/ü/ß as ae/oe/ue/ss, other accents dropped, every other character outside a–z and 0–9 a hyphen, at most 40 characters. A new name whose handle is taken by another agent of the workspace or reserved for one is refused with 409, one whose handle would have fewer than 2 characters with 400. Renaming the page (`page.update` with `title`, MCP `update_page`) changes the handle the same way and keeps the agent's status. When the handle of an active or paused agent changes, the old one stays reserved for this agent for 90 days. `context` stays inside the agent's workspace. Read groups (`read`, `tests`) are only `off` or `allowed`. With an API token the agent is always saved as a draft, so an AI client cannot put instructions in front of other people; a person activates it in the browser.",
     input: z.object({
       action: z.literal("agent.update"),
       pageId: uuid,
-      name: z.string().max(120).optional(),
-      handle: z.string().max(41).optional(),
+      name: z.string().max(120).optional().describe("The page title; the handle is made from it"),
       description: z.string().max(500).optional(),
       instructions: z.string().max(20_000).optional().describe("Markdown"),
       context: z.object({ mode: z.enum(["space", "pages", "spaces"]), pageIds: z.array(uuid).optional(), spaceIds: z.array(uuid).optional() }).optional(),

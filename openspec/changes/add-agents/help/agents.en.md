@@ -17,6 +17,8 @@ An agent is an AI assistant that lives as a page in a space: a name, standing in
 
 Fill in the setup, **Save**, try it with **Test in chat**, then **Activate** it at the top of the page. Only an active agent answers people other than its editors. **Pause** stops it again; its conversations stay readable. Active agents have a dot next to their name in the sidebar.
 
+The handle always follows the name: rename the agent in Setup, in its page title or in the sidebar, and the handle changes with it (`Prüfer (Testläufe)` → `@pruefer-testlaeufe`). A name needs at least two letters or digits, and no two agents of a workspace can have names that give the same handle. When an active or paused agent is renamed, its old handle stays reserved for it for 90 days.
+
 ## Instructions and skills
 
 The instructions say what the agent does and how, in Markdown, up to 20,000 characters: whom it supports, what to start from, how to answer, what to suggest. Name a skill by its slash name (`/release-readiness`) to have the agent use it. A skill is only loaded when the person talking to the agent may use it; otherwise the agent answers without it and its steps say so.

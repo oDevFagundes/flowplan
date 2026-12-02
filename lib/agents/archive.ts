@@ -1,9 +1,9 @@
 // An agent page in a workspace archive (lib/archive.ts): its setup, never
 // its conversations, runs or run tokens. Imported as a draft owned by the
-// importer, with a free handle, links into the archive mapped and access
+// importer, with a handle made from its title, links into the archive mapped and access
 // lists (people of the old workspace) left out.
 import { z } from "zod";
-import { run } from "../db";
+import { one, run } from "../db";
 import { createAgentRecord, loadAgent } from "./store";
 import { TOOL_GROUPS } from "./types";
 
@@ -36,7 +36,10 @@ export async function agentArchive(pageId: string): Promise<AgentArchive | undef
 }
 
 export async function importAgent(pageId: string, workspaceId: string, data: AgentArchive, userId: string, pageMap: Map<string, string>, spaceMap: Map<string, string>) {
-  await createAgentRecord(pageId, workspaceId, userId, data.handle);
+  // The handle is made from the page's title (design §15), numbered with
+  // it when taken; the archive's handle is only kept for older readers.
+  const page = await one<{ title: string }>("SELECT title FROM pages WHERE id=?", pageId);
+  await createAgentRecord(pageId, workspaceId, userId, page?.title || data.handle);
   const pageIds = data.context.pageIds.map((p) => pageMap.get(p)).filter((p): p is string => !!p);
   const spaceIds = data.context.spaceIds.map((s) => spaceMap.get(s)).filter((s): s is string => !!s);
   const context = data.context.mode === "pages" && !pageIds.length ? { mode: "space", pageIds: [], spaceIds: [] } : { mode: data.context.mode, pageIds, spaceIds };

@@ -26,6 +26,9 @@ import {
   type AgentTriggers,
   type ToolModes,
 } from "./types";
+import { HANDLE_TOO_SHORT, handleFrom, handleTaken, handleTooShort } from "./handle";
+
+export { handleFrom } from "./handle";
 
 export const AGENT_NAME_MAX = 120;
 export const AGENT_DESCRIPTION_MAX = 500;
@@ -34,7 +37,9 @@ export const AGENT_ACCESS_MAX = 200;
 export const AGENT_CONTEXT_MAX = 200;
 // Old handles stay reserved for the agent that had them this long.
 export const HANDLE_RESERVED_MS = 90 * 24 * 3600_000;
-const HANDLE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])$/;
+// A handle held for less than this is not reserved when it changes: a
+// quick correction of a name reserves nothing (design §15).
+export const HANDLE_SETTLED_MS = 10 * 60_000;
 
 type AgentRow = {
   page_id: string;
@@ -108,19 +113,6 @@ export async function requireAgent(user: Identity, pageId: string, write = false
 
 // ---- Handles ----
 
-export function handleFrom(name: string) {
-  const base = name
-    .replace(/ß/g, "ss")
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
-    .replace(/-+$/g, "");
-  return base.length >= 2 ? base : `agent${base ? `-${base}` : ""}`;
-}
-
 // Why a handle cannot be used by `pageId`: taken by another agent, or held
 // by one that had it until recently. Undefined when free.
 async function handleConflict(workspaceId: string, handle: string, pageId: string): Promise<string | undefined> {
@@ -130,7 +122,7 @@ async function handleConflict(workspaceId: string, handle: string, pageId: strin
     handle,
     pageId,
   );
-  if (taken) return `Der Handle @${handle} gehört schon dem Agenten „${taken.title}“.`;
+  if (taken) return handleTaken(handle);
   const held = await one<{ title: string }>(
     "SELECT p.title FROM agent_handle_history h JOIN pages p ON p.id=h.page_id WHERE h.workspace_id=? AND h.handle=? AND h.page_id<>? AND h.released_at>?",
     workspaceId,
@@ -142,14 +134,53 @@ async function handleConflict(workspaceId: string, handle: string, pageId: strin
   return undefined;
 }
 
-async function freeHandle(workspaceId: string, name: string, pageId: string) {
-  const base = handleFrom(name);
+// The handle of `name` for the agent `pageId`, refused when too short,
+// taken or reserved for another agent (no numbering: a rename is refused).
+export async function handleForName(workspaceId: string, name: string, pageId: string | null) {
+  if ([...name].length > AGENT_NAME_MAX) throw new HttpError(400, `Der Name eines Agenten hat höchstens ${AGENT_NAME_MAX} Zeichen.`);
+  const handle = handleFrom(name);
+  if (handleTooShort(handle)) throw new HttpError(400, HANDLE_TOO_SHORT);
+  const conflict = await handleConflict(workspaceId, handle, pageId ?? "");
+  if (conflict) throw new HttpError(409, conflict);
+  return handle;
+}
+
+// A name and handle for a new agent whose name nobody typed (the default
+// name, a duplicate, an import): when the handle is taken, name and handle
+// both get the next free number ("Neuer Agent 2", @neuer-agent-2), so they
+// still match.
+async function numberedName(workspaceId: string, name: string, pageId: string) {
+  const base = handleTooShort(handleFrom(name)) ? `Agent ${name}`.trim() : name;
   for (let n = 1; n < 1000; n++) {
-    const suffix = n === 1 ? "" : `-${n}`;
-    const handle = `${base.slice(0, 40 - suffix.length).replace(/-+$/g, "")}${suffix}`;
-    if (!(await handleConflict(workspaceId, handle, pageId))) return handle;
+    const candidate = n === 1 ? base : `${base} ${n}`;
+    const handle = handleFrom(candidate);
+    if (!(await handleConflict(workspaceId, handle, pageId))) return { name: candidate, handle };
   }
-  return `agent-${pageId.slice(0, 8)}`;
+  throw new HttpError(409, handleTaken(handleFrom(base)));
+}
+
+// What a typed handle means in a workspace: an agent's current handle, or
+// an old one still reserved for it ("renamed to @new", agent-pages:
+// Changing the handle). The mention list (task 9.4) reads it; undefined
+// when no agent has or had it.
+export async function resolveAgentHandle(
+  workspaceId: string,
+  typed: string,
+): Promise<{ pageId: string; handle: string; renamedFrom?: string } | undefined> {
+  const handle = typed.replace(/^@/, "").toLowerCase();
+  const current = await one<{ page_id: string }>(
+    "SELECT a.page_id FROM agents a JOIN pages p ON p.id=a.page_id WHERE a.workspace_id=? AND a.handle=? AND p.deleted_at IS NULL",
+    workspaceId,
+    handle,
+  );
+  if (current) return { pageId: current.page_id, handle };
+  const old = await one<{ page_id: string; handle: string }>(
+    "SELECT a.page_id,a.handle FROM agent_handle_history h JOIN agents a ON a.page_id=h.page_id JOIN pages p ON p.id=h.page_id WHERE h.workspace_id=? AND h.handle=? AND h.released_at>? AND p.deleted_at IS NULL",
+    workspaceId,
+    handle,
+    Date.now() - HANDLE_RESERVED_MS,
+  );
+  return old ? { pageId: old.page_id, handle: old.handle, renamedFrom: handle } : undefined;
 }
 
 // ---- Versions ----
@@ -181,10 +212,14 @@ async function keepVersion(pageId: string, version: number, snap: Snapshot, user
 }
 
 // The row of a new agent page (lib/seed.ts createPage): a draft owned by its
-// creator, the whole space as context, the default modes, chat only.
+// creator, the whole space as context, the default modes, chat only. A name
+// typed by a person is checked before (page.create, handleForName); here a
+// taken handle numbers name and handle.
 export async function createAgentRecord(pageId: string, workspaceId: string, userId: string | null, name: string, via: "browser" | "token" = "browser") {
   const now = Date.now();
-  const handle = await freeHandle(workspaceId, name, pageId);
+  const named = await numberedName(workspaceId, name, pageId);
+  const handle = named.handle;
+  if (named.name !== name) await run("UPDATE pages SET title=? WHERE id=?", named.name, pageId);
   await run(
     "INSERT INTO agents(page_id,workspace_id,handle,tools,triggers,status,owner_id,version,created_at,updated_at,updated_by,updated_via) VALUES(?,?,?,?,?,'draft',?,1,?,?,?,?) ON CONFLICT(page_id) DO NOTHING",
     pageId,
@@ -208,11 +243,19 @@ export async function copyAgentRecord(fromPageId: string, toPageId: string, user
   const source = await loadAgent(fromPageId);
   const target = await one<{ workspace_id: string; title: string }>("SELECT workspace_id,title FROM pages WHERE id=?", toPageId);
   if (!source || !target) return;
-  // createPage made a default setup for the copy: replaced by the source's.
+  // createPage made a default setup for the copy, with a handle made from
+  // its title (numbered with it when taken): kept, the rest replaced by the
+  // source's.
+  const made = await one<{ handle: string }>("SELECT handle FROM agents WHERE page_id=?", toPageId);
+  let handle = made?.handle;
+  if (!handle) {
+    const named = await numberedName(target.workspace_id, target.title, toPageId);
+    handle = named.handle;
+    if (named.name !== target.title) await run("UPDATE pages SET title=? WHERE id=?", named.name, toPageId);
+  }
   await run("DELETE FROM agent_versions WHERE page_id=?", toPageId);
   await run("DELETE FROM agents WHERE page_id=?", toPageId);
   const now = Date.now();
-  const handle = await freeHandle(target.workspace_id, source.handle, toPageId);
   await run(
     "INSERT INTO agents(page_id,workspace_id,handle,description,instructions,context,model,step_limit,tools,triggers,access,status,owner_id,version,created_at,updated_at,updated_by,updated_via) VALUES(?,?,?,?,?,?,?,?,?,?,?,'draft',?,1,?,?,?,'browser') ON CONFLICT(page_id) DO NOTHING",
     toPageId,
@@ -240,13 +283,9 @@ export async function copyAgentRecord(fromPageId: string, toPageId: string, user
 const modeSchema = z.enum(["off", "ask", "allowed"]);
 export const agentInput = z.object({
   pageId: z.uuid(),
+  // The handle is made from the name (design §15): not an input. Like
+  // other unknown fields of a command, a `handle` sent is ignored.
   name: z.string().trim().min(1).max(AGENT_NAME_MAX).optional(),
-  handle: z
-    .string()
-    .trim()
-    .transform((h) => h.replace(/^@/, "").toLowerCase())
-    .refine((h) => HANDLE.test(h), "Ein Handle hat 2–40 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche.")
-    .optional(),
   description: z.string().max(AGENT_DESCRIPTION_MAX).optional(),
   instructions: z.string().max(AGENT_INSTRUCTIONS_MAX).optional(),
   context: z
@@ -310,25 +349,54 @@ function checkTools(tools: ToolModes) {
   return tools;
 }
 
-// Writes the setup as a new version. `status` follows the rules: a token
-// save is always a draft; activating needs a browser session.
-async function store(user: Identity, page: Page, before: Agent, next: Snapshot, action: string) {
-  const via = viaToken(user) ? "token" : "browser";
-  if (via === "token") next.status = "draft";
-  if (next.handle !== before.handle) {
-    const conflict = await handleConflict(before.workspaceId, next.handle, page.id);
-    if (conflict) throw new HttpError(409, conflict);
+// When the agent took its current handle: the oldest version of the latest
+// run of versions with it (no column of its own). Undefined when that run
+// reaches past the versions read, i.e. held long.
+async function handleHeldSince(pageId: string, handle: string): Promise<number | undefined> {
+  const versions = await all<{ saved_at: number; snapshot: string }>(
+    "SELECT saved_at,snapshot FROM agent_versions WHERE page_id=? ORDER BY version DESC LIMIT 100",
+    pageId,
+  );
+  let since: number | undefined;
+  for (const v of versions) {
+    let held: string | undefined;
+    try {
+      held = (JSON.parse(v.snapshot) as { handle?: string }).handle;
+    } catch {
+      held = undefined;
+    }
+    if (held !== handle) return since;
+    since = Number(v.saved_at);
   }
+  return versions.length < 100 ? since : undefined;
+}
+
+// Writes the setup as a new version. `status` follows the rules: a token
+// save is always a draft (unless `keepStatus`: a rename through the page
+// title changes no instructions); activating needs a browser session.
+// The handle follows the name (design §15): a new name gives a new handle,
+// refused when too short or taken. The old handle stays reserved for 90
+// days when the agent was active or paused and held it 10 minutes or more.
+async function store(user: Identity, page: Page, before: Agent, next: Snapshot, action: string, keepStatus = false) {
+  const via = viaToken(user) ? "token" : "browser";
+  if (via === "token" && !keepStatus) next.status = "draft";
+  next.handle = next.name !== before.name ? await handleForName(before.workspaceId, next.name, page.id) : before.handle;
   const version = before.version + 1;
   const now = Date.now();
   if (next.handle !== before.handle) {
-    await run(
-      "INSERT INTO agent_handle_history(workspace_id,handle,page_id,released_at) VALUES(?,?,?,?) ON CONFLICT(workspace_id,handle) DO UPDATE SET page_id=excluded.page_id,released_at=excluded.released_at",
-      before.workspaceId,
-      before.handle,
-      page.id,
-      now,
-    );
+    // Only an agent that was activated (now, or in any version: a token
+    // save or a restore can make it a draft again) was offered for
+    // mentions and over MCP; a draft never activated reserves nothing.
+    const activated = before.status !== "draft" || !!(await one("SELECT 1 FROM agent_versions WHERE page_id=? AND snapshot LIKE ?", page.id, '%"status":"active"%'));
+    const since = activated ? await handleHeldSince(page.id, before.handle) : now;
+    if (since === undefined || now - since >= HANDLE_SETTLED_MS)
+      await run(
+        "INSERT INTO agent_handle_history(workspace_id,handle,page_id,released_at) VALUES(?,?,?,?) ON CONFLICT(workspace_id,handle) DO UPDATE SET page_id=excluded.page_id,released_at=excluded.released_at",
+        before.workspaceId,
+        before.handle,
+        page.id,
+        now,
+      );
     // Taking back one's own old handle ends its reservation.
     await run("DELETE FROM agent_handle_history WHERE workspace_id=? AND handle=? AND page_id=?", before.workspaceId, next.handle, page.id);
   }
@@ -356,6 +424,23 @@ async function store(user: Identity, page: Page, before: Agent, next: Snapshot, 
   return { pageId: page.id, version, status: next.status, handle: next.handle };
 }
 
+// Every other write of an agent page's title (page.update in lib/api.ts:
+// page header, page tree, REST, MCP update_page) goes through here, so
+// the handle follows the name as with a Setup save. Keeps the status.
+export async function renameAgent(user: Identity, page: Page, name: string) {
+  const before = await loadAgent(page.id);
+  if (!before) throw new HttpError(404, "Agent nicht gefunden.");
+  if (name === before.name) return { pageId: page.id, version: before.version, status: before.status, handle: before.handle };
+  if (!name.trim()) throw new HttpError(400, "Ein Agent braucht einen Namen.");
+  return await store(user, page, before, { ...snapshotOf(before), name }, "agent.rename", true);
+}
+
+// A name typed for a new agent (page.create): refused when its handle is
+// too short or taken, like a rename.
+export async function checkNewAgentName(workspaceId: string, name: string) {
+  await handleForName(workspaceId, name, null);
+}
+
 export async function updateAgent(user: Identity, raw: unknown) {
   requireWriter(user);
   const input = agentInput.parse(raw);
@@ -365,7 +450,6 @@ export async function updateAgent(user: Identity, raw: unknown) {
   const next: Snapshot = {
     ...snapshotOf(agent),
     ...(input.name !== undefined ? { name: input.name } : {}),
-    ...(input.handle !== undefined ? { handle: input.handle } : {}),
     ...(input.description !== undefined ? { description: input.description } : {}),
     ...(input.instructions !== undefined ? { instructions: input.instructions } : {}),
     ...(input.model !== undefined ? { model: input.model || null } : {}),

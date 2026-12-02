@@ -12,6 +12,7 @@ import { GroupOptions } from "../settings/admin/group-picker";
 import { localizedMessage } from "@/lib/i18n-errors";
 import { moduleShownIn } from "@/lib/feature-modules";
 import { useHiddenModules } from "@/lib/feature-modules-client";
+import { HANDLE_TOO_SHORT, handleFrom, handleTooShort } from "@/lib/agents/handle";
 import { STEP_LIMITS, type AgentAccess, type AgentContext, type ToolGroup, type ToolMode, type ToolModes } from "@/lib/agents/types";
 import type { GroupChoice } from "@/lib/group-keys";
 import { GROUPS, groupHint, groupName, modeName, statusText, type AgentPayload, type PageRef, type SpaceRef } from "./model";
@@ -22,7 +23,6 @@ type Version = { version: number; savedBy: string | null; savedVia: "browser" | 
 
 type Draft = {
   name: string;
-  handle: string;
   description: string;
   instructions: string;
   context: AgentContext;
@@ -34,7 +34,6 @@ type Draft = {
 };
 const draftOf = (a: AgentPayload): Draft => ({
   name: a.name,
-  handle: a.handle,
   description: a.description,
   instructions: a.instructions,
   context: a.context,
@@ -81,6 +80,11 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
   const skills = useMemo(() => [...new Set([...draft.instructions.matchAll(SKILL_REF)].map((m) => m[1]))], [draft.instructions]);
   const space = spaces.find((s) => s.id === agent.spaceId);
   const ro = !manage;
+  // The handle is made from the name (design §15), shown live; the server
+  // checks it again (taken, reserved). Unchanged name: the stored handle.
+  const renamed = draft.name.trim() !== agent.name;
+  const handle = renamed ? handleFrom(draft.name) : agent.handle;
+  const tooShort = renamed && handleTooShort(handle);
 
   const save = async () => {
     setBusy(true);
@@ -91,7 +95,6 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
         pageId,
         baseVersion: agent.version,
         name: draft.name,
-        handle: draft.handle,
         description: draft.description,
         instructions: draft.instructions,
         context: draft.context,
@@ -131,20 +134,24 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
         </p>
       )}
       <Section title={t("Identität", "Identity")} intro={t("Wie man ihn findet und anspricht.", "How people find it and call it.")}>
-        <div className="agent-row2">
-          <Field id="agent-name" label={t("Name", "Name")}>
-            <input id="agent-name" value={draft.name} maxLength={120} disabled={ro} onChange={(e) => set("name", e.target.value)} />
-          </Field>
-          <Field id="agent-handle" label={t("Erwähnen als", "Mention as")} hint={t("In Kommentaren und im KI-Panel.", "In comments and the Ask panel.")}>
-            <input id="agent-handle" value={`@${draft.handle}`} maxLength={41} disabled={ro} onChange={(e) => set("handle", e.target.value.replace(/^@+/, "").toLowerCase())} />
-          </Field>
-        </div>
-        {draft.handle !== agent.handle && (
+        <Field id="agent-name" label={t("Name", "Name")}>
+          <input id="agent-name" value={draft.name} maxLength={120} disabled={ro} aria-describedby="agent-handle" aria-invalid={tooShort || undefined} onChange={(e) => set("name", e.target.value)} />
+        </Field>
+        <p id="agent-handle" className="agent-handle-line" aria-live="polite">
+          {t("Erwähnen als", "Mention as")} <strong>{handle ? `@${handle}` : "@…"}</strong>
+          <span className="agent-hint"> · {t("Aus dem Namen, in Kommentaren, im KI-Panel und über MCP.", "Made from the name, for comments, the Ask panel and MCP.")}</span>
+        </p>
+        {tooShort && (
+          <p className="agent-error" role="alert">
+            {localizedMessage(HANDLE_TOO_SHORT, locale)}
+          </p>
+        )}
+        {!tooShort && handle !== agent.handle && agent.status !== "draft" && (
           <p className="agent-warn" role="note">
             <Warning size={15} aria-hidden />
             {t(
-              `Der Name des MCP-Prompts ändert sich zu /mcp__flowplan__${draft.handle}. @${agent.handle} bleibt 90 Tage für diesen Agenten reserviert.`,
-              `The MCP prompt name changes to /mcp__flowplan__${draft.handle}. @${agent.handle} stays reserved for this agent for 90 days.`,
+              `Nach dem Speichern heißt der Agent @${handle}, und der Name des MCP-Prompts ändert sich zu /mcp__flowplan__${handle}. @${agent.handle} bleibt 90 Tage für diesen Agenten reserviert.`,
+              `After saving, the agent is mentioned as @${handle} and the MCP prompt name changes to /mcp__flowplan__${handle}. @${agent.handle} stays reserved for this agent for 90 days.`,
             )}
           </p>
         )}
@@ -300,10 +307,10 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
           </div>
           {(
             [
-              [t("Erwähnungen in Kommentaren", "Mentions in comments"), t(`@${draft.handle} antwortet im Thread.`, `@${draft.handle} replies in the thread.`)],
+              [t("Erwähnungen in Kommentaren", "Mentions in comments"), t(`@${handle} antwortet im Thread.`, `@${handle} replies in the thread.`)],
               [t("Nach Zeitplan", "On a schedule"), t("Läuft als die Besitzerin oder der Besitzer.", "Runs as the owner.")],
               [t("Als Workflow-Schritt", "As a workflow step"), t("Knoten „Agent fragen“, etwa nach einem Testimport.", "“Ask agent” node, for example after a test import.")],
-              [t("Über MCP", "Over MCP"), t(`Claude Code und andere bekommen ihn als /mcp__flowplan__${draft.handle}.`, `Claude Code and others get it as /mcp__flowplan__${draft.handle}.`)],
+              [t("Über MCP", "Over MCP"), t(`Claude Code und andere bekommen ihn als /mcp__flowplan__${handle}.`, `Claude Code and others get it as /mcp__flowplan__${handle}.`)],
             ] as const
           ).map(([title, hint]) => (
             <div key={title} className="agent-trigger soon">
@@ -380,7 +387,7 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
           <button type="button" className="button" onClick={onTestInChat}>
             {t("Im Chat testen", "Test in chat")}
           </button>
-          <button type="button" className="button primary" disabled={busy || !dirty || !draft.name.trim()} onClick={() => void save()}>
+          <button type="button" className="button primary" disabled={busy || !dirty || !draft.name.trim() || tooShort} onClick={() => void save()}>
             {t("Speichern", "Save")}
           </button>
         </div>

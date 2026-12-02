@@ -17,7 +17,7 @@ const { command, pageData } = await import("../lib/api");
 const { identityFromApiToken } = await import("../lib/api-tokens");
 const { saveInstanceSettings } = await import("../lib/instance-settings");
 const { exportArchive, importArchive } = await import("../lib/archive");
-const { loadAgent, handleFrom } = await import("../lib/agents/store");
+const { loadAgent, handleFrom, resolveAgentHandle } = await import("../lib/agents/store");
 const { effectiveHidden, moduleShownIn, PAGE_KIND_MODULE } = await import("../lib/feature-modules");
 const { modulesOff } = await import("../lib/instance-modules");
 import type { Identity } from "../lib/types";
@@ -52,8 +52,25 @@ const update = (user: Identity, input: Record<string, unknown>) =>
 
 test("handles are made from the name", () => {
   assert.equal(handleFrom("Release QA assistant"), "release-qa-assistant");
-  assert.equal(handleFrom("Größe & Ärger"), "grosse-arger");
-  assert.equal(handleFrom("!"), "agent");
+  assert.equal(handleFrom("Prüfer (Testläufe)"), "pruefer-testlaeufe");
+  assert.equal(handleFrom("Größe & Ärger"), "groesse-aerger");
+  assert.equal(handleFrom("ÄÖÜ ẞ"), "aeoeue-ss");
+  assert.equal(handleFrom("Café Crème"), "cafe-creme");
+  // Underscores and other characters become hyphens; only hyphens, collapsed and trimmed.
+  assert.equal(handleFrom("release_qa__bot"), "release-qa-bot");
+  assert.equal(handleFrom("  --QA // Bot!--  "), "qa-bot");
+  // Nothing left, or one character: too short (refused when saving).
+  assert.equal(handleFrom("🤖"), "");
+  assert.equal(handleFrom("!!"), "");
+  assert.equal(handleFrom("A 🤖"), "a");
+  assert.equal(handleFrom("🤖 QA"), "qa");
+  // At most 40, cut at a hyphen; a single long word is cut where it is.
+  const long = handleFrom("Alpha beta gamma delta epsilon zeta eta theta");
+  assert.equal(long, "alpha-beta-gamma-delta-epsilon-zeta-eta");
+  assert.ok(long.length <= 40);
+  assert.equal(handleFrom("x".repeat(50)), "x".repeat(40));
+  // A trailing number stays, so a numbered name keeps its numbered handle.
+  assert.equal(handleFrom("Alpha beta gamma delta epsilon zeta eta theta 2"), "alpha-beta-gamma-delta-epsilon-zeta-2");
 });
 
 test("new agent from the menu: a draft page of kind agent with the defaults", async () => {
@@ -71,9 +88,19 @@ test("new agent from the menu: a draft page of kind agent with the defaults", as
   assert.deepEqual(agent.tools, { read: "allowed", tests: "allowed", records: "ask", pages: "ask", comments: "ask", workflows: "off" });
   assert.deepEqual(agent.triggers, { chat: true, mention: false, schedule: null, workflow: false, mcp: false });
   assert.equal((await all("SELECT version FROM agent_versions WHERE page_id=?", pid)).length, 1);
-  // A second agent with the same name gets a handle of its own.
-  const second = await create(ana, "Release QA assistant");
-  assert.equal((await loadAgent(second))!.handle, "release-qa-assistant-2");
+  // A typed name whose handle another agent has is refused: no "-2".
+  await assert.rejects(create(ana, "Release QA Assistant"), (e: { status?: number; message: string }) => e.status === 409 && /Ein anderer Agent heißt schon @release-qa-assistant\./.test(e.message));
+  // Without a name: the default name, numbered with its handle when taken.
+  const unnamed = async () => {
+    const made = ((await command(ana, { action: "agent.create", workspaceId: wid, spaceId: space })) as { id: string }).id;
+    const a = (await loadAgent(made))!;
+    return [a.name, a.handle];
+  };
+  const [firstName, firstHandle] = await unnamed();
+  assert.ok(firstName === "Neuer Agent" || firstName === "New agent", firstName);
+  assert.equal(firstHandle, handleFrom(firstName));
+  assert.deepEqual(await unnamed(), [`${firstName} 2`, `${firstHandle}-2`]);
+  assert.deepEqual(await unnamed(), [`${firstName} 3`, `${firstHandle}-3`]);
   // The page opens with its setup.
   const data = (await pageData(ben, pid)) as { agent: { handle: string; editable: boolean; usable: boolean } };
   assert.equal(data.agent.handle, "release-qa-assistant");
@@ -85,35 +112,102 @@ test("reader cannot create", async () => {
   await assert.rejects(create(cleo, "Mine"), (e: { status?: number }) => e.status === 403);
 });
 
-test("handle taken: refused with the conflict, nothing changes", async () => {
-  const first = await create(ana, "QA one");
+test("handle taken or too short: refused, nothing changes", async () => {
+  const first = await create(ana, "QA");
   const second = await create(ana, "QA two");
-  await update(ana, { pageId: first, handle: "release-qa" });
   const before = (await loadAgent(second))!;
-  await assert.rejects(update(ana, { pageId: second, handle: "@release-qa", instructions: "x" }), /@release-qa.*„QA one“/);
+  await assert.rejects(update(ana, { pageId: second, name: "qa", instructions: "x" }), (e: { status?: number; message: string }) => e.status === 409 && e.message === "Ein anderer Agent heißt schon @qa.");
+  await assert.rejects(update(ana, { pageId: second, name: "🤖" }), (e: { status?: number; message: string }) => e.status === 400 && /mindestens zwei Buchstaben a–z oder Ziffern/.test(e.message));
+  await assert.rejects(update(ana, { pageId: second, name: "!!" }), (e: { status?: number }) => e.status === 400);
+  await assert.rejects(create(ana, "🤖"), (e: { status?: number }) => e.status === 400);
+  // The same through the page title (page header, tree, REST, MCP update_page).
+  await assert.rejects(command(ana, { action: "page.update", pageId: second, patch: { title: "Qa" } }), (e: { status?: number }) => e.status === 409);
+  await assert.rejects(command(ana, { action: "page.update", pageId: second, patch: { title: "🤖" } }), (e: { status?: number }) => e.status === 400);
   assert.deepEqual(await loadAgent(second), before);
-  // Invalid handles are refused by the schema.
-  await assert.rejects(update(ana, { pageId: second, handle: "Bad Handle" }));
+  assert.equal((await one<{ title: string }>("SELECT title FROM pages WHERE id=?", second))!.title, "QA two");
+  // A handle is no input: it is ignored, the name decides.
+  const saved = await update(ana, { pageId: second, handle: "something-else", description: "d" });
+  assert.equal(saved.handle, "qa-two");
+  assert.equal((await loadAgent(first))!.handle, "qa");
 });
 
-test("renaming keeps the handle; a changed handle stays reserved for 90 days", async () => {
+test("the handle follows every rename: Setup, page title, API token, restore", async () => {
   const pid = await create(ana, "Release QA assistant 2");
-  await update(ana, { pageId: pid, handle: "release-qa-x" });
-  await update(ana, { pageId: pid, name: "QA helper" });
+  assert.equal((await loadAgent(pid))!.handle, "release-qa-assistant-2");
+  // Setup save.
+  assert.equal((await update(ana, { pageId: pid, name: "QA helper" })).handle, "qa-helper");
+  // Page title (page header and tree send page.update).
+  await command(ana, { action: "page.update", pageId: pid, patch: { title: "Prüfer (Testläufe)" } });
   let agent = (await loadAgent(pid))!;
-  assert.equal(agent.name, "QA helper");
-  assert.equal(agent.handle, "release-qa-x");
-  await update(ana, { pageId: pid, handle: "qa-x" });
+  assert.deepEqual([agent.name, agent.handle], ["Prüfer (Testläufe)", "pruefer-testlaeufe"]);
+  // An API token renaming the page of an active agent keeps it active.
+  await command(ana, { action: "agent.activate", pageId: pid });
+  const token = await writeToken(ana);
+  await command(token, { action: "page.update", pageId: pid, patch: { title: "QA bot" } });
   agent = (await loadAgent(pid))!;
-  assert.equal(agent.handle, "qa-x");
-  const otherAgent = await create(ana, "Someone else");
-  await assert.rejects(update(ana, { pageId: otherAgent, handle: "release-qa-x" }), /bis vor Kurzem.*„QA helper“/);
-  // After 90 days it is free again.
-  await run("UPDATE agent_handle_history SET released_at=? WHERE handle='release-qa-x'", Date.now() - 91 * 24 * 3600_000);
-  assert.equal((await update(ana, { pageId: otherAgent, handle: "release-qa-x" })).handle, "release-qa-x");
+  assert.deepEqual([agent.handle, agent.status], ["qa-bot", "active"]);
+  // Restoring a version brings its name back, and the handle made from it.
+  const v = (await one<{ version: number }>("SELECT version FROM agent_versions WHERE page_id=? AND snapshot LIKE '%\"QA helper\"%' ORDER BY version LIMIT 1", pid))!.version;
+  await command(ana, { action: "agent.restoreVersion", pageId: pid, version: v });
+  agent = (await loadAgent(pid))!;
+  assert.deepEqual([agent.name, agent.handle], ["QA helper", "qa-helper"]);
   // Names and handles are kept in the versions.
   const snaps = (await all<{ snapshot: string }>("SELECT snapshot FROM agent_versions WHERE page_id=? ORDER BY version", pid)).map((r) => JSON.parse(r.snapshot));
-  assert.deepEqual(snaps.map((s) => [s.name, s.handle]).slice(-3), [["Release QA assistant 2", "release-qa-x"], ["QA helper", "release-qa-x"], ["QA helper", "qa-x"]]);
+  assert.deepEqual(
+    snaps.map((s) => [s.name, s.handle]),
+    [
+      ["Release QA assistant 2", "release-qa-assistant-2"],
+      ["QA helper", "qa-helper"],
+      ["Prüfer (Testläufe)", "pruefer-testlaeufe"],
+      ["Prüfer (Testläufe)", "pruefer-testlaeufe"],
+      ["QA bot", "qa-bot"],
+      ["QA helper", "qa-helper"],
+    ],
+  );
+});
+
+test("reservations: a draft reserves nothing; an active agent reserves its old handle for 90 days", async () => {
+  // A draft never activated: its old handle is free at once.
+  const draft = await create(ana, "Draft one");
+  await update(ana, { pageId: draft, name: "Draft two" });
+  assert.equal(await one("SELECT 1 FROM agent_handle_history WHERE handle='draft-one'"), undefined);
+  assert.equal(await resolveAgentHandle(wid, "draft-one"), undefined);
+  const other = await create(ana, "Draft one");
+  assert.equal((await loadAgent(other))!.handle, "draft-one");
+
+  // An active agent that held its handle for weeks.
+  const pid = await create(ana, "Release QA");
+  await command(ana, { action: "agent.activate", pageId: pid });
+  await run("UPDATE agent_versions SET saved_at=? WHERE page_id=?", Date.now() - 30 * 24 * 3600_000, pid);
+  await command(ana, { action: "page.update", pageId: pid, patch: { title: "QA lead" } });
+  assert.deepEqual(await resolveAgentHandle(wid, "@release-qa"), { pageId: pid, handle: "qa-lead", renamedFrom: "release-qa" });
+  assert.deepEqual(await resolveAgentHandle(wid, "qa-lead"), { pageId: pid, handle: "qa-lead" });
+  // Reserved for it: another agent cannot take it.
+  await assert.rejects(update(ana, { pageId: other, name: "Release QA" }), /bis vor Kurzem.*„QA lead“/);
+  // A quick second rename (held for less than 10 minutes) reserves nothing.
+  await update(ana, { pageId: pid, name: "QA lead two" });
+  assert.equal(await one("SELECT 1 FROM agent_handle_history WHERE handle='qa-lead'"), undefined);
+  assert.equal((await resolveAgentHandle(wid, "release-qa"))!.handle, "qa-lead-two");
+  // Its own old handle back ends the reservation.
+  await update(ana, { pageId: pid, name: "Release QA" });
+  assert.equal(await one("SELECT 1 FROM agent_handle_history WHERE handle='release-qa'"), undefined);
+  // A paused agent reserves too; after 90 days the handle is free again.
+  await command(ana, { action: "agent.pause", pageId: pid });
+  await run("UPDATE agent_versions SET saved_at=? WHERE page_id=?", Date.now() - 30 * 24 * 3600_000, pid);
+  await update(ana, { pageId: pid, name: "QA lead" });
+  await assert.rejects(update(ana, { pageId: other, name: "Release QA" }), (e: { status?: number }) => e.status === 409);
+  await run("UPDATE agent_handle_history SET released_at=? WHERE handle='release-qa'", Date.now() - 91 * 24 * 3600_000);
+  assert.equal(await resolveAgentHandle(wid, "release-qa"), undefined);
+  assert.equal((await update(ana, { pageId: other, name: "Release QA" })).handle, "release-qa");
+
+  // Activated once, then a draft again (an API token's save): still reserves.
+  const once = await create(ana, "Once active");
+  await command(ana, { action: "agent.activate", pageId: once });
+  await update(await writeToken(ana), { pageId: once, description: "via MCP" });
+  assert.equal((await loadAgent(once))!.status, "draft");
+  await run("UPDATE agent_versions SET saved_at=? WHERE page_id=?", Date.now() - 30 * 24 * 3600_000, once);
+  await update(ana, { pageId: once, name: "Once renamed" });
+  assert.deepEqual(await resolveAgentHandle(wid, "once-active"), { pageId: once, handle: "once-renamed", renamedFrom: "once-active" });
 });
 
 test("validation: instructions, step limit, read tools, context in another workspace", async () => {
@@ -220,6 +314,11 @@ test("trash, restore, duplicate and delete for good", async () => {
   assert.equal(copied.status, "draft");
   assert.equal(copied.ownerId, ben.id);
   assert.notEqual(copied.handle, (await loadAgent(pid))!.handle);
+  // Name and handle still match on the copy ("… (Kopie)").
+  assert.equal(copied.handle, handleFrom(copied.name));
+  // A second copy of the same agent: name and handle numbered together.
+  const again = (await loadAgent(((await command(ben, { action: "page.duplicate", pageId: pid })) as { id: string }).id))!;
+  assert.deepEqual([again.name, again.handle], [`${copied.name} 2`, `${copied.handle}-2`]);
   assert.equal((await all("SELECT 1 FROM agent_conversations WHERE page_id=?", copy)).length, 0);
   assert.equal((await all("SELECT 1 FROM agent_runs WHERE page_id=?", copy)).length, 0);
   // Deleting the page for good removes its agent rows.
@@ -247,6 +346,7 @@ test("archive: the setup goes along as a draft, conversations stay behind", asyn
   await importArchive(ana, destination, await exportArchive(ana, wid));
   const imported = (await one<{ id: string }>("SELECT id FROM pages WHERE workspace_id=? AND kind='agent' AND title=?", destination, "Archived agent"))!;
   const agent = (await loadAgent(imported.id))!;
+  assert.equal(agent.handle, handleFrom(agent.name));
   assert.equal(agent.instructions, "Archived instructions");
   assert.equal(agent.stepLimit, 5);
   assert.equal(agent.tools.pages, "off");
