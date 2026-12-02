@@ -256,8 +256,9 @@ export const USER_REFERENCES: Record<string, MergeStrategy> = {
   // with its person (it acts as them); a pipeline connection keeps its maker.
   "test_result_tokens.user_id": "move",
   "test_pipelines.created_by": "move",
-  // The instance that claimed a step, not a person.
+  // The instance that claimed a step or agent job, not a person.
   "workflow_steps.claimed_by": "none",
+  "agent_jobs.claimed_by": "none",
 };
 
 // Text columns that may hold account ids inside JSON or text (person
