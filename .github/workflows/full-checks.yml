@@ -1,14 +1,18 @@
-# The checks that tests.yml leaves out, by hand only (Actions → Full checks →
-# Run workflow): the tests on PostgreSQL, the quality budgets, the browser
-# specs and the visual comparison. Adapted from upstream's ci.yml,
-# browser.yml and visual.yml (removed in 9abb9077). No push or pull request
-# trigger: the repository is private and these runners cost minutes.
+# The checks that tests.yml leaves out: the tests on PostgreSQL, the quality
+# budgets, the browser specs and the visual comparison. Adapted from
+# upstream's ci.yml, browser.yml and visual.yml (removed in 9abb9077).
+# They run on every push to main, like tests.yml, and by hand on any branch
+# (Actions → Full checks → Run workflow). Not on pull requests or on prod:
+# the repository is private and these runners cost minutes, and prod only
+# takes what main already checked.
 #
 #   gh workflow run full-checks.yml -R oDevFagundes/flowplan --ref <branch>
 #   … -f update_snapshots=true    also writes missing visual baselines
 name: Full checks
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       update_snapshots:
