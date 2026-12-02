@@ -214,7 +214,9 @@ export function AskPanel({
   // The agents for the open page, asked again when another page opens.
   useEffect(() => {
     const pageId = currentPage?.id;
-    if (!shown || !pageId || currentPage?.encrypted || !aiUsable(ai, "agents")) {
+    // Agents need no provider of Flowplan's own (they run in personal-agents):
+    // the server answers with none when agents are off for the person.
+    if (!shown || !pageId || currentPage?.encrypted || ai?.features.agents?.reason === "user-feature-off") {
       setAgents([]);
       return;
     }
@@ -317,7 +319,8 @@ export function AskPanel({
     if (!text || busy) return;
     const going = offeredFor(target) && target.withPage ? currentPage : null;
     const page = going ? { id: going.id, title: going.title } : undefined;
-    if (agent && !target.across && target.scope !== "help") return await sendAgent(text, before, agent);
+    // A picked agent gets every question (where to look is hidden then).
+    if (agent) return await sendAgent(text, before, agent);
     const history = before.filter((m) => !m.error && !m.streaming && !m.agent).map((m) => ({ role: m.role, content: m.content }));
     if (text === question.trim()) setQuestion("");
     setBusy(true);
