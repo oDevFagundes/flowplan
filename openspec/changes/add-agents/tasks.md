@@ -67,17 +67,17 @@ The agent loop runs in personal-agents (repository `oDevFagundes/personal-agents
 ## 10. Ask AI panel (phase 2)
 
 - [x] 10.1 Add an agent picker to `components/ai-ask.tsx` listing active agents whose context includes the open page; a picked agent talks through the agent's chat route, and the conversation appears on its Chat tab. Verify: the browser spec picks an agent in Ask AI and finds the conversation on the agent page.
-- [ ] 10.2 Show the "Who answers?" control in Ask AI also when no agent works on the open page, as a short muted line ("No agent works on this page. …", pointing to the agent's Setup → Context), as long as agents are on for the person and the workspace has an active agent they may use; show nothing otherwise. `GET /api/agents?page=` answers `{agents, workspaceHasAgents}`, counting only active agents with chat on that the person may use (no names of others). Strings in every locale, OpenAPI and both SDKs. Verify: unit tests for agents elsewhere but none for this page (empty list, `workspaceHasAgents` true), none at all (false) and an agent the person may not use (not counted); the browser spec sees the hint on a page outside the context.
+- [x] 10.2 Show the "Who answers?" control in Ask AI also when no agent works on the open page, as a short muted line ("No agent works on this page. …", pointing to the agent's Setup → Context), as long as agents are on for the person and the workspace has an active agent they may use; show nothing otherwise. `GET /api/agents?page=` answers `{agents, workspaceHasAgents}`, counting only active agents with chat on that the person may use (no names of others). Strings in every locale, OpenAPI and both SDKs. Verify: unit tests for agents elsewhere but none for this page (empty list, `workspaceHasAgents` true), none at all (false) and an agent the person may not use (not counted); the browser spec sees the hint on a page outside the context.
 
 ## 11. Workflow step (phase 2)
 
 - [x] 11.1 Add the node `ai.agent` to `lib/workflows/catalog.ts` and `lib/workflows/nodes/ai.ts` (agent, task with placeholders; outputs answer, suggestions, changes), enqueued as `agent.run`; test runs force Ask first. Add it to the workflow help and the canvas palette. Verify: tests run a workflow after a test import that drafts defects, and a workflow test run makes no change even with Allowed tools.
-- [ ] 11.2 When no agent qualifies for the "Ask agent" node (active, "As a workflow step" on, usable by the runner), its agent picker shows an empty state with the reason and a link to the workspace's agents; the palette keeps the node while the agents module is on. Verify: the workflow test covers the empty choice list, and the picker shows the empty state.
+- [x] 11.2 When no agent qualifies for the "Ask agent" node (active, "As a workflow step" on, usable by the runner), its agent picker shows an empty state with the reason and a link to the workspace's agents; the palette keeps the node while the agents module is on. Verify: the workflow test covers the empty choice list, and the picker shows the empty state.
 
 ## 12. Agents over MCP (phase 3)
 
-- [ ] 12.1 Add MCP prompts per active agent with the MCP trigger on, and the tools `ask_agent`, `list_agents` and `get_agent_run`; a read token makes change groups Off. Verify: tests call `ask_agent` with a read token and see only read tools used; with the MCP trigger off the prompt is missing and `ask_agent` refuses.
-- [ ] 12.2 Add `save_agent` (always Draft, audit entry from API token, like `save_skill`). Document both in the MCP help and OpenAPI. Verify: a test saves over MCP, finds the agent as Draft, and cannot activate it with a token.
+- [x] 12.1 Add MCP prompts per active agent with the MCP trigger on, and the tools `ask_agent`, `list_agents` and `get_agent_run`; a read token makes change groups Off. Verify: tests call `ask_agent` with a read token and see only read tools used; with the MCP trigger off the prompt is missing and `ask_agent` refuses.
+- [x] 12.2 Add `save_agent` (always Draft, audit entry from API token, like `save_skill`). Document both in the MCP help and OpenAPI. Verify: a test saves over MCP, finds the agent as Draft, and cannot activate it with a token.
 
 ## 13. Integration checks
 
