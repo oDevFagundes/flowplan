@@ -32,6 +32,7 @@ import { mintRunToken } from "./run-tokens";
 import { runModel, runStatus, startRun, type RunStatus } from "./runtime";
 import { finishRun, followRun } from "./follower";
 import { contextDescription, withSkills } from "./runs";
+import { isTestJob } from "./workflow-step";
 import type { Agent, AgentTrigger } from "./types";
 
 export type AgentJobRow = {
@@ -140,7 +141,12 @@ export async function executeAgentJob(job: AgentJobRow): Promise<void> {
   // The lease, renewed; false once another worker owns the job.
   const renew = async () => !!(await run("UPDATE agent_jobs SET lease_until=? WHERE id=? AND lease_token=? AND status='running'", Date.now() + LEASE_MS, job.id, job.lease_token)).changes;
   const end = async (status: "done" | "failed" | "cancelled", error: string | null = null) => {
-    await run("UPDATE agent_jobs SET status=?,error=?,finished_at=?,lease_token=NULL,lease_until=0 WHERE id=? AND lease_token=?", status, error?.slice(0, 500) ?? null, Date.now(), job.id, job.lease_token);
+    const ended = await run("UPDATE agent_jobs SET status=?,error=?,finished_at=?,lease_token=NULL,lease_until=0 WHERE id=? AND lease_token=?", status, error?.slice(0, 500) ?? null, Date.now(), job.id, job.lease_token);
+    // A workflow step waits for this job: it goes on now (task 11.1).
+    if (ended.changes && job.trigger === "workflow") {
+      const { wakeWorkflowStep } = await import("./workflow-step");
+      await wakeWorkflowStep(job.source);
+    }
   };
   let release = () => {};
   try {
@@ -150,6 +156,8 @@ export async function executeAgentJob(job: AgentJobRow): Promise<void> {
       if (!page || !agent || page.deleted_at) return await end("cancelled", "The agent no longer exists.");
       // A paused agent's schedule and mentions stop (agent-pages "Pause").
       if (agent.status !== "active") return await end("cancelled", "The agent is not active.");
+      // A workflow step: "As a workflow step" must still be on.
+      if (job.trigger === "workflow" && !agent.triggers.workflow) return await end("cancelled", "The agent no longer works as a workflow step.");
       const runner = await jobRunner(job, page, agent);
       if (!runner) return await end("cancelled", "The person it runs as may not run it.");
       // A mention: the trigger, the page in the context and the AI's access, again.
@@ -177,7 +185,9 @@ export async function executeAgentJob(job: AgentJobRow): Promise<void> {
     }
     const finished = await followJob(job, renew);
     if (finished === null) return; // the lease is lost: the next worker resumes
-    if (finished && page && agent && UNATTENDED.has(job.trigger)) await notifyWaiting(job.run_id, page, agent);
+    // A workflow's test run changes nothing and notifies nobody: its
+    // suggestions are in the step's output.
+    if (finished && page && agent && UNATTENDED.has(job.trigger) && !(job.trigger === "workflow" && isTestJob(job.source))) await notifyWaiting(job.run_id, page, agent);
     // A mention's reply, once per run – also when another worker stored the
     // end of the run (finished false).
     if (job.trigger === "mention") {
@@ -245,7 +255,14 @@ async function startJobRun(job: AgentJobRow, page: Page, agent: Agent, runner: I
   }
   const instructions = await withSkills(runner, runId, agent.instructions);
   const token = await mintRunToken({ runId, pageId: page.id, agentVersion: agent.version, actingUserId: runner.id, scope: "write", trigger: job.trigger });
-  const trigger = job.trigger === "schedule" ? "a schedule, without a person in the conversation: Ask-first changes wait for an editor" : job.trigger;
+  const trigger =
+    job.trigger === "schedule"
+      ? "a schedule, without a person in the conversation: Ask-first changes wait for an editor"
+      : job.trigger === "workflow"
+        ? isTestJob(job.source)
+          ? "a step of a workflow's test run, without a person in the conversation: every change is only suggested"
+          : "a workflow step, without a person in the conversation: Ask-first changes wait for an editor, the answer goes to the next steps"
+        : job.trigger;
   await startRun({
     runId,
     agent: { id: page.id, version: agent.version, name: agent.name, instructions, model, maxSteps: agent.stepLimit },

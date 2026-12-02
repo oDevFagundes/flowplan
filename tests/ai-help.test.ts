@@ -60,3 +60,8 @@ test("help: agents in Ask AI (openspec add-agents task 10.1) – Ask AI finds ho
   assert.equal(top("en", "how do I ask an agent in the ask ai panel")[0], "agents#Agents in Ask AI");
   assert.equal(top("de", "wie frage ich einen agenten in ki fragen")[0], "agents#Agenten in „KI fragen“");
 });
+
+test("help: the agent as a workflow step (openspec add-agents task 11.1) – Ask AI finds the node", () => {
+  assert.equal(top("en", "how do I use an agent as a workflow step")[0], "agents#Workflow step");
+  assert.equal(top("de", "wie nutze ich einen agenten als workflow-schritt")[0], "agents#Workflow-Schritt");
+});

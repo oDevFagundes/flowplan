@@ -301,5 +301,6 @@ export async function workflowResources(user: Identity, pageId: string) {
     chatHooks: await workflowChatHooks(page.workspace_id),
     addresses: addresses.map((a) => ({ id: a.id, label: a.label, signed: !!a.secret, senders: JSON.parse(a.senders) as string[] })),
     journals,
+    agents: await (await import("../agents/workflow-step")).workflowAgentChoices(user, page.workspace_id),
   };
 }

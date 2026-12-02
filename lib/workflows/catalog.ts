@@ -253,6 +253,10 @@ const NODE_TEXT: Record<string, { name: [string, string]; description: [string, 
     name: ["KI: Eigene Anweisung", "AI: Custom prompt"],
     description: ["Eine eigene Anweisung, Antwort als Text oder JSON.", "A prompt of your own, answered as text or JSON."],
   },
+  "ai.agent": {
+    name: ["Agent fragen", "Ask agent"],
+    description: ["Gibt einem Agenten eine Aufgabe und wartet auf seine Antwort, Vorschläge und Änderungen.", "Gives an agent a task and waits for its answer, suggestions and changes."],
+  },
   "http.request": {
     name: ["HTTP-Anfrage", "HTTP request"],
     description: ["Ruft eine HTTPS-Adresse auf (fester Host).", "Calls an HTTPS address (fixed host)."],
@@ -388,6 +392,10 @@ const OUT: Record<string, [string, string]> = {
   due: ["Fällig am", "Due on"],
   assignee: ["Zuständig", "Assignee"],
   created: ["Tag neu angelegt", "Day newly created"],
+  answer: ["Antwort", "Answer"],
+  suggestions: ["Vorschläge", "Suggestions"],
+  agentChanges: ["Gemachte Änderungen", "Changes made"],
+  runId: ["Lauf-ID", "Run ID"],
 };
 // A journal day's "An diesem Tag erledigt" (#273): "Title (page or database)"
 // each, as the run's person sees the list (lib/workflows/nodes/journal.ts).
@@ -1055,6 +1063,31 @@ export const NODE_TYPES: NodeSpec[] = [
       { key: "json", label: OUT.json, type: "object" },
     ],
   }),
+  // An agent (openspec add-agents task 11.1): the task goes to an active
+  // agent of the workspace as a background run (lib/agents/jobs.ts) as the
+  // person the workflow runs as; the step waits for the run. Test and dry
+  // runs treat the agent's change tools as Ask first (lib/agents/guard.ts).
+  spec({
+    type: "ai.agent",
+    category: "ai",
+    icon: "Robot",
+    inline: false,
+    config: z.object({
+      // The agent's page.
+      agent: z.string().max(100).default(""),
+      // The task, with placeholders (their values go to the agent as data).
+      task: z.string().max(4_000).default(""),
+    }),
+    ports: out,
+    outputs: [
+      { key: "answer", label: OUT.answer, type: "text" },
+      // Each: id, tool, summary, state (open, applied, discarded, failed).
+      { key: "suggestions", label: OUT.suggestions, type: "list", item: "object" },
+      // Each: tool and input of a change the agent made (tools set to Allowed).
+      { key: "changes", label: OUT.agentChanges, type: "list", item: "object" },
+      { key: "runId", label: OUT.runId, type: "text" },
+    ],
+  }),
   /* ---------- HTTP ---------- */
   spec({
     type: "http.request",
@@ -1105,7 +1138,7 @@ export function triggerScope(type: string, config: Record<string, unknown>): str
   return "";
 }
 // Nodes that act outside Flowplan's database or wait (no immediate part).
-export const AI_TYPES = new Set(["ai.summarize", "ai.classify", "ai.extract", "ai.prompt"]);
+export const AI_TYPES = new Set(["ai.summarize", "ai.classify", "ai.extract", "ai.prompt", "ai.agent"]);
 
 // The catalogue as JSON for the editor and GET /api/workflows/catalog:
 // config schemas as JSON Schema.

@@ -32,6 +32,7 @@ type Draft = {
   tools: ToolModes;
   chat: boolean;
   mention: boolean;
+  workflow: boolean;
   schedule: ScheduleDraft;
   access: AgentAccess;
 };
@@ -61,6 +62,7 @@ const draftOf = (a: AgentPayload): Draft => ({
   tools: a.tools,
   chat: a.triggers.chat,
   mention: a.triggers.mention,
+  workflow: a.triggers.workflow,
   schedule: scheduleDraftOf(a),
   access: a.access,
 });
@@ -122,7 +124,7 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
         model: draft.model,
         stepLimit: draft.stepLimit,
         tools: draft.tools,
-        triggers: { chat: draft.chat, mention: draft.mention, schedule: draft.schedule.on ? { cron: scheduleCron(draft.schedule), tz: draft.schedule.tz, task: draft.schedule.task } : null },
+        triggers: { chat: draft.chat, mention: draft.mention, workflow: draft.workflow, schedule: draft.schedule.on ? { cron: scheduleCron(draft.schedule), tz: draft.schedule.tz, task: draft.schedule.task } : null },
         access: draft.access,
       });
       setSaved(true);
@@ -354,9 +356,22 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
               <span aria-hidden />
             </button>
           </div>
+          <div className="agent-trigger">
+            <div>
+              <b>{t("Als Workflow-Schritt", "As a workflow step")}</b>
+              <small>
+                {t(
+                  "Knoten „Agent fragen“, etwa nach einem Testimport. Läuft als die Person, als die der Workflow läuft; Vorschläge warten im Tab Aktivität, in Testläufen ändert er nichts.",
+                  "“Ask agent” node, for example after a test import. Runs as the person the workflow runs as; suggestions wait in the Activity tab, and in test runs it changes nothing.",
+                )}
+              </small>
+            </div>
+            <button type="button" role="switch" className="switch" aria-checked={draft.workflow} aria-label={t("Als Workflow-Schritt", "As a workflow step")} disabled={ro} onClick={() => set("workflow", !draft.workflow)}>
+              <span aria-hidden />
+            </button>
+          </div>
           {(
             [
-              [t("Als Workflow-Schritt", "As a workflow step"), t("Knoten „Agent fragen“, etwa nach einem Testimport.", "“Ask agent” node, for example after a test import.")],
               [t("Über MCP", "Over MCP"), t(`Claude Code und andere bekommen ihn als /mcp__flowplan__${handle}.`, `Claude Code and others get it as /mcp__flowplan__${handle}.`)],
             ] as const
           ).map(([title, hint]) => (

@@ -31,6 +31,10 @@
     {
       "de": "Agenten in „KI fragen“: Auf einer Seite in seinem Kontext wählst du einen Agenten unter „Wer antwortet?“; er antwortet mit seinen Anweisungen und Werkzeugen, und das Gespräch steht danach im Chat des Agenten.",
       "en": "Agents in Ask AI: on a page inside its context, pick an agent under “Who answers?”; it answers with its instructions and tools, and the conversation is then on the agent's Chat tab."
+    },
+    {
+      "de": "Agenten in Workflows: Der Knoten „Agent fragen“ gibt einem Agenten eine Aufgabe mit Platzhaltern, etwa nach einem Testimport, und reicht Antwort, Vorschläge und Änderungen an die nächsten Schritte weiter; Testläufe ändern dabei nichts.",
+      "en": "Agents in workflows: the node “Ask agent” gives an agent a task with placeholders, for example after a test import, and passes its answer, suggestions and changes to the next steps; test runs change nothing."
     }
   ],
   "improvements": [

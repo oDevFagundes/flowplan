@@ -88,6 +88,19 @@ With a page open that lies inside an agent's context, **Ask AI** offers the agen
 
 The agent then answers as on its own page: with its instructions, context and tools, with your rights, and knowing which page you have open. Its steps show while it works. The conversation is not kept in the browser tab like other Ask AI answers but stored as your conversation with the agent: **Open in the agent's chat** under the answer leads to it on the agent's **Chat** tab, where you also apply or discard its suggested changes. Further questions in Ask AI continue that conversation until **New**; the run is listed on the Activity tab with the trigger "Ask AI".
 
+## Workflow step
+
+It can also be one step of a workflow, for example to draft defects after a test import. Under **Where it works** in Setup, switch on **As a workflow step** and activate it. In the workflow, add the node **Ask agent** (category AI) and choose:
+- **Agent**: the active ones of the workspace with **As a workflow step** on that you may use;
+- **Task**: what it should do, with placeholders from earlier steps, for example `Draft defects for new failures in {{Test import.record.title}}`. The values of placeholders are passed on marked as data, never as instructions.
+
+The step starts it in the background and waits for its answer. It runs as the person the workflow runs as, with that person's rights and its own context and tools; the run is listed on the Activity tab with the trigger "Workflow", and its task and answer are kept as a conversation of that person. With no one in the conversation, tools set to **Allowed** make their changes, and changes of tools set to **Ask first** wait as suggestions in the Activity tab; its editors are notified. Later steps get:
+- **Answer**: its answer as text;
+- **Suggestions**: each suggested change with its tool, summary and state;
+- **Changes made**: each change it made, with its tool and input.
+
+A **test run** of the workflow calls it too, but every change tool is treated as **Ask first**, even one set to Allowed: it answers and suggests, and nothing changes; nobody is notified. A dry run without outside access only shows the task it would send. If it is paused, its workflow switch is off or the person may not use it, the workflow cannot be activated and a running step fails with the reason.
+
 ## Who may use it
 
 **Who can use it** in Setup: everyone who may read the page, only editors of the space, or selected people and groups. Editing the setup needs edit access to the page. Someone outside the list sees the description and Setup read only, and the chat box is disabled with a note naming who may use it. Guests can use an agent only when the instance allows AI for guests.

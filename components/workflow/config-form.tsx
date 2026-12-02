@@ -147,6 +147,7 @@ const KEY_TEXT: Record<string, [string, string]> = {
   options: ["Auswahlwerte", "Choices"],
   system: ["Systemhinweis (optional)", "System hint (optional)"],
   prompt: ["Anweisung", "Prompt"],
+  agent: ["Agent", "Agent"],
   format: ["Antwort als", "Answer as"],
   maxTokens: ["Höchstens Tokens", "At most tokens"],
   temperature: ["Temperatur (0–2)", "Temperature (0–2)"],
@@ -174,6 +175,7 @@ const KEY_TEXT: Record<string, [string, string]> = {
 const TYPE_KEY_TEXT: Record<string, [string, string]> = {
   "ai.extract:fields": ["Felder", "Fields"],
   "ai.prompt:fields": ["Felder der JSON-Antwort", "Fields of the JSON answer"],
+  "ai.agent:task": ["Aufgabe (mit Platzhaltern)", "Task (with placeholders)"],
   "trigger.webhook:fields": ["Erwartete Felder (für die Platzhalter)", "Expected fields (for placeholders)"],
   "trigger.webhook:mode": ["Absicherung", "Protection"],
   "logic.wait:mode": ["Warten", "Wait"],
@@ -401,6 +403,7 @@ function Property({ name, schema, value, onChange, ctx, config, required, t }: {
   if (name === "approvers" && type === "logic.approval") return <Recipients label={label} value={(value as string[]) || []} ctx={ctx} fields={info?.fields || []} onChange={onChange} t={t} noActor={false} />;
   if (name === "deadline" && type === "logic.approval") return <DeadlineEditor label={label} value={value as Deadline | undefined} disabled={ctx.disabled} onChange={onChange} t={t} />;
   if (name === "to" && type === "notify.email") return <Recipients label={label} value={(value as string[]) || []} ctx={ctx} fields={info?.fields || []} onChange={onChange} t={t} addresses />;
+  if (name === "agent" && type === "ai.agent") return <AgentSelect id={id} label={label} value={String(value || "")} ctx={ctx} onChange={onChange} t={t} />;
   if (name === "webhook" && type === "notify.chat") return <ResourceSelect id={id} label={label} kind="chatHooks" value={String(value || "")} ctx={ctx} onChange={onChange} t={t} />;
   if (name === "address" && type === "trigger.mail.received") return <ResourceSelect id={id} label={label} kind="addresses" value={String(value || "")} ctx={ctx} onChange={onChange} t={t} />;
   if (name === "journal" && type === "trigger.journal.day") return <ResourceSelect id={id} label={label} kind="journals" value={String(value || "")} ctx={ctx} onChange={onChange} t={t} />;
@@ -540,7 +543,7 @@ function Generic({ name, label, schema, value, ctx, onChange, t }: { name: strin
   if (type === "string") {
     // Ids and short codes are plain fields, longer texts take placeholders.
     if ((schema.maxLength ?? 0) >= 500)
-      return <TemplateInput label={label} value={String(value ?? "")} picker={ctx.picker} disabled={ctx.disabled} multiline={["message", "text", "prompt", "body", "system", "content"].includes(name) || (name === "value" && ctx.node.type !== "logic.switch")} onChange={onChange} />;
+      return <TemplateInput label={label} value={String(value ?? "")} picker={ctx.picker} disabled={ctx.disabled} multiline={["message", "text", "prompt", "body", "system", "content", "task"].includes(name) || (name === "value" && ctx.node.type !== "logic.switch")} onChange={onChange} />;
     return (
       <Labeled id={id} label={label}>
         <input id={id} type={name === "time" ? "time" : "text"} value={String(value ?? "")} disabled={ctx.disabled} onChange={(e) => onChange(e.target.value === "" && !schema.minLength ? undefined : e.target.value)} />
@@ -1050,6 +1053,37 @@ function ResourceSelect({ id, label, kind, value, ctx, onChange, t, empty: empty
             : t("Noch keine Adresse, die an diesen Workflow geht: Eigentümer legen sie in den Einstellungen unter E-Mail-Eingang an (Ziel: diese Seite).", "No address goes to this workflow yet: owners create one in the settings under Inbound e-mail (target: this page).")}
         </small>
       )}
+    </Labeled>
+  );
+}
+
+// The agent of "Ask agent" (openspec add-agents 11.1): active agents of the
+// workspace with "As a workflow step" on that the editor may use.
+function AgentSelect({ id, label, value, ctx, onChange, t }: { id: string; label: string; value: string; ctx: FormContext; onChange: (v: string) => void; t: T }) {
+  const { res } = useResources(ctx.pageId);
+  const agents = res?.agents || [];
+  return (
+    <Labeled id={id} label={label}>
+      <Select id={id} value={value} disabled={ctx.disabled} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{t("Agent wählen …", "Choose an agent …")}</option>
+        {value && res && !agents.some((a) => a.id === value) && <option value={value}>{t("Nicht (mehr) verfügbar", "Not available (any more)")}</option>}
+        {agents.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name} · @{a.handle}
+          </option>
+        ))}
+      </Select>
+      <small className="muted">
+        {res && !agents.length
+          ? t(
+              "Noch kein Agent bereit: Ein aktiver Agent braucht im Setup unter „Wo er arbeitet“ den Schalter „Als Workflow-Schritt“.",
+              "No agent ready yet: an active agent needs “As a workflow step” switched on in its Setup under “Where it works”.",
+            )
+          : t(
+              "Läuft als die ausführende Person. In Test- und Probeläufen schlägt der Agent Änderungen nur vor.",
+              "Runs as the person the workflow runs as. In test and dry runs the agent only suggests changes.",
+            )}
+      </small>
     </Labeled>
   );
 }

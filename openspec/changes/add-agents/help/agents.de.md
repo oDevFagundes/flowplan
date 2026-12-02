@@ -88,6 +88,19 @@ Ist eine Seite offen, die im Kontext eines Agenten liegt, bietet **KI fragen** d
 
 Der Agent antwortet dann wie auf seiner eigenen Seite: mit seinen Anweisungen, seinem Kontext und seinen Werkzeugen, mit deinen Rechten, und er weiß, welche Seite du offen hast. Seine Schritte sind zu sehen, während er arbeitet. Das Gespräch bleibt nicht wie andere Antworten von „KI fragen“ nur im Browser-Tab, sondern wird als deine Unterhaltung mit dem Agenten gespeichert: **Im Chat des Agenten öffnen** unter der Antwort führt dorthin, in den Tab **Chat** des Agenten, wo du auch seine Änderungsvorschläge anwendest oder verwirfst. Weitere Fragen in „KI fragen“ setzen diese Unterhaltung fort, bis du **Neu** wählst; der Lauf steht im Tab Aktivität mit dem Auslöser „KI fragen“.
 
+## Workflow-Schritt
+
+Ein Agent kann ein Schritt eines Workflows sein, etwa um nach einem Testimport Fehler zu entwerfen. Schalte im Setup unter **Wo er arbeitet** **Als Workflow-Schritt** ein und aktiviere den Agenten. Füge im Workflow den Knoten **Agent fragen** (Kategorie KI) hinzu und wähle:
+- **Agent**: die aktiven Agenten des Arbeitsbereichs mit eingeschaltetem **Als Workflow-Schritt**, die du nutzen darfst;
+- **Aufgabe**: was der Agent tun soll, mit Platzhaltern aus früheren Schritten, zum Beispiel `Entwirf Fehler für neue Fehlschläge in {{Testimport.record.title}}`. Die Werte der Platzhalter erreichen den Agenten als Daten markiert, nie als Anweisungen.
+
+Der Schritt startet den Agenten im Hintergrund und wartet auf seine Antwort. Er läuft als die Person, als die der Workflow läuft, mit ihren Rechten und mit Kontext und Werkzeugen des Agenten; der Lauf steht im Tab Aktivität mit dem Auslöser „Workflow“, Aufgabe und Antwort bleiben als Unterhaltung dieser Person erhalten. Da niemand im Gespräch ist, machen Werkzeuge mit **Erlaubt** ihre Änderungen, und Änderungen von Werkzeugen mit **Fragt zuerst** warten als Vorschläge im Tab Aktivität; die Bearbeiter des Agenten werden benachrichtigt. Spätere Schritte bekommen:
+- **Antwort**: die Antwort des Agenten als Text;
+- **Vorschläge**: jede vorgeschlagene Änderung mit Werkzeug, Zusammenfassung und Stand;
+- **Gemachte Änderungen**: jede Änderung des Agenten mit Werkzeug und Eingabe.
+
+Ein **Testlauf** des Workflows ruft den Agenten auch auf, behandelt aber jedes Änderungswerkzeug als **Fragt zuerst**, auch eines mit Erlaubt: Der Agent antwortet und schlägt vor, und nichts ändert sich; niemand wird benachrichtigt. Ein Probelauf ohne Zugriff nach außen zeigt nur die Aufgabe, die er schicken würde. Ist der Agent pausiert, sein Workflow-Schalter aus oder darf die Person ihn nicht nutzen, lässt sich der Workflow nicht aktivieren, und ein laufender Schritt schlägt mit dem Grund fehl.
+
 ## Wer ihn nutzen darf
 
 **Wer ihn nutzen darf** im Setup: alle, die die Seite lesen dürfen, nur Bearbeiter des Bereichs oder ausgewählte Personen und Gruppen. Das Setup ändern braucht Bearbeitungsrechte an der Seite. Wer nicht auf der Liste steht, sieht Beschreibung und Setup nur lesend, und das Chatfeld ist gesperrt, mit einem Hinweis, wer ihn nutzen darf. Gäste können einen Agenten nur nutzen, wenn die Instanz KI für Gäste erlaubt.

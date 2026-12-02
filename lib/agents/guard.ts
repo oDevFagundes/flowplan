@@ -45,6 +45,9 @@ type RunContext = {
   agent: Pick<Agent, "pageId" | "workspaceId" | "spaceId" | "context" | "tools">;
   checker: ContextChecker;
   editor: boolean;
+  // A workflow's test or dry run (task 11.1): change tools are Ask first,
+  // even those set to Allowed, so the run changes nothing.
+  askFirst: boolean;
 };
 type Offered = { tool: Tool; mode: "read" | ToolMode };
 
@@ -72,7 +75,9 @@ async function runContext(user: Identity): Promise<RunContext> {
   const snap = JSON.parse(version.snapshot) as { context: AgentContext; tools: ToolModes };
   const agent = { pageId: ref.pageId, workspaceId: page.workspace_id, spaceId: page.space_id, context: snap.context, tools: snap.tools };
   const role = await memberRole(user, page.workspace_id);
-  return { ref, agent, checker: contextChecker(agent), editor: role === "owner" || role === "editor" };
+  const { forcedAskFirst } = await import("./workflow-step");
+  const askFirst = ref.trigger === "workflow" && (await forcedAskFirst(ref.runId));
+  return { ref, agent, checker: contextChecker(agent), editor: role === "owner" || role === "editor", askFirst };
 }
 
 // Step 1: the tools this run may use, with their mode.
@@ -82,9 +87,10 @@ function offered(ctx: RunContext, off: readonly string[]): Offered[] {
     if (!tool.group || tool.ai) continue;
     const module = toolModule(tool.name);
     if (module && off.includes(module)) continue;
-    const mode = ctx.agent.tools[tool.group] ?? "off";
+    let mode = ctx.agent.tools[tool.group] ?? "off";
     if (mode === "off") continue;
     const changes = CHANGE_GROUPS.includes(tool.group) || RUN_GROUPS.includes(tool.group);
+    if (changes && ctx.askFirst && mode === "allowed") mode = "ask";
     if (changes) {
       // A read token (an MCP client asking the agent) makes change groups Off;
       // so does a person who may not change anything in the workspace.
