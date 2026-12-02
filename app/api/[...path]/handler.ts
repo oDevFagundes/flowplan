@@ -298,6 +298,11 @@ async function handleGET(
     // What the agent page's tabs read (lib/agents/views.ts): the person's
     // conversations, the models, the access choices, the versions, and for
     // editors the activity and a run's tool calls.
+    // The agents the Ask AI panel offers on the open page (lib/agents/ask.ts).
+    if (path.length === 1 && path[0] === "agents") {
+      const { askAgents } = await import("@/lib/agents/ask");
+      return NextResponse.json(await askAgents(user, z.uuid().parse(url.searchParams.get("page"))), { headers: { "Cache-Control": "no-store" } });
+    }
     if (path[0] === "agents" && path.length >= 3) {
       const answer = await agentGet(user, z.uuid().parse(path[1]), path.slice(2));
       if (answer !== undefined) return NextResponse.json(answer, { headers: { "Cache-Control": "no-store" } });

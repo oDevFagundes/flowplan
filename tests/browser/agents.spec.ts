@@ -18,6 +18,8 @@ import { startFakeRuntime, type FakeRunContext } from "../helpers/fake-agents-ru
 // shows on the agent's header (task 8.3). Mentions switched on in Setup: a
 // page comment mentioning the agent gets its reply live (task 9.5). A member
 // outside the access list sees Setup read only and a disabled chat box.
+// Ask AI (task 10.1): the agent picked in the panel on a page of its context
+// answers there, and the conversation is on the agent's Chat tab.
 //
 // The server learns the fake runtime's address from e2e-agents.json in its
 // data directory (lib/agents/config.ts: only on servers that take the demo
@@ -76,7 +78,7 @@ test.beforeAll(async () => {
   fake = await startFakeRuntime({
     script: async (ctx) => {
       // A mention (task 9.5): a plain answer after a moment, no tools.
-      if (ctx.body.context.trigger === "mention") {
+      if (ctx.body.context.trigger === "mention" || ctx.body.context.trigger === "ask") {
         await new Promise((r) => setTimeout(r, 800));
         ctx.emit({ type: "text", text: script.reply });
         return;
@@ -427,6 +429,54 @@ test("mentions switched on in Setup: a page comment mentions the agent and its r
   } finally {
     db.close();
   }
+  expect(errors).toEqual([]);
+});
+
+test("Ask AI: an agent picked on a page of its context answers, and the conversation is on its Chat tab", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Ask AI with agents is checked on the desktop.");
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { command, where } = await signIn(page);
+  const suffix = randomUUID().slice(0, 6);
+  const plan = (await command({ action: "page.create", ...where, title: `Complaints test plan ${suffix}` })).id as string;
+  const other = (await command({ action: "page.create", ...where, title: `Marketing ${suffix}` })).id as string;
+  const name = `Release QA ${suffix}`;
+  const agent = (await command({ action: "agent.create", ...where, title: name })).id as string;
+  await command({ action: "agent.update", pageId: agent, context: { mode: "pages", pageIds: [plan], spaceIds: [] } });
+  await command({ action: "agent.activate", pageId: agent });
+  script.reply = "TC-19 is blocked by DEF-209.";
+
+  // Outside the agent's context: Ask AI offers no agent.
+  await open(page, `#page=${other}`);
+  await page.locator(".main-nav").getByRole("button", { name: "KI fragen" }).click();
+  const panel = page.getByRole("complementary", { name: "KI fragen" });
+  await expect(panel.getByRole("textbox", { name: "Deine Frage" })).toBeVisible();
+  await expect(panel.getByRole("combobox", { name: "Wer antwortet?" })).toHaveCount(0);
+
+  await open(page, `#page=${plan}`);
+  const picker = panel.getByRole("combobox", { name: "Wer antwortet?" });
+  await expect(picker).toBeVisible();
+  await picker.selectOption({ label: name });
+  // With an agent: no scope picker, the note says where the conversation goes.
+  await expect(panel.getByRole("combobox", { name: "Wo soll gesucht werden?" })).toHaveCount(0);
+  await expect(panel.getByText("im Chat des Agenten gespeichert")).toBeVisible();
+  const field = panel.getByRole("textbox", { name: "Deine Frage" });
+  await field.fill("Which cases are blocked?");
+  await field.press("Enter");
+  await expect(panel.locator(".ai-ask-answer").last()).toContainText("TC-19 is blocked by DEF-209.", { timeout: 30_000 });
+  await expect(panel.locator(".ai-ask-agent-name").last()).toContainText(name);
+  const db = database();
+  try {
+    expect((db.prepare("SELECT trigger FROM agent_runs WHERE page_id=?").get(agent) as { trigger: string }).trigger).toBe("ask");
+  } finally {
+    db.close();
+  }
+  // The conversation on the agent's Chat tab.
+  await panel.getByRole("button", { name: "Im Chat des Agenten öffnen" }).last().click();
+  const chat = page.locator(".agent-page");
+  await expect(chat.getByText("Which cases are blocked?").first()).toBeVisible({ timeout: 15_000 });
+  await expect(chat.getByText("TC-19 is blocked by DEF-209.").first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 

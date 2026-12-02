@@ -29065,6 +29065,32 @@ textarea.skill-body {
 :root[data-theme="dark"] .ai-ask-question {
   background: color-mix(in srgb, var(--blue) 16%, var(--bg));
 }
+/* Agents in Ask AI (openspec add-agents 10.1): to whom a question went,
+   which agent answered, and the way to its chat. */
+.ai-ask-to-agent,
+.ai-ask-agent-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ai-ask-agent-name {
+  margin: 0 0 4px;
+}
+.ai-ask-agent-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.ai-ask-agent-note .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  font-size: 12.5px;
+}
 /* The answer: no bubble, the text at a calm size and line height. */
 .ai-ask-answer {
   max-width: 100%;

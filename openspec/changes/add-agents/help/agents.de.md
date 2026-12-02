@@ -1,5 +1,5 @@
 ---
-keywords: Agent, Agenten, KI-Assistent, Zeitplan, geplant, Cron, Zeitzone, Assistent, Anweisungen, Skills, Kontext, Werkzeuge, Vorschläge, Fragt zuerst, Erlaubt, personal-agents, Modell, Tokens
+keywords: Agent, Agenten, KI-Assistent, KI fragen, Workflow-Schritt, Agent fragen, Zeitplan, geplant, Cron, Zeitzone, Assistent, Anweisungen, Skills, Kontext, Werkzeuge, Vorschläge, Fragt zuerst, Erlaubt, personal-agents, Modell, Tokens
 ---
 
 # Agenten
@@ -81,6 +81,12 @@ Ein Kommentar kann bis zu 3 Agenten erwähnen; jeder wird einzeln geprüft, läu
 **Bearbeiten.** Wenn du einen Textkommentar bearbeitest, der einen Agenten erwähnt, läuft der Agent nicht von selbst erneut. Nach dem Speichern wirst du für jeden Agenten gefragt: **Erneut an <Agent> senden?** **Senden** startet eine neue Antwort, frühere Antworten bleiben. Seiten- und Eintragskommentare lassen sich nicht bearbeiten.
 
 **Umbenennen.** Erwähnungen und Antworten zeigen immer den aktuellen Namen und Handle des Agenten. Nach einer Umbenennung zeigt die Liste beim alten Handle „@alt heißt jetzt @neu“, und der alte Handle in einem Seiten- oder Eintragskommentar erreicht den Agenten weiterhin, solange er reserviert ist (90 Tage). Ein gelöschter Agent erscheint als `@handle (deleted)`, und seine Antworten behalten den letzten Namen.
+
+## Agenten in „KI fragen“
+
+Ist eine Seite offen, die im Kontext eines Agenten liegt, bietet **KI fragen** den Agenten neben der Suche an: Wähle ihn unter **Wer antwortet?** statt **KI fragen**. Die Liste zeigt nur aktive Agenten, die du nutzen darfst, deren Chat eingeschaltet ist und deren Kontext die offene Seite enthält.
+
+Der Agent antwortet dann wie auf seiner eigenen Seite: mit seinen Anweisungen, seinem Kontext und seinen Werkzeugen, mit deinen Rechten, und er weiß, welche Seite du offen hast. Seine Schritte sind zu sehen, während er arbeitet. Das Gespräch bleibt nicht wie andere Antworten von „KI fragen“ nur im Browser-Tab, sondern wird als deine Unterhaltung mit dem Agenten gespeichert: **Im Chat des Agenten öffnen** unter der Antwort führt dorthin, in den Tab **Chat** des Agenten, wo du auch seine Änderungsvorschläge anwendest oder verwirfst. Weitere Fragen in „KI fragen“ setzen diese Unterhaltung fort, bis du **Neu** wählst; der Lauf steht im Tab Aktivität mit dem Auslöser „KI fragen“.
 
 ## Wer ihn nutzen darf
 

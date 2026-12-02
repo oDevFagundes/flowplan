@@ -29,6 +29,8 @@ export const chatInput = z.object({
   pageId: z.uuid(),
   conversationId: z.uuid().optional(),
   message: z.string().trim().min(1).max(AGENT_MESSAGE_MAX),
+  // Ask AI (lib/agents/ask.ts): the page open beside the panel.
+  openPageId: z.uuid().optional(),
 });
 
 // Quota reservations of running runs, released when the run ends.
@@ -51,7 +53,16 @@ export async function startAgentRun(user: Identity, raw: unknown, trigger: Agent
   const { page, agent } = await requireAgent(user, input.pageId);
   const use = await mayUseAgent(user, page, agent);
   if (!use.ok) throw new HttpError(403, use.reason);
-  if (trigger === "chat" && !agent.triggers.chat) throw new HttpError(403, "Dieser Agent antwortet nicht im Chat.");
+  if ((trigger === "chat" || trigger === "ask") && !agent.triggers.chat) throw new HttpError(403, "Dieser Agent antwortet nicht im Chat.");
+  // Ask AI: the open page must lie inside the agent's context and be open to the AI.
+  let openPage: { id: string; title: string } | null = null;
+  if (trigger === "ask") {
+    if (!input.openPageId) throw new HttpError(400, "Keine Seite geöffnet.");
+    const { askRefusal } = await import("./ask");
+    const refusal = await askRefusal(user, page, agent, input.openPageId);
+    if (refusal) throw new HttpError(403, refusal);
+    openPage = (await one<{ id: string; title: string }>("SELECT id,title FROM pages WHERE id=?", input.openPageId)) ?? null;
+  }
   // The AI switches of the instance and the person (lib/ai/resolve.ts),
   // without Flowplan's own provider: models run in personal-agents.
   const reason = await aiGate(user, "agents", { workspaceId: page.workspace_id });
@@ -118,7 +129,10 @@ export async function startAgentRun(user: Identity, raw: unknown, trigger: Agent
       runId,
       agent: { id: page.id, version: agent.version, name: agent.name, instructions, model, maxSteps: agent.stepLimit },
       messages: [...history, { role: "user", content: input.message }],
-      context: { trigger, description: contextDescription(agent, trigger) },
+      context: {
+        trigger,
+        description: contextDescription(agent, trigger, openPage ? `Asked from the Ask AI panel while the person has the page "${openPage.title.replace(/"/g, "'").slice(0, 200)}" (id ${openPage.id}) open; "this page" means that page.` : ""),
+      },
       runToken: token,
     });
   } catch (e) {

@@ -18,11 +18,19 @@
 // question a greeting with a few questions that fit what is open
 // (lib/ai/ask-suggestions.ts), the conversation as chat, and at the bottom
 // one composer box with the question, where to look, the model and send.
+// Agents (openspec add-agents task 10.1): beside where to look, a picker of
+// the active agents the person may use whose context includes the open page
+// (GET /api/agents?page=…, lib/agents/ask.ts). A picked agent answers
+// through its own chat route with its instructions, tools and context; that
+// conversation is stored on the server and shows on the agent's Chat tab.
 import { AiQuotaNote } from "./ai-quota";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowClockwise, ArrowSquareOut, ArrowUp, CalendarCheck, CaretDown, Check, Copy, FileText, Info, Lifebuoy, ListBullets, ListChecks, MagnifyingGlass, PencilLine, Plus, PushPin, PushPinSlash, Sparkle, Stop, Warning, X } from "@phosphor-icons/react";
-import { useT } from "./i18n";
-import { PageIcon } from "./ui";
+import { ArrowClockwise, ArrowSquareOut, ArrowUp, CalendarCheck, CaretDown, Check, Copy, FileText, Info, Lifebuoy, ListBullets, ListChecks, MagnifyingGlass, PencilLine, Plus, PushPin, PushPinSlash, Robot, Sparkle, Stop, Warning, X } from "@phosphor-icons/react";
+import { useLocale, useT } from "./i18n";
+import { api, PageIcon } from "./ui";
+import { sseEvents } from "@/lib/agents/sse-client";
+import { localizedMessage } from "@/lib/i18n-errors";
+import type { AskAgent } from "@/lib/agents/ask";
 import { Select } from "./select";
 import { AiActionsPanel, type AiActionsRequest } from "./ai-actions";
 import { AiMarkdown } from "./ai-markdown";
@@ -46,10 +54,15 @@ type Message = {
   page?: { id: string; title: string; truncated?: boolean };
   // "Als Änderungsvorschlag einfügen": running, or what came of it.
   suggest?: { busy?: boolean; text?: string; error?: boolean };
+  // Asked of an agent (and answered by it): not part of Ask AI's own history.
+  agent?: { id: string; name: string };
+  // An agent's answer: its run, the steps it took, the suggestions it made.
+  run?: { id: string; steps: number; suggestions: number };
 };
 // The open page as the panel knows it.
 export type AskCurrentPage = { id: string; title: string; kind?: string; editable?: boolean; encrypted?: boolean; hasDate?: boolean };
-type Stored = { messages: Message[]; scope: string; across?: boolean };
+// `agent`: the picked agent; `conversations`: each agent's conversation on the server.
+type Stored = { messages: Message[]; scope: string; across?: boolean; agent?: string; conversations?: Record<string, string> };
 const storageKey = (workspaceId: string) => `flowplan-ask:${workspaceId}`;
 const MAX_TURNS = 20;
 
@@ -64,9 +77,15 @@ function load(workspaceId: string): Stored {
   try {
     const raw = JSON.parse(sessionStorage.getItem(storageKey(workspaceId)) || "null");
     if (raw && Array.isArray(raw.messages))
-      return { messages: raw.messages.filter((m: Message) => !m.streaming), scope: String(raw.scope || "workspace"), across: !!raw.across };
+      return {
+        messages: raw.messages.filter((m: Message) => !m.streaming),
+        scope: String(raw.scope || "workspace"),
+        across: !!raw.across,
+        agent: typeof raw.agent === "string" ? raw.agent : "",
+        conversations: raw.conversations && typeof raw.conversations === "object" ? raw.conversations : {},
+      };
   } catch {}
-  return { messages: [], scope: "workspace", across: false };
+  return { messages: [], scope: "workspace", across: false, agent: "", conversations: {} };
 }
 function save(workspaceId: string, stored: Stored) {
   try {
@@ -132,6 +151,7 @@ export function AskPanel({
   recentVisits?: { pageId: string; seenAt: number }[];
 }) {
   const t = useT();
+  const locale = useLocale();
   const headingId = useId();
   const [messages, setMessages] = useState<Message[]>([]);
   const [scope, setScope] = useState("workspace");
@@ -139,6 +159,12 @@ export function AskPanel({
   const [busy, setBusy] = useState(false);
   // "Alle Arbeitsbereiche": the question goes to every workspace of the person.
   const [across, setAcross] = useState(false);
+  // The agents offered on the open page, the picked one ("" – Ask AI itself)
+  // and each agent's conversation, continued until "New".
+  const [agents, setAgents] = useState<AskAgent[]>([]);
+  const [agentId, setAgentId] = useState("");
+  const [conversations, setConversations] = useState<Record<string, string>>({});
+  const agentRun = useRef<{ agentId: string; runId: string } | null>(null);
   const [actions, setActions] = useState<AiActionsRequest | null>(null);
   // The workspace whose conversation is loaded (nothing is saved before).
   const [loaded, setLoaded] = useState<string | null>(null);
@@ -176,13 +202,33 @@ export function AskPanel({
     const stored = load(workspaceId);
     setMessages(stored.messages);
     setAcross(!!stored.across);
+    setAgentId(stored.agent || "");
+    setConversations(stored.conversations || {});
     setScope(stored.scope.startsWith("page:") && stored.scope !== `page:${currentPage?.id}` ? "workspace" : stored.scope);
     setLoaded(workspaceId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId]);
   useEffect(() => {
-    if (loaded === workspaceId) save(workspaceId, { messages: messages.filter((m) => !m.streaming), scope, across });
-  }, [messages, scope, across, loaded, workspaceId]);
+    if (loaded === workspaceId) save(workspaceId, { messages: messages.filter((m) => !m.streaming), scope, across, agent: agentId, conversations });
+  }, [messages, scope, across, agentId, conversations, loaded, workspaceId]);
+  // The agents for the open page, asked again when another page opens.
+  useEffect(() => {
+    const pageId = currentPage?.id;
+    if (!shown || !pageId || currentPage?.encrypted || !aiUsable(ai, "agents")) {
+      setAgents([]);
+      return;
+    }
+    let gone = false;
+    api<{ agents: AskAgent[] }>(`/api/agents?page=${encodeURIComponent(pageId)}`).then(
+      (answer) => !gone && setAgents(answer.agents || []),
+      () => !gone && setAgents([]),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [shown, currentPage?.id, currentPage?.encrypted, ai]);
+  // A picked agent not offered on this page: back to Ask AI itself.
+  const agent = agents.find((a) => a.id === agentId) ?? null;
   // A page scope only makes sense while that page is open.
   useEffect(() => {
     setScope((s) => (s.startsWith("page:") && s !== `page:${currentPage?.id}` ? "workspace" : s));
@@ -271,7 +317,8 @@ export function AskPanel({
     if (!text || busy) return;
     const going = offeredFor(target) && target.withPage ? currentPage : null;
     const page = going ? { id: going.id, title: going.title } : undefined;
-    const history = before.filter((m) => !m.error && !m.streaming).map((m) => ({ role: m.role, content: m.content }));
+    if (agent && !target.across && target.scope !== "help") return await sendAgent(text, before, agent);
+    const history = before.filter((m) => !m.error && !m.streaming && !m.agent).map((m) => ({ role: m.role, content: m.content }));
     if (text === question.trim()) setQuestion("");
     setBusy(true);
     stick.current = true;
@@ -309,6 +356,82 @@ export function AskPanel({
       }
     }
   }
+  // A question to the picked agent: its chat route with the trigger "ask"
+  // and the open page, continuing its conversation; the answer streams in.
+  async function sendAgent(text: string, before: Message[], to: AskAgent) {
+    if (!currentPage) return;
+    if (text === question.trim()) setQuestion("");
+    setBusy(true);
+    stick.current = true;
+    const abort = new AbortController();
+    controller.current = abort;
+    const mine = generation.current;
+    const who = { id: to.id, name: to.name };
+    setMessages([...before.slice(-(MAX_TURNS * 2 - 2)), { role: "user", content: text, agent: who }, { role: "assistant", content: "", streaming: true, agent: who }]);
+    const update = (patch: Partial<Message>) => {
+      if (generation.current !== mine) return;
+      setMessages((list) => {
+        const next = [...list];
+        next[next.length - 1] = { ...next[next.length - 1], ...patch };
+        return next;
+      });
+    };
+    const conversationId = conversations[to.id];
+    let content = "";
+    let runInfo = { id: "", steps: 0, suggestions: 0 };
+    try {
+      const res = await fetch(`/api/agents/${to.id}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, via: "ask", openPageId: currentPage.id, ...(conversationId ? { conversationId } : {}) }),
+        signal: abort.signal,
+      });
+      if (!res.ok || !res.body) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(localizedMessage(body.error || t("Der Agent konnte nicht antworten.", "The agent could not answer."), locale));
+      }
+      let failed: string | null = null;
+      for await (const { event } of sseEvents(res, abort.signal)) {
+        if (event.type === "run") {
+          runInfo = { ...runInfo, id: String(event.runId) };
+          agentRun.current = { agentId: to.id, runId: runInfo.id };
+          const conv = String(event.conversationId);
+          setConversations((all) => ({ ...all, [to.id]: conv }));
+        } else if (event.type === "step") {
+          if (event.status === "running") runInfo = { ...runInfo, steps: runInfo.steps + 1 };
+          update({ run: runInfo });
+        } else if (event.type === "text") {
+          content = event.full ? String(event.text) : content + String(event.text);
+          update({ content });
+        } else if (event.type === "suggestion") {
+          runInfo = { ...runInfo, suggestions: runInfo.suggestions + 1 };
+          update({ run: runInfo });
+        } else if (event.type === "error") {
+          failed = localizedMessage(String(event.message || ""), locale) || t("Der Agent konnte nicht antworten.", "The agent could not answer.");
+          break;
+        } else if (event.type === "done") break;
+      }
+      if (abort.signal.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+      if (failed) update({ streaming: false, content: failed, error: true, run: runInfo });
+      else update({ streaming: false, content, run: runInfo });
+    } catch (error) {
+      if ((error as Error).name === "AbortError") update({ streaming: false, content: content || t("Abgebrochen.", "Stopped."), error: !content, run: runInfo.id ? runInfo : undefined });
+      else update({ streaming: false, content: (error as Error).message, error: true });
+    } finally {
+      agentRun.current = null;
+      if (controller.current === abort) {
+        setBusy(false);
+        controller.current = null;
+      }
+    }
+  }
+  // Stop: an agent's run is stopped on the server (closing the stream alone
+  // would leave it running), then the stream is closed.
+  const stop = () => {
+    const running = agentRun.current;
+    if (running) void api(`/api/agents/${running.agentId}/runs/${running.runId}/stop`, {}).catch(() => {});
+    controller.current?.abort();
+  };
   // The conversation up to answer `i` as suggested changes in its page.
   async function suggest(i: number) {
     const answer = messages[i];
@@ -345,6 +468,11 @@ export function AskPanel({
   const retry = () => {
     const asked = messages[messages.length - 2];
     if (busy || asked?.role !== "user") return;
+    if (asked.agent) {
+      const to = agents.find((a) => a.id === asked.agent!.id);
+      if (to) void sendAgent(asked.content, messages.slice(0, -2), to);
+      return;
+    }
     void send(asked.content, messages.slice(0, -2));
   };
 
@@ -448,6 +576,7 @@ export function AskPanel({
               onClick={() => {
                 setMessages([]);
                 setQuestion("");
+                setConversations({});
                 field.current?.focus();
               }}
             >
@@ -520,12 +649,30 @@ export function AskPanel({
           {messages.map((m, i) =>
             m.role === "user" ? (
               <div key={i} className="ai-ask-question">
+                {m.agent && (
+                  <span className="ai-ask-to-agent">
+                    <Robot size={12} aria-hidden="true" /> {t(`An ${m.agent.name}`, `To ${m.agent.name}`)}
+                  </span>
+                )}
                 {m.content}
               </div>
             ) : (
               <div key={i} className={`ai-ask-answer${m.streaming ? " streaming" : ""}${m.error ? " failed" : ""}`}>
+                {m.agent && (
+                  <p className="ai-ask-agent-name">
+                    <Robot size={13} aria-hidden="true" /> {m.agent.name}
+                  </p>
+                )}
                 {m.streaming && !m.content ? (
-                  <p className="ai-ask-thinking">{t("Sucht im Arbeitsbereich …", "Searching the workspace …")}</p>
+                  <p className="ai-ask-thinking">
+                    {m.agent
+                      ? m.run?.steps
+                        ? m.run.steps === 1
+                          ? t("Arbeitet … 1 Werkzeug benutzt", "Working … used 1 tool")
+                          : t(`Arbeitet … ${m.run.steps} Werkzeuge benutzt`, `Working … used ${m.run.steps} tools`)
+                        : t("Der Agent denkt nach …", "The agent is thinking …")
+                      : t("Sucht im Arbeitsbereich …", "Searching the workspace …")}
+                  </p>
                 ) : m.error ? (
                   <div className="ai-ask-error" role="alert">
                     <Warning size={16} aria-hidden="true" />
@@ -541,6 +688,17 @@ export function AskPanel({
                 )}
                 {!!m.sources?.length && !m.error && (
                   <SourceList text={m.content} sources={m.sources} workspaceId={workspaceId} onOpen={openSource} />
+                )}
+                {m.agent && !m.streaming && (
+                  <p className="ai-ask-agent-note">
+                    {!!m.run?.suggestions &&
+                      (m.run.suggestions === 1
+                        ? t("1 Änderungsvorschlag wartet im Chat des Agenten. ", "1 suggested change is waiting in the agent's chat. ")
+                        : t(`${m.run.suggestions} Änderungsvorschläge warten im Chat des Agenten. `, `${m.run.suggestions} suggested changes are waiting in the agent's chat. `))}
+                    <button type="button" className="text-button ai-ask-open-agent" onClick={() => openPage(m.agent!.id)}>
+                      {t("Im Chat des Agenten öffnen", "Open in the agent's chat")} <ArrowSquareOut size={12} aria-hidden="true" />
+                    </button>
+                  </p>
                 )}
                 {!m.streaming && !m.error && m.page?.truncated && (
                   <p className="muted ai-ask-page-note">
@@ -617,7 +775,7 @@ export function AskPanel({
           }}
         >
           <div className="ai-ask-box" onClick={(e) => e.target === e.currentTarget && field.current?.focus()}>
-            {pageOffered && currentPage && (
+            {pageOffered && currentPage && !agent && (
               <button
                 type="button"
                 className={`ai-ask-page-chip${withPage ? " active" : ""}`}
@@ -642,7 +800,7 @@ export function AskPanel({
               rows={1}
               maxLength={2000}
               aria-label={t("Deine Frage", "Your question")}
-              placeholder={t("Frag etwas …", "Ask something …")}
+              placeholder={agent ? t(`${agent.name} fragen …`, `Ask ${agent.name} …`) : t("Frag etwas …", "Ask something …")}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={(e) => {
@@ -653,6 +811,20 @@ export function AskPanel({
               }}
             />
             <div className="ai-ask-tools">
+              {(agents.length > 0 || !!agent) && (
+                <span className="ai-ask-scope ai-ask-agent" title={t("Wer antwortet?", "Who answers?")}>
+                  <Robot size={13} aria-hidden="true" />
+                  <Select className="ai-ask-pill" aria-label={t("Wer antwortet?", "Who answers?")} value={agent ? agent.id : ""} onChange={(e) => setAgentId(e.target.value)} disabled={busy}>
+                    <option value="">{t("KI fragen", "Ask AI")}</option>
+                    {agents.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </Select>
+                </span>
+              )}
+              {!agent && (
               <span className="ai-ask-scope" title={t("Wo soll gesucht werden?", "Where to look?")}>
                 <MagnifyingGlass size={13} aria-hidden="true" />
                 <Select
@@ -677,7 +849,8 @@ export function AskPanel({
                   <option value="help">{t("Nur Flowplan-Hilfe", "Only the Flowplan help")}</option>
                 </Select>
               </span>
-              {provider && (
+              )}
+              {provider && !agent && (
                 <Disclosure
                   className="ai-ask-model"
                   label={
@@ -714,7 +887,7 @@ export function AskPanel({
                 </Disclosure>
               )}
               {busy ? (
-                <button type="button" className="ai-ask-send stop" aria-label={t("Stopp", "Stop")} title={t("Stopp", "Stop")} onClick={() => controller.current?.abort()}>
+                <button type="button" className="ai-ask-send stop" aria-label={t("Stopp", "Stop")} title={t("Stopp", "Stop")} onClick={stop}>
                   <Stop size={14} weight="fill" aria-hidden="true" />
                 </button>
               ) : (
@@ -730,16 +903,29 @@ export function AskPanel({
           label={
             <>
               <Info size={13} aria-hidden="true" />
-              <span>{t("Liest nur, was du lesen darfst · bleibt in diesem Tab", "Reads only what you may read · stays in this tab")}</span>
+              <span>
+                {agent
+                  ? t("Liest nur, was du lesen darfst · im Chat des Agenten gespeichert", "Reads only what you may read · kept in the agent's chat")
+                  : t("Liest nur, was du lesen darfst · bleibt in diesem Tab", "Reads only what you may read · stays in this tab")}
+              </span>
             </>
           }
-          buttonLabel={t("Datenschutz: Liest nur, was du lesen darfst · bleibt in diesem Tab", "Privacy: Reads only what you may read · stays in this tab")}
+          buttonLabel={
+            agent
+              ? t("Datenschutz: Liest nur, was du lesen darfst · im Chat des Agenten gespeichert", "Privacy: Reads only what you may read · kept in the agent's chat")
+              : t("Datenschutz: Liest nur, was du lesen darfst · bleibt in diesem Tab", "Privacy: Reads only what you may read · stays in this tab")
+          }
         >
           <p>
-            {t(
-              "Die KI liest nur, was du lesen darfst und für die KI freigegeben ist. Das Gespräch bleibt nur in diesem Browser-Tab und wird nicht auf dem Server gespeichert.",
-              "The AI only reads what you may read and what is open to the AI. The conversation stays in this browser tab only and is not stored on the server.",
-            )}
+            {agent
+              ? t(
+                  `${agent.name} arbeitet mit deinen Rechten, in seinem Kontext und mit seinen Werkzeugen. Das Gespräch wird gespeichert und steht im Chat des Agenten; nur du siehst es dort.`,
+                  `${agent.name} works with your rights, inside its context and with its tools. The conversation is stored and shows in the agent's chat; only you see it there.`,
+                )
+              : t(
+                  "Die KI liest nur, was du lesen darfst und für die KI freigegeben ist. Das Gespräch bleibt nur in diesem Browser-Tab und wird nicht auf dem Server gespeichert.",
+                  "The AI only reads what you may read and what is open to the AI. The conversation stays in this browser tab only and is not stored on the server.",
+                )}
           </p>
         </Disclosure>
         <AiActionsPanel

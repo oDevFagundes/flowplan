@@ -1686,6 +1686,7 @@ const exact: Record<string, string> = {
   "Agenten sind gerade nicht erreichbar. Versuche es später noch einmal.": "Agents are unavailable, try again later.",
   "Dieser Lauf ist beendet.": "This run has ended.",
   "Dieser Agent antwortet nicht im Chat.": "This agent does not answer in the chat.",
+  "Keine Seite geöffnet.": "No page is open.",
   "Unterhaltung nicht gefunden.": "Conversation not found.",
   "Der Agent konnte nicht antworten.": "The agent could not answer.",
   "Die Verbindung zum Agenten ist abgebrochen.": "The connection to the agent was lost.",

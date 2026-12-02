@@ -27,6 +27,10 @@
     {
       "de": "Agenten in Kommentaren: Erwähne einen Agenten mit @, und er antwortet im Thread als du. Hat er etwas gelesen, das nicht alle Leser des Threads sehen dürfen, antwortet er nur dir, in deiner Unterhaltung mit ihm.",
       "en": "Agents in comments: mention an agent with @ and it replies in the thread as you. If it read something not everyone in the thread may see, it answers only you, in your conversation with it."
+    },
+    {
+      "de": "Agenten in „KI fragen“: Auf einer Seite in seinem Kontext wählst du einen Agenten unter „Wer antwortet?“; er antwortet mit seinen Anweisungen und Werkzeugen, und das Gespräch steht danach im Chat des Agenten.",
+      "en": "Agents in Ask AI: on a page inside its context, pick an agent under “Who answers?”; it answers with its instructions and tools, and the conversation is then on the agent's Chat tab."
     }
   ],
   "improvements": [

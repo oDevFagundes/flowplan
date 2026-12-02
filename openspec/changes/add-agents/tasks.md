@@ -66,7 +66,7 @@ The agent loop runs in personal-agents (repository `oDevFagundes/personal-agents
 
 ## 10. Ask AI panel (phase 2)
 
-- [ ] 10.1 Add an agent picker to `components/ai-ask.tsx` listing active agents whose context includes the open page; a picked agent talks through the agent's chat route, and the conversation appears on its Chat tab. Verify: the browser spec picks an agent in Ask AI and finds the conversation on the agent page.
+- [x] 10.1 Add an agent picker to `components/ai-ask.tsx` listing active agents whose context includes the open page; a picked agent talks through the agent's chat route, and the conversation appears on its Chat tab. Verify: the browser spec picks an agent in Ask AI and finds the conversation on the agent page.
 
 ## 11. Workflow step (phase 2)
 

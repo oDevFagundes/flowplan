@@ -1,5 +1,5 @@
 ---
-keywords: agent, agents, AI assistant, schedule, scheduled, cron, time zone, assistant, instructions, skills, context, tools, suggestions, Ask first, Allowed, personal-agents, model, tokens
+keywords: agent, agents, AI assistant, Ask AI, workflow step, Ask agent, schedule, scheduled, cron, time zone, assistant, instructions, skills, context, tools, suggestions, Ask first, Allowed, personal-agents, model, tokens
 ---
 
 # Agents
@@ -81,6 +81,12 @@ A comment can mention up to 3 agents; each one is checked, runs and replies on i
 **Edits.** Editing a text comment that mentions an agent does not run it again by itself. After saving you are asked **Send to <agent> again?** for each agent; **Send** starts a new reply, and earlier replies stay. Page and record comments cannot be edited.
 
 **Renames.** Mentions and replies always show the agent's current name and handle. After a rename, typing the old handle shows "@old renamed to @new" in the list, and the old handle in a page or record comment still reaches the agent while it is reserved (90 days). A deleted agent shows as `@handle (deleted)`, and its replies keep the last name it had.
+
+## Agents in Ask AI
+
+With a page open that lies inside an agent's context, **Ask AI** offers the agent next to where to look: pick it under **Who answers?** instead of **Ask AI**. The list shows only active agents you may use, whose chat is on and whose context includes the open page.
+
+The agent then answers as on its own page: with its instructions, context and tools, with your rights, and knowing which page you have open. Its steps show while it works. The conversation is not kept in the browser tab like other Ask AI answers but stored as your conversation with the agent: **Open in the agent's chat** under the answer leads to it on the agent's **Chat** tab, where you also apply or discard its suggested changes. Further questions in Ask AI continue that conversation until **New**; the run is listed on the Activity tab with the trigger "Ask AI".
 
 ## Who may use it
 

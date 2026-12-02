@@ -58,8 +58,8 @@ function push(runId: string, event: ChatEvent) {
 
 // Starts a turn: the run on personal-agents and its follower here. Errors
 // before the run starts (access, quota, limits, unavailable) are thrown.
-export async function startAgentTurn(user: Identity, raw: unknown): Promise<StartedRun> {
-  const started = await startAgentRun(user, raw);
+export async function startAgentTurn(user: Identity, raw: unknown, trigger: "chat" | "ask" = "chat"): Promise<StartedRun> {
+  const started = await startAgentRun(user, raw, trigger);
   live.set(started.runId, { events: [], listeners: new Set(), done: false });
   void followRun(started.runId, {
     onEvent: (e) => {

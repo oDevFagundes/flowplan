@@ -10,6 +10,7 @@
 // conversation replaces what was streamed: its answer has citations to
 // pages no tool returned unlinked (lib/agents/follower.ts). A turn still
 // running when the page opens is followed again (GET …/runs/{id}/events).
+import { sseEvents as events } from "@/lib/agents/sse-client";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, ArrowCounterClockwise, CaretRight, Check, CheckCircle, Info, Plus, Robot, Stop, Sparkle, Stack, Warning, WarningCircle, X } from "@phosphor-icons/react";
 import { useLocale, useT } from "../i18n";
@@ -35,37 +36,6 @@ export type AgentChatProps = {
   onOpen: (pageId: string, rowId?: string) => void;
   onError: (error: unknown) => void;
 };
-
-// Server-Sent Events of a fetch response, one at a time.
-async function* events(res: Response, signal: AbortSignal) {
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  try {
-    while (!signal.aborted) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let cut: number;
-      while ((cut = buffer.indexOf("\n\n")) >= 0) {
-        const chunk = buffer.slice(0, cut);
-        buffer = buffer.slice(cut + 2);
-        let id = 0,
-          data = "";
-        for (const line of chunk.split("\n")) {
-          if (line.startsWith("id: ")) id = Number(line.slice(4)) || 0;
-          else if (line.startsWith("data: ")) data += line.slice(6);
-        }
-        if (!data) continue;
-        try {
-          yield { id, event: JSON.parse(data) as Record<string, unknown> & { type: string } };
-        } catch {}
-      }
-    }
-  } finally {
-    reader.cancel().catch(() => {});
-  }
-}
 
 const initials = (name: string) =>
   name

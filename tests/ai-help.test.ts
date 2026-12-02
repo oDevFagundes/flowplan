@@ -55,3 +55,8 @@ test("help: agent mentions (openspec add-agents task 9.5) – Ask AI finds how t
   assert.equal(top("en", "how do I mention an agent in a comment")[0], "agents#Mentions in comments");
   assert.equal(top("de", "wie erwähne ich einen agenten in einem kommentar")[0], "agents#Erwähnungen in Kommentaren");
 });
+
+test("help: agents in Ask AI (openspec add-agents task 10.1) – Ask AI finds how to pick an agent there", () => {
+  assert.equal(top("en", "how do I ask an agent in the ask ai panel")[0], "agents#Agents in Ask AI");
+  assert.equal(top("de", "wie frage ich einen agenten in ki fragen")[0], "agents#Agenten in „KI fragen“");
+});

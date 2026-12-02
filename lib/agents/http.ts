@@ -1,6 +1,7 @@
 // The chat routes of agent pages (openspec add-agents design §7), used by
 // app/api/[...path]/handler.ts:
-//   POST /api/agents/{pageId}/chat                {message, conversationId?}
+//   GET  /api/agents?page={openPageId}              the agents Ask AI offers there
+//   POST /api/agents/{pageId}/chat                {message, conversationId?, via?: "ask", openPageId?}
 //   GET  /api/agents/{pageId}/runs/{runId}/events  (Last-Event-ID to reattach)
 //   POST /api/agents/{pageId}/runs/{runId}/stop
 // The chat answers with Server-Sent Events: step, text, suggestion, done,
@@ -56,7 +57,12 @@ function stream(runId: string, after: number, signal: AbortSignal, first?: strin
 
 export async function agentChatResponse(user: Identity, pageId: string, body: unknown, signal: AbortSignal) {
   const input = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
-  const started = await startAgentTurn(user, { ...input, pageId: z.uuid().parse(pageId) });
+  // From the Ask AI panel ({via: "ask", openPageId}): recorded with the
+  // trigger "ask", the open page checked against the context.
+  const trigger = input.via === "ask" ? "ask" : "chat";
+  const { via: _via, ...rest } = input;
+  void _via;
+  const started = await startAgentTurn(user, { ...rest, pageId: z.uuid().parse(pageId) }, trigger);
   // Other tabs refresh the conversation list (the workspace live signal).
   pagesChanged([pageId]);
   // The first event names the run and the conversation, for a reattach.
