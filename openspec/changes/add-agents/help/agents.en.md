@@ -1,0 +1,67 @@
+---
+keywords: agent, agents, AI assistant, assistant, instructions, skills, context, tools, suggestions, Ask first, Allowed, personal-agents, model, tokens
+---
+
+# Agents
+
+An agent is an AI assistant that lives as a page in a space: a name, standing instructions, the pages it may read, a model and the tools it may use. You set it up once, and everyone who may use it talks to it on its page. It works with the rights of the person talking to it, never with rights of its own.
+
+## Create an agent
+
+**New page → Agent**, give it a name and **Create page**. The agent opens on its **Setup** tab as a **Draft** owned by you, with:
+- a mention handle made from the name (`Release QA assistant` → `@release-qa-assistant`),
+- the whole space as its context,
+- the default model of the agent service,
+- reading Allowed, changes Ask first, starting workflows Off,
+- the chat on its page as the only place it works.
+
+Fill in the setup, **Save**, try it with **Test in chat**, then **Activate** it at the top of the page. Only an active agent answers people other than its editors. **Pause** stops it again; its conversations stay readable. Active agents have a dot next to their name in the sidebar.
+
+## Instructions and skills
+
+The instructions say what the agent does and how, in Markdown, up to 20,000 characters: whom it supports, what to start from, how to answer, what to suggest. Name a skill by its slash name (`/release-readiness`) to have the agent use it. A skill is only loaded when the person talking to the agent may use it; otherwise the agent answers without it and its steps say so.
+
+Every save keeps the previous setup as a version. **Versions** at the end of Setup lists them with who saved them, when, and whether from the browser or an API token. **View** shows a version's instructions; **Restore** makes it the current setup again as a new version.
+
+## Context
+
+What the agent may read:
+- **The whole space** it lives in, including pages added later;
+- **Selected pages** and databases, with their subpages;
+- **This space and others** of the same workspace.
+
+The context never reaches outside the workspace, and it is always limited by what the person talking to the agent may see. Pages marked "Locked for AI", other people's private records, PIN journals and content excluded by the person's own AI rules never reach the model, as with Ask AI.
+
+## Tools and modes
+
+Tools come in groups, each with a mode:
+- **Read**: search and read pages, query databases; test runs and reports (while Test plans is on). Off or Allowed.
+- **Change**: create and update records, write pages, comment. Off, Ask first or Allowed.
+- **Run**: start workflows. Off, Ask first or Allowed.
+
+**Ask first** turns every change into a suggestion the person reviews. **Allowed** makes the change at once, as the person, with versions, notifications and an audit entry. Groups of switched-off modules are not offered. Connected services (outside MCP servers) come later.
+
+## Chat and suggestions
+
+On the **Chat** tab, ask a question. The steps appear as the agent takes them (**Used 3 tools**), then the answer as it is written. **Stop** ends an answer early; changes already made and suggestions already made stay.
+
+Answers cite the pages and records the agent read. A link in an answer only leads to something a tool actually returned in that answer; anything else is shown without a link.
+
+Suggested changes appear under the answer. Pick the ones you want and **Apply** them (for example **Create 2 records**), or **Discard** them. Applying checks your rights and the target again: a record someone changed since the suggestion is refused with a note, and the others still apply. Changes the agent made on its own (Allowed) are listed under **Changes made**, each with **Undo**.
+
+Your conversations are yours. Other people see only their own; editors of the agent see runs on the Activity tab.
+
+## Who may use it
+
+**Who can use it** in Setup: everyone who may read the page, only editors of the space, or selected people and groups. Editing the setup needs edit access to the page. Someone outside the list sees the description and Setup read only, and the chat box is disabled with a note naming who may use it. Guests can use an agent only when the instance allows AI for guests.
+
+A setup saved with an API token (for example by an AI client over MCP) is always saved as a draft. Setup then says that the latest version came from an API client and needs review, and only a person in the browser can activate it again.
+
+## Activity, limits and cost
+
+The **Activity** tab, for editors of the agent, shows the last 30 days: conversations, changes applied, suggestions waiting and tokens used, and every run with who started it, the request, the tools and the outcome. Open a run to see each tool call with its input and result; results from pages or records you may not read are hidden. Every run also lands in the audit log as `agent.run`.
+
+Each answer counts against your AI quota and the instance's, like Ask AI. An agent answers at most 60 messages per person per hour and one message at a time per conversation; when a limit is reached, the message says when to try again. A step limit (5, 10 or 25 tool calls per answer, 10 by default) caps how much one answer may do; when it is reached the agent says so and keeps what it found.
+
+> [!ADMIN]
+> Agents run in the separate agent service personal-agents. Set `AGENTS_URL` (on the server `http://personal-agents:8080`) and `AGENTS_SERVICE_TOKEN`, then switch the **Agents** module on under **Administration → Modules**. Without `AGENTS_URL` the module stays off, and agent pages open read only. Agent runs are kept for `FLOWPLAN_AGENT_RUN_DAYS` days (90 by default).

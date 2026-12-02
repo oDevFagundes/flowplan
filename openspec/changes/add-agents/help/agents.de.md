@@ -1,0 +1,67 @@
+---
+keywords: Agent, Agenten, KI-Assistent, Assistent, Anweisungen, Skills, Kontext, Werkzeuge, Vorschläge, Fragt zuerst, Erlaubt, personal-agents, Modell, Tokens
+---
+
+# Agenten
+
+Ein Agent ist ein KI-Assistent, der als Seite in einem Bereich lebt: ein Name, feste Anweisungen, die Seiten, die er lesen darf, ein Modell und die Werkzeuge, die er benutzen darf. Du richtest ihn einmal ein, und alle, die ihn nutzen dürfen, sprechen auf seiner Seite mit ihm. Er arbeitet mit den Rechten der Person, die mit ihm spricht – nie mit eigenen.
+
+## Agent anlegen
+
+**Neue Seite → Agent**, Namen eingeben und **Seite erstellen**. Der Agent öffnet sich auf dem Tab **Setup** als **Entwurf**, der dir gehört, mit:
+- einem Handle zum Erwähnen aus dem Namen (`Release QA assistant` → `@release-qa-assistant`),
+- dem ganzen Bereich als Kontext,
+- dem Standardmodell des Agentendienstes,
+- Lesen erlaubt, Ändern „Fragt zuerst“, Workflows starten aus,
+- dem Chat auf seiner Seite als einzigem Ort, an dem er arbeitet.
+
+Setup ausfüllen, **Speichern**, mit **Im Chat testen** ausprobieren und oben auf der Seite **Aktivieren**. Nur ein aktiver Agent antwortet auch anderen als seinen Bearbeitern. **Pausieren** hält ihn wieder an; seine Unterhaltungen bleiben lesbar. Aktive Agenten haben in der Seitenleiste einen Punkt neben dem Namen.
+
+## Anweisungen und Skills
+
+Die Anweisungen sagen, was der Agent tut und wie – in Markdown, bis zu 20.000 Zeichen: wen er unterstützt, wovon er ausgeht, wie er antwortet, was er vorschlägt. Nenne einen Skill mit seinem Slash-Namen (`/release-readiness`), damit der Agent ihn nutzt. Ein Skill wird nur geladen, wenn die Person, die mit dem Agenten spricht, ihn nutzen darf; sonst antwortet der Agent ohne ihn, und seine Schritte sagen es.
+
+Jede Speicherung behält das vorige Setup als Version. **Versionen** am Ende des Setups listet sie mit wer sie gespeichert hat, wann und ob im Browser oder mit einem API-Token. **Ansehen** zeigt die Anweisungen einer Version; **Wiederherstellen** macht sie als neue Version wieder zum aktuellen Setup.
+
+## Kontext
+
+Was der Agent lesen darf:
+- **Der ganze Bereich**, in dem er liegt, auch später hinzugekommene Seiten;
+- **Ausgewählte Seiten** und Datenbanken mit ihren Unterseiten;
+- **Dieser Bereich und weitere** desselben Arbeitsbereichs.
+
+Der Kontext reicht nie über den Arbeitsbereich hinaus und ist immer auf das begrenzt, was die Person sehen darf, die mit dem Agenten spricht. Seiten „Für KI gesperrt“, private Einträge anderer, PIN-Journale und Inhalte, die die eigenen KI-Regeln der Person ausschließen, erreichen das Modell nie – wie bei KI fragen.
+
+## Werkzeuge und Modi
+
+Werkzeuge kommen in Gruppen, jede mit einem Modus:
+- **Lesen**: Seiten suchen und lesen, Datenbanken abfragen; Testläufe und Berichte (solange Testpläne eingeschaltet sind). Aus oder Erlaubt.
+- **Ändern**: Einträge anlegen und ändern, Seiten schreiben, kommentieren. Aus, Fragt zuerst oder Erlaubt.
+- **Ausführen**: Workflows starten. Aus, Fragt zuerst oder Erlaubt.
+
+**Fragt zuerst** macht aus jeder Änderung einen Vorschlag, den die Person prüft. **Erlaubt** macht die Änderung sofort, als die Person, mit Versionen, Benachrichtigungen und einem Audit-Eintrag. Gruppen ausgeschalteter Module werden nicht angeboten. Verbundene Dienste (MCP-Server von außen) kommen später.
+
+## Chat und Vorschläge
+
+Auf dem Tab **Chat** stellst du eine Frage. Die Schritte erscheinen, während der Agent sie geht (**3 Werkzeuge benutzt**), dann die Antwort, während sie entsteht. **Stopp** beendet eine Antwort vorzeitig; schon gemachte Änderungen und Vorschläge bleiben.
+
+Antworten nennen die Seiten und Einträge, die der Agent gelesen hat. Ein Link in einer Antwort führt nur zu etwas, das ein Werkzeug in dieser Antwort tatsächlich geliefert hat; alles andere steht ohne Link da.
+
+Vorgeschlagene Änderungen stehen unter der Antwort. Wähle die gewünschten aus und **wende sie an** (zum Beispiel **2 Einträge anlegen**) oder **verwirf** sie. Beim Anwenden werden deine Rechte und das Ziel erneut geprüft: Ein Eintrag, den seit dem Vorschlag jemand geändert hat, wird mit einem Hinweis abgelehnt, die übrigen gelten trotzdem. Änderungen, die der Agent selbst gemacht hat (Erlaubt), stehen unter **Gemachte Änderungen**, jede mit **Rückgängig**.
+
+Deine Unterhaltungen gehören dir. Andere sehen nur ihre eigenen; Bearbeiter des Agenten sehen die Läufe im Tab Aktivität.
+
+## Wer ihn nutzen darf
+
+**Wer ihn nutzen darf** im Setup: alle, die die Seite lesen dürfen, nur Bearbeiter des Bereichs oder ausgewählte Personen und Gruppen. Das Setup ändern braucht Bearbeitungsrechte an der Seite. Wer nicht auf der Liste steht, sieht Beschreibung und Setup nur lesend, und das Chatfeld ist gesperrt, mit einem Hinweis, wer ihn nutzen darf. Gäste können einen Agenten nur nutzen, wenn die Instanz KI für Gäste erlaubt.
+
+Ein Setup, das mit einem API-Token gespeichert wird (etwa von einem KI-Client über MCP), wird immer als Entwurf gespeichert. Das Setup sagt dann, dass die letzte Version von einem API-Client kam und geprüft werden muss, und nur eine Person im Browser kann ihn wieder aktivieren.
+
+## Aktivität, Grenzen und Kosten
+
+Der Tab **Aktivität** zeigt Bearbeitern des Agenten die letzten 30 Tage: Unterhaltungen, angewendete Änderungen, wartende Vorschläge und verbrauchte Tokens, dazu jeden Lauf mit wer ihn gestartet hat, der Anfrage, den Werkzeugen und dem Ergebnis. Öffne einen Lauf, um jeden Werkzeugaufruf mit Eingabe und Ergebnis zu sehen; Ergebnisse aus Seiten oder Einträgen, die du nicht lesen darfst, sind ausgeblendet. Jeder Lauf steht außerdem im Audit-Log als `agent.run`.
+
+Jede Antwort zählt wie KI fragen gegen dein KI-Kontingent und das der Instanz. Ein Agent beantwortet höchstens 60 Nachrichten pro Person und Stunde und eine Nachricht gleichzeitig pro Unterhaltung; ist eine Grenze erreicht, sagt die Meldung, wann es wieder geht. Ein Schrittlimit (5, 10 oder 25 Werkzeugaufrufe pro Antwort, standardmäßig 10) begrenzt, wie viel eine Antwort tun darf; ist es erreicht, sagt der Agent das und behält, was er gefunden hat.
+
+> [!ADMIN]
+> Agenten laufen im eigenen Agentendienst personal-agents. Setze `AGENTS_URL` (auf dem Server `http://personal-agents:8080`) und `AGENTS_SERVICE_TOKEN` und schalte dann das Modul **Agenten** unter **Administration → Module** ein. Ohne `AGENTS_URL` bleibt das Modul aus, und Agentenseiten öffnen sich nur lesend. Agentenläufe werden `FLOWPLAN_AGENT_RUN_DAYS` Tage aufbewahrt (standardmäßig 90).

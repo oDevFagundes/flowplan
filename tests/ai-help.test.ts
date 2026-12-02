@@ -39,3 +39,9 @@ test("help: version markers are part of neither a heading nor its link", async (
     assert.doesNotMatch(s.anchor, /-since-\d+-\d+-\d+/, s.anchor);
   }
 });
+
+test("help: agents (openspec add-agents task 5.4) – Ask AI finds how to create one", () => {
+  assert.equal(top("en", "how do I create an agent")[0], "agents#Create an agent");
+  assert.equal(top("de", "wie erstelle ich einen agenten")[0], "agents#Agent anlegen");
+  assert.equal(top("de", "wie lege ich einen agenten an")[0], "agents#Agent anlegen");
+});

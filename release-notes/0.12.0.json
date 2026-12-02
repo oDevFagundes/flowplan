@@ -15,6 +15,10 @@
     {
       "de": "Testpläne können ihre GitHub-Actions- oder Azure-Pipelines-Pipeline aus Flowplan starten, und KI-Assistenten richten automatisierte Tests über MCP ein (Anleitung, Testfälle, Prüfung der Verknüpfung).",
       "en": "Test plans can start their GitHub Actions or Azure Pipelines pipeline from Flowplan, and AI assistants set up automated tests over MCP (setup guide, test cases, checking the link)."
+    },
+    {
+      "de": "Agenten: KI-Assistenten als Seiten – mit Anweisungen, Kontext, Modell und Werkzeugen, die lesen, Änderungen vorschlagen oder machen dürfen. Im Chat siehst du jeden Schritt und wendest Vorschläge an; die Aktivität zeigt jeden Lauf.",
+      "en": "Agents: AI assistants as pages – with instructions, a context, a model and tools that may read, suggest changes or make them. The chat shows every step and lets you apply suggestions; Activity shows every run."
     }
   ],
   "improvements": [
