@@ -162,6 +162,9 @@ export function AskPanel({
   // The agents offered on the open page, the picked one ("" – Ask AI itself)
   // and each agent's conversation, continued until "New".
   const [agents, setAgents] = useState<AskAgent[]>([]);
+  // The workspace has an agent the person could ask, just none for this page
+  // (task 10.2): the panel then says so instead of hiding the picker.
+  const [agentsElsewhere, setAgentsElsewhere] = useState(false);
   const [agentId, setAgentId] = useState("");
   const [conversations, setConversations] = useState<Record<string, string>>({});
   const agentRun = useRef<{ agentId: string; runId: string } | null>(null);
@@ -218,12 +221,21 @@ export function AskPanel({
     // the server answers with none when agents are off for the person.
     if (!shown || !pageId || currentPage?.encrypted || ai?.features.agents?.reason === "user-feature-off") {
       setAgents([]);
+      setAgentsElsewhere(false);
       return;
     }
     let gone = false;
-    api<{ agents: AskAgent[] }>(`/api/agents?page=${encodeURIComponent(pageId)}`).then(
-      (answer) => !gone && setAgents(answer.agents || []),
-      () => !gone && setAgents([]),
+    api<{ agents: AskAgent[]; workspaceHasAgents?: boolean }>(`/api/agents?page=${encodeURIComponent(pageId)}`).then(
+      (answer) => {
+        if (gone) return;
+        setAgents(answer.agents || []);
+        setAgentsElsewhere(!answer.agents?.length && !!answer.workspaceHasAgents);
+      },
+      () => {
+        if (gone) return;
+        setAgents([]);
+        setAgentsElsewhere(false);
+      },
     );
     return () => {
       gone = true;
@@ -901,6 +913,17 @@ export function AskPanel({
             </div>
           </div>
         </form>
+        {agentsElsewhere && !agent && (
+          <p className="ai-ask-agent-hint" role="note" aria-label={t("Wer antwortet?", "Who answers?")}>
+            <Robot size={13} aria-hidden="true" />
+            <span>
+              {t(
+                "Auf dieser Seite arbeitet kein Agent. Agenten arbeiten nur in ihrem Kontext; du änderst ihn im Setup des Agenten unter „Kontext“.",
+                "No agent works on this page. Agents work only inside their context; change it in the agent's Setup under “Context”.",
+              )}
+            </span>
+          </p>
+        )}
         <Disclosure
           className="ai-ask-note"
           label={

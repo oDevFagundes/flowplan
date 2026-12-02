@@ -6,7 +6,7 @@
 // something in the workspace get the matching picker (database, property,
 // page, space, person, record template), conditions their own editor.
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { Plus, Trash, Copy, ArrowsClockwise, Warning } from "@phosphor-icons/react";
+import { Plus, Trash, Copy, ArrowsClockwise, Warning, Robot } from "@phosphor-icons/react";
 import { z } from "zod";
 import { Select } from "../select";
 import { nodeSpec } from "@/lib/workflows/catalog";
@@ -1073,17 +1073,25 @@ function AgentSelect({ id, label, value, ctx, onChange, t }: { id: string; label
           </option>
         ))}
       </Select>
-      <small className="muted">
-        {res && !agents.length
-          ? t(
-              "Noch kein Agent bereit: Ein aktiver Agent braucht im Setup unter „Wo er arbeitet“ den Schalter „Als Workflow-Schritt“.",
-              "No agent ready yet: an active agent needs “As a workflow step” switched on in its Setup under “Where it works”.",
-            )
-          : t(
-              "Läuft als die ausführende Person. In Test- und Probeläufen schlägt der Agent Änderungen nur vor.",
-              "Runs as the person the workflow runs as. In test and dry runs the agent only suggests changes.",
+      {res && !agents.length ? (
+        // Task 11.2: say why the list is empty, not just an empty picker.
+        <p className="wf-agent-empty" role="note">
+          <Robot size={14} aria-hidden="true" />
+          <span>
+            {t(
+              "Kein Agent kann als Workflow-Schritt genutzt werden. Schalte im Setup eines Agenten unter „Wo er arbeitet“ „Als Workflow-Schritt“ ein und aktiviere ihn; die ausführende Person muss ihn nutzen dürfen.",
+              "No agent can be used as a workflow step. Switch on “As a workflow step” in an agent's Setup under “Where it works” and activate it; the person the workflow runs as must be allowed to use it.",
             )}
-      </small>
+          </span>
+        </p>
+      ) : (
+        <small className="muted">
+          {t(
+            "Läuft als die ausführende Person. In Test- und Probeläufen schlägt der Agent Änderungen nur vor.",
+            "Runs as the person the workflow runs as. In test and dry runs the agent only suggests changes.",
+          )}
+        </small>
+      )}
     </Labeled>
   );
 }

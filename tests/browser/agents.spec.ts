@@ -447,16 +447,19 @@ test("Ask AI: an agent picked on a page of its context answers, and the conversa
   await command({ action: "agent.activate", pageId: agent });
   script.reply = "TC-19 is blocked by DEF-209.";
 
-  // Outside the agent's context: Ask AI offers no agent.
+  // Outside the agent's context: Ask AI offers no agent, and says why.
   await open(page, `#page=${other}`);
   await page.locator(".main-nav").getByRole("button", { name: "KI fragen" }).click();
   const panel = page.getByRole("complementary", { name: "KI fragen" });
   await expect(panel.getByRole("textbox", { name: "Deine Frage" })).toBeVisible();
   await expect(panel.getByRole("combobox", { name: "Wer antwortet?" })).toHaveCount(0);
+  // Task 10.2: the workspace has an agent, so the panel says why none is offered here.
+  await expect(panel.getByRole("note", { name: "Wer antwortet?" })).toContainText("Auf dieser Seite arbeitet kein Agent");
 
   await open(page, `#page=${plan}`);
   const picker = panel.getByRole("combobox", { name: "Wer antwortet?" });
   await expect(picker).toBeVisible();
+  await expect(panel.getByRole("note", { name: "Wer antwortet?" })).toHaveCount(0);
   await picker.selectOption({ label: name });
   // With an agent: no scope picker, the note says where the conversation goes.
   await expect(panel.getByRole("combobox", { name: "Wo soll gesucht werden?" })).toHaveCount(0);

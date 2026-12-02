@@ -30,22 +30,35 @@ export async function askRefusal(user: Identity, agentPage: Page, agent: Agent, 
   return null;
 }
 
-// GET /api/agents?page=<open page>: the agents Ask AI offers there.
-export async function askAgents(user: Identity, openPageId: string): Promise<{ agents: AskAgent[] }> {
-  if (await moduleOff("agents")) return { agents: [] };
+// GET /api/agents?page=<open page>: the agents Ask AI offers there, and
+// whether the workspace has any agent the person could ask in Ask AI at all
+// (active, chat on, usable by them) – so the panel can say why the list is
+// empty instead of hiding the picker (task 10.2). Names of agents the person
+// may not use never leave the server.
+export type AskAgentsAnswer = { agents: AskAgent[]; workspaceHasAgents: boolean };
+export async function askAgents(user: Identity, openPageId: string): Promise<AskAgentsAnswer> {
+  const none = { agents: [], workspaceHasAgents: false };
+  if (await moduleOff("agents")) return none;
   const open = await one<Page>("SELECT * FROM pages WHERE id=?", openPageId);
-  if (!open || open.deleted_at) return { agents: [] };
+  if (!open || open.deleted_at) return none;
   // The person must be able to read the open page at all.
   const { pageRole } = await import("../permissions");
   if (!(await pageRole(user, open))) throw new HttpError(404, "Seite nicht gefunden.");
-  if (await aiGate(user, "agents", { workspaceId: open.workspace_id })) return { agents: [] };
+  if (await aiGate(user, "agents", { workspaceId: open.workspace_id })) return none;
   const rows = await all<Page>("SELECT p.* FROM agents a JOIN pages p ON p.id=a.page_id WHERE a.workspace_id=? AND a.status='active' AND p.deleted_at IS NULL ORDER BY p.title LIMIT 200", open.workspace_id);
   const out: AskAgent[] = [];
+  let workspaceHasAgents = false;
   for (const agentPage of rows) {
     const agent = await loadAgent(agentPage.id);
-    if (!agent || (await askRefusal(user, agentPage, agent, open.id))) continue;
-    out.push({ id: agentPage.id, name: agent.name, handle: agent.handle, description: agent.description, icon: agentPage.icon || null });
-    if (out.length >= 30) break;
+    if (!agent) continue;
+    if (!(await askRefusal(user, agentPage, agent, open.id))) {
+      out.push({ id: agentPage.id, name: agent.name, handle: agent.handle, description: agent.description, icon: agentPage.icon || null });
+      workspaceHasAgents = true;
+      if (out.length >= 30) break;
+      continue;
+    }
+    // Not for this page: does it count for the hint? Active, chat on, usable.
+    if (!workspaceHasAgents && agent.status === "active" && agent.triggers.chat && (await mayUseAgent(user, agentPage, agent)).ok) workspaceHasAgents = true;
   }
-  return { agents: out };
+  return { agents: out, workspaceHasAgents };
 }

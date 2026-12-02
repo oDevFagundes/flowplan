@@ -104,3 +104,33 @@ test("Ask AI refuses an open page outside the context, a draft for others, and a
   await assert.rejects(agentChatResponse(cleo, editorsOnly, { message: "Hi", via: "ask", openPageId: plan }, new AbortController().signal), (e: { status?: number }) => e.status === 403);
   assert.equal(fake.state.starts, starts);
 });
+
+// Task 10.2: the panel says why the list is empty instead of hiding the picker.
+test("workspaceHasAgents: agents elsewhere but none for this page, none at all, and agents the person may not use", async () => {
+  // A page in another space: no agent's context holds it, but the workspace has agents.
+  const otherSpace = id();
+  await run("INSERT INTO spaces(id,workspace_id,name) VALUES(?,?,?)", otherSpace, wid, "Sales");
+  const elsewhere = await createPage(wid, otherSpace, paulo.id, "Sales notes");
+  assert.deepEqual(await askAgents(paulo, elsewhere), { agents: [], workspaceHasAgents: true });
+  assert.equal((await askAgents(paulo, plan)).workspaceHasAgents, true);
+  // A workspace without agents.
+  const empty = await createWorkspace(paulo.id, "No agents here");
+  const emptySpace = (await one<{ id: string }>("SELECT id FROM spaces WHERE workspace_id=?", empty))!.id;
+  assert.deepEqual(await askAgents(paulo, await createPage(empty, emptySpace, paulo.id, "Notes")), { agents: [], workspaceHasAgents: false });
+  // Only an agent for editors: it counts for the editor, not for the reader.
+  const ws = await createWorkspace(paulo.id, "Editors' agents");
+  await run("INSERT INTO members VALUES(?,?,?)", ws, cleo.id, "viewer");
+  const wsSpace = (await one<{ id: string }>("SELECT id FROM spaces WHERE workspace_id=?", ws))!.id;
+  const inside = await createPage(ws, wsSpace, paulo.id, "Inside");
+  const outsidePage = await createPage(ws, wsSpace, paulo.id, "Outside");
+  const editorsAgent = ((await command(paulo, { action: "agent.create", workspaceId: ws, spaceId: wsSpace, title: "Editors helper" })) as { id: string }).id;
+  await command(paulo, { action: "agent.update", pageId: editorsAgent, context: { mode: "pages", pageIds: [inside] }, access: { mode: "editors", keys: [] } });
+  await command(paulo, { action: "agent.activate", pageId: editorsAgent });
+  assert.deepEqual(await askAgents(paulo, outsidePage), { agents: [], workspaceHasAgents: true });
+  assert.deepEqual(await askAgents(cleo, outsidePage), { agents: [], workspaceHasAgents: false });
+  assert.deepEqual(await askAgents(cleo, inside), { agents: [], workspaceHasAgents: false });
+  // A draft or an agent with chat off does not count either.
+  await command(paulo, { action: "agent.update", pageId: editorsAgent, access: { mode: "readers", keys: [] }, triggers: { chat: false } });
+  await command(paulo, { action: "agent.activate", pageId: editorsAgent });
+  assert.equal((await askAgents(cleo, outsidePage)).workspaceHasAgents, false);
+});

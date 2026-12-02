@@ -147,3 +147,20 @@ test("an agent with the workflow step off, or one the person may not use, is ref
   assert.equal((await workflowAgent(viewer, editorsOnly, wid)).problem, "access");
   assert.equal((await workflowAgent(owner, editorsOnly, wid)).problem, null);
 });
+
+// Task 11.2: the node's picker gets an empty list (and shows why) when no agent qualifies.
+test("the agent choices of the node: only qualifying agents, an empty list when none does", async () => {
+  const { workflowAgentChoices } = await import("../lib/agents/workflow-step");
+  const { createWorkspace } = await import("../lib/seed");
+  const { run } = await import("../lib/db");
+  const empty = await createWorkspace(owner.id, "No workflow agents");
+  const emptySpace = (await one<{ id: string }>("SELECT id FROM spaces WHERE workspace_id=?", empty))!.id;
+  const offAgent = (await act({ action: "agent.create", workspaceId: empty, spaceId: emptySpace, title: "Chat only helper" })).id as string;
+  await act({ action: "agent.activate", pageId: offAgent });
+  assert.deepEqual(await workflowAgentChoices(owner, empty), [], "workflow step off: nothing to pick");
+  await act({ action: "agent.update", pageId: offAgent, triggers: { workflow: true }, access: { mode: "editors", keys: [] } });
+  await act({ action: "agent.activate", pageId: offAgent });
+  assert.deepEqual((await workflowAgentChoices(owner, empty)).map((a) => a.id), [offAgent]);
+  await run("INSERT INTO members VALUES(?,?,?)", empty, viewer.id, "viewer");
+  assert.deepEqual(await workflowAgentChoices(viewer, empty), [], "an agent the runner may not use is left out");
+});
