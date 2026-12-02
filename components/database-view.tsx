@@ -1,4 +1,5 @@
 "use client";
+import { AgentReplyContent, agentReplyAuthor } from "./agent/agent-reply";
 import { useFullWidthPages } from "@/lib/page-width-pref-client";
 import { rowChanges } from "@/lib/row-queue";
 import { patchBase } from "@/lib/row-patch";
@@ -6634,10 +6635,10 @@ export default function DatabaseView({
                     .filter((c) => c.row_id === selected.id)
                     .map((c) => (
                       <div className="comment" key={c.id}>
-                        <Avatar name={c.name} small />
+                        <Avatar name={c.agentReply ? c.agentReply.agent.name : c.name} small />
                         <div>
-                          <strong>{c.name}</strong>
-                          <p>{c.body}</p>
+                          <strong>{c.agentReply ? agentReplyAuthor(c.agentReply, t) : c.name}</strong>
+                          {c.agentReply ? <AgentReplyContent reply={c.agentReply} onChanged={onRefresh} /> : <p>{c.body}</p>}
                           {c.author_id && (
                             <Reactions
                               reactions={c.reactions || []}

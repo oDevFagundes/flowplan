@@ -66,6 +66,22 @@ A scheduled run acts as the agent's owner, with the owner's rights and the agent
 
 If the instance was down at the scheduled time, the agent runs once when it is back, for the latest time it missed, not once per missed time; the same time never runs twice. A paused agent's schedule stops. If the owner no longer has edit access to the agent's space, the run does not start, the agent is paused and the space's owners are notified; whoever activates it again becomes its owner.
 
+## Mentions in comments
+
+Under **Where it works** in Setup, switch on **Mentions in comments**. Then the agent can be mentioned like a person:
+- in a **text comment** (a comment on a passage of a document or a record's text): type `@` and pick the agent from the list. The list offers only active agents you may use whose context includes the page;
+- in a **page or record comment** (the comment panel): write its handle, for example `@release-qa is DEF-209 still blocking TC-19?`.
+
+The agent runs as you, with your rights, with your comment as the task and the comment thread as its starting context. Its reply appears in the thread as "Release QA assistant for <you>", usually after a few seconds; the run is listed on the Activity tab with the trigger "Mention". Suggested changes appear under the reply only for you, to apply or discard; others see the reply alone.
+
+A comment can mention up to 3 agents; each one is checked, runs and replies on its own. When an agent does not start, you are told why: the page is outside its context, you may not use it, mentions are off for it, or the fourth agent in a comment. The comment is saved either way. A comment or reply an agent writes never starts another agent, and handles in it stay plain text.
+
+**Private answers.** The reply goes into the thread only when everything the agent read is visible to everyone who can read the thread. If it read something some of them may not see (a page in a private space, a hidden record), the thread shows only "Answered <you> privately", and the full answer is in your conversation with the agent on its **Chat** tab; you are notified. Someone who can read the thread later but not everything the agent read also sees only the note.
+
+**Edits.** Editing a text comment that mentions an agent does not run it again by itself. After saving you are asked **Send to <agent> again?** for each agent; **Send** starts a new reply, and earlier replies stay. Page and record comments cannot be edited.
+
+**Renames.** Mentions and replies always show the agent's current name and handle. After a rename, typing the old handle shows "@old renamed to @new" in the list, and the old handle in a page or record comment still reaches the agent while it is reserved (90 days). A deleted agent shows as `@handle (deleted)`, and its replies keep the last name it had.
+
 ## Who may use it
 
 **Who can use it** in Setup: everyone who may read the page, only editors of the space, or selected people and groups. Editing the setup needs edit access to the page. Someone outside the list sees the description and Setup read only, and the chat box is disabled with a note naming who may use it. Guests can use an agent only when the instance allows AI for guests.

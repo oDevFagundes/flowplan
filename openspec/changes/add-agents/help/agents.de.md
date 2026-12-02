@@ -66,6 +66,22 @@ Ein geplanter Lauf handelt als die Besitzerin oder der Besitzer des Agenten, mit
 
 War die Instanz zur geplanten Zeit nicht erreichbar, läuft der Agent einmal, sobald sie wieder läuft, für den letzten verpassten Termin – nicht einmal pro verpasstem Termin; derselbe Termin läuft nie zweimal. Ein pausierter Agent läuft nicht nach Zeitplan. Hat die Besitzerin oder der Besitzer keine Bearbeitungsrechte im Bereich des Agenten mehr, startet der Lauf nicht, der Agent wird pausiert und die Besitzer des Bereichs werden benachrichtigt; wer ihn wieder aktiviert, wird seine Besitzerin oder sein Besitzer.
 
+## Erwähnungen in Kommentaren
+
+Schalte im Setup unter **Wo er arbeitet** **Erwähnungen in Kommentaren** ein. Dann lässt sich der Agent wie eine Person erwähnen:
+- in einem **Textkommentar** (einem Kommentar zu einer Textstelle eines Dokuments oder des Texts eines Eintrags): Tippe `@` und wähle den Agenten aus der Liste. Die Liste bietet nur aktive Agenten an, die du nutzen darfst und deren Kontext die Seite enthält;
+- in einem **Seiten- oder Eintragskommentar** (dem Kommentarbereich): Schreibe seinen Handle, zum Beispiel `@release-qa blockiert DEF-209 noch TC-19?`.
+
+Der Agent läuft als du, mit deinen Rechten, mit deinem Kommentar als Aufgabe und dem Kommentar-Thread als Ausgangskontext. Seine Antwort erscheint im Thread als „Release QA assistant für <dich>“, meist nach wenigen Sekunden; der Lauf steht im Tab Aktivität mit dem Auslöser „Erwähnung“. Vorgeschlagene Änderungen stehen unter der Antwort nur für dich, zum Anwenden oder Verwerfen; andere sehen nur die Antwort.
+
+Ein Kommentar kann bis zu 3 Agenten erwähnen; jeder wird einzeln geprüft, läuft und antwortet für sich. Startet ein Agent nicht, erfährst du warum: Die Seite liegt außerhalb seines Kontexts, du darfst ihn nicht nutzen, Erwähnungen sind für ihn ausgeschaltet, oder es ist der vierte Agent in einem Kommentar. Der Kommentar wird in jedem Fall gespeichert. Ein Kommentar oder eine Antwort, die ein Agent schreibt, startet nie einen anderen Agenten, und Handles darin bleiben einfacher Text.
+
+**Private Antworten.** Die Antwort kommt nur dann in den Thread, wenn alles, was der Agent gelesen hat, für alle sichtbar ist, die den Thread lesen können. Hat er etwas gelesen, das einige von ihnen nicht sehen dürfen (eine Seite in einem privaten Bereich, einen verborgenen Eintrag), zeigt der Thread nur „Privat an <dich> geantwortet“, und die ganze Antwort steht in deiner Unterhaltung mit dem Agenten im Tab **Chat**; du wirst benachrichtigt. Wer den Thread später lesen kann, aber nicht alles, was der Agent gelesen hat, sieht ebenfalls nur den Hinweis.
+
+**Bearbeiten.** Wenn du einen Textkommentar bearbeitest, der einen Agenten erwähnt, läuft der Agent nicht von selbst erneut. Nach dem Speichern wirst du für jeden Agenten gefragt: **Erneut an <Agent> senden?** **Senden** startet eine neue Antwort, frühere Antworten bleiben. Seiten- und Eintragskommentare lassen sich nicht bearbeiten.
+
+**Umbenennen.** Erwähnungen und Antworten zeigen immer den aktuellen Namen und Handle des Agenten. Nach einer Umbenennung zeigt die Liste beim alten Handle „@alt heißt jetzt @neu“, und der alte Handle in einem Seiten- oder Eintragskommentar erreicht den Agenten weiterhin, solange er reserviert ist (90 Tage). Ein gelöschter Agent erscheint als `@handle (deleted)`, und seine Antworten behalten den letzten Namen.
+
 ## Wer ihn nutzen darf
 
 **Wer ihn nutzen darf** im Setup: alle, die die Seite lesen dürfen, nur Bearbeiter des Bereichs oder ausgewählte Personen und Gruppen. Das Setup ändern braucht Bearbeitungsrechte an der Seite. Wer nicht auf der Liste steht, sieht Beschreibung und Setup nur lesend, und das Chatfeld ist gesperrt, mit einem Hinweis, wer ihn nutzen darf. Gäste können einen Agenten nur nutzen, wenn die Instanz KI für Gäste erlaubt.

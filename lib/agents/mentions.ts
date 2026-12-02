@@ -341,6 +341,9 @@ export type AgentReplyView = {
   mine: boolean;
   runId: string;
   conversationId: string | null;
+  // Only for the person who mentioned the agent: the run's suggestions and
+  // changes (agent-triggers: shown only to that person to apply).
+  run?: import("./views").ChatRun;
 };
 
 // The replies among these comments or messages, as this viewer may see them.
@@ -356,6 +359,8 @@ export async function agentReplyViews(viewer: Identity, kind: "comment" | "inlin
     ...itemIds,
   );
   const visibleTo = sourceChecker();
+  const mineRuns = rows.filter((r) => r.acting_user_id === viewer.id).map((r) => r.run_id);
+  const runs = mineRuns.length ? await (await import("./views")).runsOf(mineRuns) : {};
   for (const r of rows) {
     let sources: ReplySources = { pages: [], rows: [], skills: [], untied: true };
     try {
@@ -371,6 +376,7 @@ export async function agentReplyViews(viewer: Identity, kind: "comment" | "inlin
       mine,
       runId: r.run_id,
       conversationId: mine ? r.conversation_id : null,
+      ...(mine && runs[r.run_id] ? { run: runs[r.run_id] } : {}),
     });
   }
   return out;

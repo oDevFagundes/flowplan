@@ -66,7 +66,7 @@ export type ChatSuggestion = {
 };
 export type ChatRun = { id: string; status: string; model: string; tokensIn: number; tokensOut: number; error: string | null; steps: ChatStep[]; suggestions: ChatSuggestion[] };
 
-async function runsOf(runIds: string[]): Promise<Record<string, ChatRun>> {
+export async function runsOf(runIds: string[]): Promise<Record<string, ChatRun>> {
   if (!runIds.length) return {};
   const marks = runIds.map(() => "?").join(",");
   const runs = await all<{ id: string; status: string; model: string; tokens_in: number; tokens_out: number; error: string | null }>(

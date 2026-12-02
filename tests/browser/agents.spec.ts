@@ -15,8 +15,9 @@ import { startFakeRuntime, type FakeRunContext } from "../helpers/fake-agents-ru
 // restored and the draft activated (the tree's dot); a message streams its
 // steps and answer, a suggested record is applied and lands in the
 // database; an editor opens the run in Activity. A schedule set in Setup
-// shows on the agent's header (task 8.3). A member outside the access list
-// sees Setup read only and a disabled chat box.
+// shows on the agent's header (task 8.3). Mentions switched on in Setup: a
+// page comment mentioning the agent gets its reply live (task 9.5). A member
+// outside the access list sees Setup read only and a disabled chat box.
 //
 // The server learns the fake runtime's address from e2e-agents.json in its
 // data directory (lib/agents/config.ts: only on servers that take the demo
@@ -32,7 +33,7 @@ test.describe.configure({ mode: "serial" });
 type Fake = Awaited<ReturnType<typeof startFakeRuntime>>;
 let fake: Fake;
 // What the fake model does in the next turn.
-const script = { databaseId: "", titleField: "", planId: "", slow: false };
+const script = { databaseId: "", titleField: "", planId: "", slow: false, reply: "" };
 
 // Flowplan's MCP endpoint as personal-agents calls it: directly, on the
 // internal network (Host flowplan:3000), never through the public address.
@@ -74,6 +75,12 @@ async function callTool(ctx: FakeRunContext, name: string, args: Record<string, 
 test.beforeAll(async () => {
   fake = await startFakeRuntime({
     script: async (ctx) => {
+      // A mention (task 9.5): a plain answer after a moment, no tools.
+      if (ctx.body.context.trigger === "mention") {
+        await new Promise((r) => setTimeout(r, 800));
+        ctx.emit({ type: "text", text: script.reply });
+        return;
+      }
       ctx.emit({ type: "step", n: 1, finishReason: "tool-calls" });
       await callTool(ctx, "query_database", { databaseId: script.databaseId });
       if (script.slow) await new Promise((r) => setTimeout(r, 600));
@@ -374,6 +381,52 @@ test("a schedule set in Setup: shown on the agent's header, kept after a reload,
   await page.getByRole("switch", { name: "Nach Zeitplan" }).click();
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
   await expect(head.locator(".agent-head-schedule")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("mentions switched on in Setup: a page comment mentions the agent and its reply appears live", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Mentions are checked on the desktop.");
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const { command, where } = await signIn(page);
+  const suffix = randomUUID().slice(0, 6);
+  const agent = (await command({ action: "agent.create", ...where, title: `Ship helper ${suffix}` })).id as string;
+  const handle = `ship-helper-${suffix}`;
+  const notes = (await command({ action: "page.create", ...where, title: `Release notes ${suffix}` })).id as string;
+  await open(page, `#page=${agent}&tab=setup`);
+  await page.getByRole("tab", { name: "Setup" }).click();
+  const mentions = page.getByRole("switch", { name: "Erwähnungen in Kommentaren" });
+  await expect(mentions).toHaveAttribute("aria-checked", "false");
+  await mentions.click();
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Gespeichert." })).toBeVisible();
+  await page.locator(".agent-head").getByRole("button", { name: "Aktivieren" }).click();
+  await expect(page.locator(".agent-head").getByText("Aktiv", { exact: true })).toBeVisible();
+
+  script.reply = `Release 1.6 ships on Friday. Ask @${handle} again on Thursday.`;
+  await open(page, `#page=${notes}`);
+  await page.getByRole("button", { name: "Kommentare", exact: true }).click();
+  const field = page.getByPlaceholder("Schreibe einen Kommentar …");
+  await field.fill(`@${handle} when does Release 1.6 ship?`);
+  await field.press("Control+Enter");
+  await expect(page.getByText(`@${handle} antwortet gleich.`)).toBeVisible();
+  // The reply arrives without a reload: the agent's name for the person,
+  // the answer, the handle in it as plain text.
+  const reply = page.locator(".comment-hub .comment").filter({ hasText: `Ship helper ${suffix} für` });
+  await expect(reply).toBeVisible({ timeout: 30_000 });
+  await expect(reply.locator(".agent-reply")).toContainText("Release 1.6 ships on Friday.");
+  await expect(reply.locator(".agent-reply .comment-mention")).toHaveCount(0);
+  const db = database();
+  try {
+    const row = db.prepare("SELECT body,agent_page_id FROM comments WHERE page_id=? AND agent_page_id IS NOT NULL").get(notes) as { body: string; agent_page_id: string };
+    expect(row).toEqual({ body: "", agent_page_id: agent });
+    expect((db.prepare("SELECT trigger FROM agent_runs WHERE page_id=?").get(agent) as { trigger: string }).trigger).toBe("mention");
+    // The handle in the reply started nothing: one run only.
+    expect((db.prepare("SELECT COUNT(*) n FROM agent_jobs WHERE page_id=?").get(agent) as { n: number }).n).toBe(1);
+  } finally {
+    db.close();
+  }
   expect(errors).toEqual([]);
 });
 

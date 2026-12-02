@@ -554,7 +554,7 @@ function RunEnd({ run }: { run: ChatRun }) {
 }
 
 // The suggestions of a run to pick, apply or discard, and the changes it made.
-function RunChanges({ run, pages, onOpen, onError, onChanged }: { run: ChatRun; pages: PageRef[]; onOpen: (pageId: string, rowId?: string) => void; onError: (e: unknown) => void; onChanged: () => void }) {
+export function RunChanges({ run, pages, onOpen, onError, onChanged }: { run: ChatRun; pages: PageRef[]; onOpen: (pageId: string, rowId?: string) => void; onError: (e: unknown) => void; onChanged: () => void }) {
   const t = useT();
   const locale = useLocale();
   const open = run.suggestions.filter((s) => s.state === "open");

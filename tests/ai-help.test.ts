@@ -50,3 +50,8 @@ test("help: agent schedules (openspec add-agents task 8.3) – Ask AI finds how 
   assert.equal(top("en", "how do I run an agent on a schedule every morning")[0], "agents#Schedules");
   assert.equal(top("de", "wie lasse ich einen agenten nach zeitplan laufen")[0], "agents#Zeitpläne");
 });
+
+test("help: agent mentions (openspec add-agents task 9.5) – Ask AI finds how to mention one in a comment", () => {
+  assert.equal(top("en", "how do I mention an agent in a comment")[0], "agents#Mentions in comments");
+  assert.equal(top("de", "wie erwähne ich einen agenten in einem kommentar")[0], "agents#Erwähnungen in Kommentaren");
+});

@@ -145,6 +145,9 @@ test("a record comment mentioning an agent gets its reply in the thread, as the 
     assert.equal(reply.agentReply!.personName, "Paulo");
     assert.equal(reply.agentReply!.private, false);
   }
+  // The run's suggestions and changes go only to the person who mentioned it.
+  assert.ok((await repliesOn(paulo, defects))[0].agentReply!.run);
+  assert.equal((await repliesOn(jonas, defects))[0].agentReply!.run, undefined);
   // The handle in the agent's reply started nothing.
   await drainWorkflows();
   assert.equal(await jobCount(), jobsBefore);

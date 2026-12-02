@@ -24,6 +24,8 @@ import { holdViewTransitions, transitionView, withoutViewTransition } from "@/li
 import { Select } from "./select";
 import { SearchTagFilter, useTagSuggest } from "./tag-suggestions";
 import { CommentHub } from "./comment-hub";
+import { mentionNotice, mentionRefused } from "./agent/mention-notice";
+import type { MentionOutcome } from "@/lib/agents/mentions";
 import { WorkspaceIcon } from "./workspace-icon";
 import {
   useOfflineQueue,
@@ -1614,6 +1616,12 @@ export default function WorkspaceApp({
         const plan = undoing.has(b) || !UNDOABLE.has(String(b.action)) ? null : (await import("@/lib/undo")).undoFor(b, before, openBefore, result);
         if (plan) showUndo(plan.message, () => undoRef.current(plan));
         await refresh();
+        // A comment that mentions agents: who replies, and why one did not start.
+        if (b.action === "comment.create") {
+          const agents = (result as { agents?: MentionOutcome[] } | null)?.agents;
+          const text = mentionNotice(agents, tr);
+          if (text) showToast({ text, tone: mentionRefused(agents) ? "error" : "info" });
+        }
         return result;
       } finally {
         if (layer) setLayers((list) => list.filter((x) => x !== layer));
@@ -6264,6 +6272,7 @@ export default function WorkspaceApp({
                       canResolve={data.role !== "viewer"}
                       act={act}
                       time={(value) => relativeTime(value, clock, locale)}
+                      onChanged={() => void refresh()}
                     />
                     <form
                       onSubmit={async (e) => {

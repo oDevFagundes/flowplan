@@ -12,6 +12,8 @@ import { ChatCircle, X, Plus } from "@phosphor-icons/react";
 import { parsePageLocation, pageLocationHash } from "@/lib/page-location";
 import { leaveTo } from "@/lib/history-nav";
 import { api, Modal } from "./ui";
+import { mentionNotice, mentionRefused } from "./agent/mention-notice";
+import type { MentionOutcome } from "@/lib/agents/mentions";
 import EmojiPicker from "./emoji-picker";
 import { readCommentDrafts, saveCommentDrafts } from "@/lib/comment-drafts";
 import { flushOpenDocuments } from "@/lib/document-flush";
@@ -146,6 +148,10 @@ export function InlineComments({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [hint, setHint] = useState(false),
+    // Agents a saved message mentions (openspec add-agents §9): who replies,
+    // why one did not start, and after an edit whether to send it again.
+    [mentionInfo, setMentionInfo] = useState<{ text: string; refused: boolean } | null>(null),
+    [resend, setResend] = useState<{ threadId: string; messageId: string; version: number; agents: { pageId: string; name: string }[] } | null>(null),
     [revision, setRevision] = useState(0);
   // Text comments in the margin (#387): the person's setting and the room.
   const marginPref = useCommentMargin();
@@ -451,14 +457,20 @@ export function InlineComments({
   async function act(action: string, data: Record<string, unknown>) {
     setBusy(true);
     setError("");
+    setMentionInfo(null);
     try {
-      await api("/api/command", {
+      const threadId = (data.threadId as string | undefined) ?? active;
+      const result = await api<{ agents?: MentionOutcome[]; resend?: { pageId: string; name: string }[]; version?: number }>("/api/command", {
         action,
         pageId,
         rowId,
         threadId: active,
         ...data,
       });
+      const text = mentionNotice(result?.agents, t);
+      if (text) setMentionInfo({ text, refused: mentionRefused(result?.agents) });
+      if (action === "thread.edit" && result?.resend?.length && threadId && result.version)
+        setResend({ threadId, messageId: String(data.messageId), version: result.version, agents: result.resend });
       await refresh(true);
       return true;
     } catch (e) {
@@ -512,10 +524,46 @@ export function InlineComments({
       setBusy(false);
     }
   }
-  const errorLine = error && (
-    <p className="inline-comment-error" role="alert">
-      {error}
-    </p>
+  const sendAgain = async (agentIds: string[]) => {
+    const asked = resend;
+    if (!asked || !agentIds.length) return;
+    // The others stay asked.
+    setResend((r) => (r && r.agents.some((x) => !agentIds.includes(x.pageId)) ? { ...r, agents: r.agents.filter((x) => !agentIds.includes(x.pageId)) } : null));
+    await act("agent.mention.resend", { threadId: asked.threadId, messageId: asked.messageId, version: asked.version, agentIds });
+  };
+  const errorLine = (error || mentionInfo || resend) && (
+    <>
+      {error && (
+        <p className="inline-comment-error" role="alert">
+          {error}
+        </p>
+      )}
+      {mentionInfo && (
+        <p className={mentionInfo.refused ? "inline-comment-error" : "muted"} role="status">
+          {mentionInfo.text}
+        </p>
+      )}
+      {resend && (
+        <div className="agent-resend" role="group" aria-label={t("Erneut an Agenten senden", "Send to agents again")}>
+          {resend.agents.map((a) => (
+            <p key={a.pageId}>
+              {t(`Erneut an ${a.name} senden?`, `Send to ${a.name} again?`)}{" "}
+              <button type="button" className="button compact primary" disabled={busy} onClick={() => void sendAgain([a.pageId])}>
+                {t("Senden", "Send")}
+              </button>{" "}
+              <button
+                type="button"
+                className="button compact"
+                disabled={busy}
+                onClick={() => setResend((r) => (r && r.agents.length > 1 ? { ...r, agents: r.agents.filter((x) => x.pageId !== a.pageId) } : null))}
+              >
+                {t("Nicht senden", "Don't send")}
+              </button>
+            </p>
+          ))}
+        </div>
+      )}
+    </>
   );
   const renderDraft = (compact: boolean) =>
     draft && (

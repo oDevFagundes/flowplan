@@ -23,6 +23,10 @@
     {
       "de": "Agenten nach Zeitplan: täglich, werktags, wöchentlich oder per Cron-Ausdruck, in einer Zeitzone und mit einer festen Aufgabe – als Besitzerin oder Besitzer; Vorschläge warten im Tab Aktivität, verpasste Termine laufen einmal.",
       "en": "Agents on a schedule: daily, on weekdays, weekly or by a cron expression, in a time zone and with a fixed task – as the agent's owner; suggestions wait in the Activity tab, and missed times run once."
+    },
+    {
+      "de": "Agenten in Kommentaren: Erwähne einen Agenten mit @, und er antwortet im Thread als du. Hat er etwas gelesen, das nicht alle Leser des Threads sehen dürfen, antwortet er nur dir, in deiner Unterhaltung mit ihm.",
+      "en": "Agents in comments: mention an agent with @ and it replies in the thread as you. If it read something not everyone in the thread may see, it answers only you, in your conversation with it."
     }
   ],
   "improvements": [

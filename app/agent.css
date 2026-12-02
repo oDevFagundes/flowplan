@@ -5,20 +5,24 @@
   max-width: 1120px;
   padding: 44px 40px 60px;
 }
-.agent-page {
+.agent-page,
+.agent-reply {
   --agent-ok: #3f7a55;
   --agent-ok-bg: #e8f3ec;
   --agent-warn: #7a6113;
   --agent-warn-bg: #fbf1dc;
   --agent-bad: #b2393e;
   --agent-bad-bg: #fbecec;
+}
+.agent-page {
   display: flex;
   flex-direction: column;
   gap: 14px;
   padding-bottom: 24px;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .agent-page {
+  :root:not([data-theme="light"]) .agent-page,
+  :root:not([data-theme="light"]) .agent-reply {
     --agent-ok: #8fd0a8;
     --agent-ok-bg: rgba(90, 170, 120, 0.18);
     --agent-warn: #e8c770;
@@ -27,7 +31,8 @@
     --agent-bad-bg: rgba(220, 90, 95, 0.2);
   }
 }
-[data-theme="dark"] .agent-page {
+[data-theme="dark"] .agent-page,
+[data-theme="dark"] .agent-reply {
   --agent-ok: #8fd0a8;
   --agent-ok-bg: rgba(90, 170, 120, 0.18);
   --agent-warn: #e8c770;
@@ -998,4 +1003,29 @@
 }
 .agent-schedule textarea {
   resize: vertical;
+}
+
+/* An agent's reply in a comment thread (components/agent/agent-reply.tsx). */
+.agent-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.agent-reply > p,
+.agent-reply-note {
+  margin: 0;
+}
+.agent-reply-note {
+  color: var(--secondary);
+  font-style: italic;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.comment-mention.agent {
+  text-decoration: none;
+}
+.agent-resend p {
+  margin: 4px 0;
 }

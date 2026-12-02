@@ -31,6 +31,7 @@ type Draft = {
   stepLimit: number;
   tools: ToolModes;
   chat: boolean;
+  mention: boolean;
   schedule: ScheduleDraft;
   access: AgentAccess;
 };
@@ -59,6 +60,7 @@ const draftOf = (a: AgentPayload): Draft => ({
   stepLimit: a.stepLimit,
   tools: a.tools,
   chat: a.triggers.chat,
+  mention: a.triggers.mention,
   schedule: scheduleDraftOf(a),
   access: a.access,
 });
@@ -120,7 +122,7 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
         model: draft.model,
         stepLimit: draft.stepLimit,
         tools: draft.tools,
-        triggers: { chat: draft.chat, schedule: draft.schedule.on ? { cron: scheduleCron(draft.schedule), tz: draft.schedule.tz, task: draft.schedule.task } : null },
+        triggers: { chat: draft.chat, mention: draft.mention, schedule: draft.schedule.on ? { cron: scheduleCron(draft.schedule), tz: draft.schedule.tz, task: draft.schedule.task } : null },
         access: draft.access,
       });
       setSaved(true);
@@ -338,9 +340,22 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
             </button>
           </div>
           {draft.schedule.on && <ScheduleFields schedule={draft.schedule} disabled={ro} onChange={setSchedule} />}
+          <div className="agent-trigger">
+            <div>
+              <b>{t("Erwähnungen in Kommentaren", "Mentions in comments")}</b>
+              <small>
+                {t(
+                  `@${handle} antwortet im Thread, als die erwähnende Person. Liest er etwas, das nicht alle Leser des Threads sehen dürfen, antwortet er nur ihr.`,
+                  `@${handle} replies in the thread, as the person who mentioned it. If it reads something not everyone in the thread may see, it answers only that person.`,
+                )}
+              </small>
+            </div>
+            <button type="button" role="switch" className="switch" aria-checked={draft.mention} aria-label={t("Erwähnungen in Kommentaren", "Mentions in comments")} disabled={ro} onClick={() => set("mention", !draft.mention)}>
+              <span aria-hidden />
+            </button>
+          </div>
           {(
             [
-              [t("Erwähnungen in Kommentaren", "Mentions in comments"), t(`@${handle} antwortet im Thread.`, `@${handle} replies in the thread.`)],
               [t("Als Workflow-Schritt", "As a workflow step"), t("Knoten „Agent fragen“, etwa nach einem Testimport.", "“Ask agent” node, for example after a test import.")],
               [t("Über MCP", "Over MCP"), t(`Claude Code und andere bekommen ihn als /mcp__flowplan__${handle}.`, `Claude Code and others get it as /mcp__flowplan__${handle}.`)],
             ] as const

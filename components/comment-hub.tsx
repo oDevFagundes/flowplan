@@ -6,6 +6,7 @@ import { ChatCircle, Quotes } from "@phosphor-icons/react";
 import { api, Avatar } from "./ui";
 import { Reactions } from "./reactions";
 import { CommentQuote } from "./comment-quote";
+import { AgentReplyContent, agentReplyAuthor } from "./agent/agent-reply";
 import { pageLocationHash } from "@/lib/page-location";
 import type { Comment } from "@/lib/types";
 import type { InlineThread } from "@/lib/inline-comment-types";
@@ -24,6 +25,7 @@ export function CommentHub({
   canResolve,
   act,
   time,
+  onChanged,
 }: {
   pageId: string;
   comments: Comment[];
@@ -31,6 +33,8 @@ export function CommentHub({
   canResolve: boolean;
   act: (b: Record<string, unknown>) => Promise<unknown>;
   time: (value: string) => string;
+  // After a suggestion of an agent reply was applied or discarded.
+  onChanged?: () => void;
 }) {
   const t = useT();
   const [threads, setThreads] = useState<InlineThread[]>([]),
@@ -129,11 +133,11 @@ export function CommentHub({
             className={`comment ${item.comment.resolved ? "resolved" : ""}`}
             key={item.comment.id}
           >
-            <Avatar name={item.comment.name} small />
+            <Avatar name={item.comment.agentReply ? item.comment.agentReply.agent.name : item.comment.name} small />
             <div>
-              <strong>{item.comment.name}</strong>
+              <strong>{item.comment.agentReply ? agentReplyAuthor(item.comment.agentReply, t) : item.comment.name}</strong>
               <small>{time(item.comment.created_at)}</small>
-              <p>{item.comment.body}</p>
+              {item.comment.agentReply ? <AgentReplyContent reply={item.comment.agentReply} onChanged={onChanged} /> : <p>{item.comment.body}</p>}
               {item.comment.author_id && (
                 <Reactions
                   reactions={item.comment.reactions || []}
