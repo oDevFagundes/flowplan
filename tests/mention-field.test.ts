@@ -77,7 +77,6 @@ async function key(field: HTMLInputElement, name: string) {
     field.dispatchEvent(new win.KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }) as unknown as Event);
   });
 }
-// happy-dom's element.click() never settles here; a dispatched click does.
 async function click(host: { querySelector: (s: string) => unknown }) {
   const option = host.querySelector('[role="option"]') as EventTarget;
   await act(async () => void option.dispatchEvent(new win.MouseEvent("click", { bubbles: true }) as unknown as Event));
@@ -138,6 +137,22 @@ test("a click picks an agent by its handle; Esc closes only the list; old handle
   assert.equal(!!host.querySelector('[role="listbox"]'), false);
   assert.equal(text, "Hi @release-qa-assistant @pruefer-testlaeufe @zz");
   assert.equal(reached, 0);
+  act(() => root.unmount());
+});
+
+test("a fast Enter before the answer to the new query picks only what matches it", async () => {
+  const { root, field } = await mount();
+  await type(field, "@");
+  // No wait: the list still holds the answer to "@".
+  const proto = Object.getPrototypeOf(field);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(field, "@jon");
+    field.setSelectionRange(4, 4);
+    field.dispatchEvent(new win.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  await key(field, "Enter");
+  assert.equal(text, "@Jonas Weber ");
+  await act(() => sleep(220));
   act(() => root.unmount());
 });
 

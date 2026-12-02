@@ -91,7 +91,17 @@ export function MentionField({
 
   // The text without the "@query" being typed: what it mentions already.
   const others = range ? value.slice(0, range.from) + value.slice(range.to) : value;
-  const shown = offeredMentions(choices, mentionedAgentIds(others, [...seen.current.values()]));
+  // Narrowed here too, by the server's rules (inlineMentionCandidates): an
+  // answer to an earlier query never offers what no longer matches.
+  const q = (range?.query || "").trim().replace(/^@/, "").toLocaleLowerCase();
+  const matching = choices.filter((c) =>
+    c.kind === "agent"
+      ? c.renamedFrom
+        ? !!q && c.renamedFrom.startsWith(q)
+        : !q || (c.handle || "").includes(q) || c.name.toLocaleLowerCase().includes(q)
+      : c.name.toLocaleLowerCase().includes(q) || c.email.toLocaleLowerCase().includes(q),
+  );
+  const shown = offeredMentions(matching, mentionedAgentIds(others, [...seen.current.values()]));
   const agents = shown.filter((c) => c.kind === "agent"),
     people = shown.filter((c) => c.kind !== "agent"),
     ordered = [...agents, ...people];
@@ -241,7 +251,9 @@ export function MentionField({
         </>
       ) : (
         <>
-          <Avatar name={choice.name} userId={choice.id} small />
+          <span aria-hidden>
+            <Avatar name={choice.name} userId={choice.id} small />
+          </span>
           <span className="mention-option-text">
             <span>{choice.name}</span>
             {twice.has(choice.name) && choice.email && <small>{choice.email}</small>}
