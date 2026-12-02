@@ -6,8 +6,9 @@
 // title come from the page shell above, as for every page.
 import "@/app/agent.css";
 import { useCallback, useEffect, useState } from "react";
-import { ChatCircleText, ClockCounterClockwise, Cpu, Eye, Pause, Play, SlidersHorizontal, Stack } from "@phosphor-icons/react";
-import { useT } from "../i18n";
+import { Alarm, ChatCircleText, ClockCounterClockwise, Cpu, Eye, Pause, Play, SlidersHorizontal, Stack } from "@phosphor-icons/react";
+import { useLocale, useT } from "../i18n";
+import { describeSchedule } from "@/lib/agents/schedule";
 import { api } from "../ui";
 import { StatusBadge } from "../settings-ui";
 import { pageLocationHash, parsePageLocation, type AgentTab } from "@/lib/page-location";
@@ -38,6 +39,7 @@ function tabOf(pageId: string): AgentTab {
 
 export default function AgentPage(props: AgentPageProps) {
   const t = useT();
+  const locale = useLocale();
   const { agent } = props;
   const pageId = agent.pageId;
   const [tab, setTabState] = useState<AgentTab>(() => tabOf(pageId));
@@ -93,6 +95,12 @@ export default function AgentPage(props: AgentPageProps) {
             <span>
               <Eye size={15} aria-hidden /> {approvalSummary(agent, t)}
             </span>
+            {agent.triggers.schedule && (
+              <span className="agent-head-schedule" title={agent.triggers.schedule.task}>
+                <Alarm size={15} aria-hidden /> {describeSchedule(agent.triggers.schedule, t, locale)}
+                {agent.status !== "active" && ` · ${t("läuft erst, wenn er aktiv ist", "runs once it is active")}`}
+              </span>
+            )}
           </div>
         </div>
         {manage && (

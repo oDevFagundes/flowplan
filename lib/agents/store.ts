@@ -496,13 +496,13 @@ export async function pauseAgent(user: Identity, raw: unknown) {
 // "Owner lost access"): loaded fresh through the workflow runner's rules
 // (lib/workflows/runner.ts: no session, no admin rights, no demo), a full
 // member of the workspace and editor or owner of the agent's space and
-// page. The reason in both languages when not.
-export type OwnerProblem = { de: string; en: string };
+// page. Why not: the owner is gone (no account, disabled) or lost access.
+export type OwnerProblem = { kind: "gone" | "lost"; ownerName: string | null };
 export async function ownerProblem(agent: Agent, page: Page): Promise<{ owner: Identity | null; problem: OwnerProblem | null }> {
   const { runnerIdentity } = await import("../workflows/runner");
   const owner = await runnerIdentity(agent.ownerId);
-  if (!owner) return { owner, problem: { de: "Die Besitzerin oder den Besitzer gibt es nicht mehr, oder das Konto ist deaktiviert.", en: "its owner no longer exists or their account is disabled." } };
-  const lost = { de: `${owner.name} hat keine Bearbeitungsrechte im Bereich mehr.`, en: `its owner ${owner.name} no longer has edit access to the space.` };
+  if (!owner) return { owner, problem: { kind: "gone", ownerName: null } };
+  const lost: OwnerProblem = { kind: "lost", ownerName: owner.name };
   if (!(await memberRole(owner, page.workspace_id)) || (await isGuest(owner, page.workspace_id))) return { owner, problem: lost };
   const space = await one<Space>("SELECT * FROM spaces WHERE id=?", page.space_id);
   const inSpace = space ? await spaceRole(owner, space) : null;

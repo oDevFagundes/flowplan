@@ -1,5 +1,5 @@
 ---
-keywords: agent, agents, AI assistant, assistant, instructions, skills, context, tools, suggestions, Ask first, Allowed, personal-agents, model, tokens
+keywords: agent, agents, AI assistant, schedule, scheduled, cron, time zone, assistant, instructions, skills, context, tools, suggestions, Ask first, Allowed, personal-agents, model, tokens
 ---
 
 # Agents
@@ -53,6 +53,19 @@ Suggested changes appear under the answer. Pick the ones you want and **Apply** 
 
 Your conversations are yours. Other people see only their own; editors of the agent see runs on the Activity tab.
 
+## Schedules
+
+An active agent can also run on its own at set times, for example a summary every morning. Under **Where it works** in Setup, switch on **On a schedule** and choose:
+- **Repeat**: daily, weekdays (Monday to Friday), weekly on a day, or a cron expression (`minute hour day month weekday`, for example `30 7 * * 1-5`);
+- **Time** and **Time zone** (your browser's by default);
+- **Task**: what the agent should do each time, for example "Summarize last night's run in Release 1.6 notes".
+
+**Save** the setup. The schedule appears in the agent's header, for example **Weekdays at 08:00 (Europe/Berlin)**. A schedule saved after today's time first runs the next time it comes round.
+
+A scheduled run acts as the agent's owner, with the owner's rights and the agent's context. With no one in the conversation, nothing waits for a reply: tools set to **Allowed** make their changes, and changes of tools set to **Ask first** wait as suggestions in the **Activity** tab, where an editor of the agent applies or discards them. The editors are notified when suggestions are waiting. The task and the answer of each scheduled run are kept as a conversation of the owner on the **Chat** tab, and the run is listed on the Activity tab with the trigger "Schedule".
+
+If the instance was down at the scheduled time, the agent runs once when it is back, for the latest time it missed, not once per missed time; the same time never runs twice. A paused agent's schedule stops. If the owner no longer has edit access to the agent's space, the run does not start, the agent is paused and the space's owners are notified; whoever activates it again becomes its owner.
+
 ## Who may use it
 
 **Who can use it** in Setup: everyone who may read the page, only editors of the space, or selected people and groups. Editing the setup needs edit access to the page. Someone outside the list sees the description and Setup read only, and the chat box is disabled with a note naming who may use it. Guests can use an agent only when the instance allows AI for guests.
@@ -63,7 +76,7 @@ A setup saved with an API token (for example by an AI client over MCP) is always
 
 The **Activity** tab, for editors of the agent, shows the last 30 days: conversations, changes applied, suggestions waiting and tokens used, and every run with who started it, the request, the tools and the outcome. Open a run to see each tool call with its input and result; results from pages or records you may not read are hidden. Every run also lands in the audit log as `agent.run`.
 
-Each answer counts against your AI quota and the instance's, like Ask AI. An agent answers at most 60 messages per person per hour and one message at a time per conversation; when a limit is reached, the message says when to try again. A step limit (5, 10 or 25 tool calls per answer, 10 by default) caps how much one answer may do; when it is reached the agent says so and keeps what it found.
+Each answer counts against your AI quota and the instance's, like Ask AI; a scheduled run counts against its owner's. An agent answers at most 60 messages per person per hour and one message at a time per conversation; when a limit is reached, the message says when to try again. A step limit (5, 10 or 25 tool calls per answer, 10 by default) caps how much one answer may do; when it is reached the agent says so and keeps what it found.
 
 > [!ADMIN]
 > Agents run in the separate agent service personal-agents. Set `AGENTS_URL` (on the server `http://personal-agents:8080`) and `AGENTS_SERVICE_TOKEN`, then switch the **Agents** module on under **Administration → Modules**. Without `AGENTS_URL` the module stays off, and agent pages open read only. Agent runs are kept for `FLOWPLAN_AGENT_RUN_DAYS` days (90 by default).

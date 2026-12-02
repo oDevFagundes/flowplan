@@ -19,6 +19,10 @@
     {
       "de": "Agenten: KI-Assistenten als Seiten – mit Anweisungen, Kontext, Modell und Werkzeugen, die lesen, Änderungen vorschlagen oder machen dürfen. Im Chat siehst du jeden Schritt und wendest Vorschläge an; die Aktivität zeigt jeden Lauf.",
       "en": "Agents: AI assistants as pages – with instructions, a context, a model and tools that may read, suggest changes or make them. The chat shows every step and lets you apply suggestions; Activity shows every run."
+    },
+    {
+      "de": "Agenten nach Zeitplan: täglich, werktags, wöchentlich oder per Cron-Ausdruck, in einer Zeitzone und mit einer festen Aufgabe – als Besitzerin oder Besitzer; Vorschläge warten im Tab Aktivität, verpasste Termine laufen einmal.",
+      "en": "Agents on a schedule: daily, on weekdays, weekly or by a cron expression, in a time zone and with a fixed task – as the agent's owner; suggestions wait in the Activity tab, and missed times run once."
     }
   ],
   "improvements": [

@@ -13,6 +13,7 @@ import { localizedMessage } from "@/lib/i18n-errors";
 import { moduleShownIn } from "@/lib/feature-modules";
 import { useHiddenModules } from "@/lib/feature-modules-client";
 import { HANDLE_TOO_SHORT, handleFrom, handleTooShort } from "@/lib/agents/handle";
+import { describeSchedule, SCHEDULE_TASK_MAX, scheduleCron, scheduleParts, weekdayName, type ScheduleKind } from "@/lib/agents/schedule";
 import { STEP_LIMITS, type AgentAccess, type AgentContext, type ToolGroup, type ToolMode, type ToolModes } from "@/lib/agents/types";
 import type { GroupChoice } from "@/lib/group-keys";
 import { GROUPS, groupHint, groupName, modeName, statusText, type AgentPayload, type PageRef, type SpaceRef } from "./model";
@@ -30,7 +31,24 @@ type Draft = {
   stepLimit: number;
   tools: ToolModes;
   chat: boolean;
+  schedule: ScheduleDraft;
   access: AgentAccess;
+};
+// The schedule section (spec agent-triggers "Schedule"): a preset or a
+// cron expression, the time zone and the task; saved as { cron, tz, task }.
+type ScheduleDraft = { on: boolean; kind: ScheduleKind; time: string; weekday: number; cron: string; tz: string; task: string };
+const browserZone = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+};
+const scheduleDraftOf = (a: AgentPayload): ScheduleDraft => {
+  const s = a.triggers.schedule;
+  if (!s) return { on: false, kind: "weekdays", time: "08:00", weekday: 1, cron: "0 8 * * 1-5", tz: browserZone(), task: "" };
+  const p = scheduleParts(s.cron);
+  return { on: true, kind: p.kind, time: p.time, weekday: p.weekday, cron: s.cron, tz: s.tz, task: s.task };
 };
 const draftOf = (a: AgentPayload): Draft => ({
   name: a.name,
@@ -41,6 +59,7 @@ const draftOf = (a: AgentPayload): Draft => ({
   stepLimit: a.stepLimit,
   tools: a.tools,
   chat: a.triggers.chat,
+  schedule: scheduleDraftOf(a),
   access: a.access,
 });
 const SKILL_REF = /(?:^|[\s(])\/([a-z0-9][a-z0-9-]{0,63})(?![\w/-])/g;
@@ -101,7 +120,7 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
         model: draft.model,
         stepLimit: draft.stepLimit,
         tools: draft.tools,
-        triggers: { chat: draft.chat },
+        triggers: { chat: draft.chat, schedule: draft.schedule.on ? { cron: scheduleCron(draft.schedule), tz: draft.schedule.tz, task: draft.schedule.task } : null },
         access: draft.access,
       });
       setSaved(true);
@@ -113,6 +132,7 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
     }
   };
 
+  const setSchedule = (patch: Partial<ScheduleDraft>) => set("schedule", { ...draft.schedule, ...patch });
   const setMode = (group: ToolGroup, mode: ToolMode) => set("tools", { ...draft.tools, [group]: mode });
   const otherSpaces = spaces.filter((s) => s.id !== agent.spaceId && !draft.context.spaceIds.includes(s.id));
   const pickable = pages.filter((p) => p.kind !== "agent" && !draft.context.pageIds.includes(p.id));
@@ -305,10 +325,22 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
               <span aria-hidden />
             </button>
           </div>
+          <div className="agent-trigger">
+            <div>
+              <b>{t("Nach Zeitplan", "On a schedule")}</b>
+              <small>
+                {agent.ownerName ? t(`Läuft als ${agent.ownerName}, die Besitzerin oder der Besitzer.`, `Runs as ${agent.ownerName}, its owner.`) : t("Läuft als die Besitzerin oder der Besitzer.", "Runs as the owner.")}{" "}
+                {t("Vorschläge warten dann im Tab Aktivität.", "Suggestions then wait in the Activity tab.")}
+              </small>
+            </div>
+            <button type="button" role="switch" className="switch" aria-checked={draft.schedule.on} aria-label={t("Nach Zeitplan", "On a schedule")} disabled={ro} onClick={() => setSchedule({ on: !draft.schedule.on })}>
+              <span aria-hidden />
+            </button>
+          </div>
+          {draft.schedule.on && <ScheduleFields schedule={draft.schedule} disabled={ro} onChange={setSchedule} />}
           {(
             [
               [t("Erwähnungen in Kommentaren", "Mentions in comments"), t(`@${handle} antwortet im Thread.`, `@${handle} replies in the thread.`)],
-              [t("Nach Zeitplan", "On a schedule"), t("Läuft als die Besitzerin oder der Besitzer.", "Runs as the owner.")],
               [t("Als Workflow-Schritt", "As a workflow step"), t("Knoten „Agent fragen“, etwa nach einem Testimport.", "“Ask agent” node, for example after a test import.")],
               [t("Über MCP", "Over MCP"), t(`Claude Code und andere bekommen ihn als /mcp__flowplan__${handle}.`, `Claude Code and others get it as /mcp__flowplan__${handle}.`)],
             ] as const
@@ -394,6 +426,84 @@ export default function AgentSetup({ agent, manage, pages, spaces, onReload, onE
       )}
 
       <Versions agent={agent} manage={manage} onReload={onReload} onError={onError} />
+    </div>
+  );
+}
+
+function ScheduleFields({ schedule, disabled, onChange }: { schedule: ScheduleDraft; disabled: boolean; onChange: (patch: Partial<ScheduleDraft>) => void }) {
+  const t = useT();
+  const locale = useLocale();
+  const zones = useMemo(() => {
+    let all: string[] = [];
+    try {
+      all = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
+    } catch {}
+    return [...new Set([schedule.tz, browserZone(), "UTC", ...all])];
+  }, [schedule.tz]);
+  const cron = scheduleCron(schedule);
+  return (
+    <div className="agent-schedule">
+      <div className="agent-row2">
+        <Field id="agent-schedule-kind" label={t("Wiederholen", "Repeat")}>
+          <Select
+            id="agent-schedule-kind"
+            value={schedule.kind}
+            disabled={disabled}
+            onChange={(e) => {
+              const kind = e.target.value as ScheduleKind;
+              // Switching to cron starts from the expression of the preset.
+              onChange(kind === "cron" ? { kind, cron } : { kind });
+            }}
+          >
+            <option value="daily">{t("Täglich", "Daily")}</option>
+            <option value="weekdays">{t("Werktags (Mo–Fr)", "Weekdays (Mon–Fri)")}</option>
+            <option value="weekly">{t("Wöchentlich", "Weekly")}</option>
+            <option value="cron">{t("Cron-Ausdruck", "Cron expression")}</option>
+          </Select>
+        </Field>
+        {schedule.kind === "cron" ? (
+          <Field id="agent-schedule-cron" label={t("Cron-Ausdruck", "Cron expression")} hint={t("Minute Stunde Tag Monat Wochentag, etwa 30 7 * * 1-5", "Minute hour day month weekday, e.g. 30 7 * * 1-5")}>
+            <input id="agent-schedule-cron" value={schedule.cron} maxLength={100} disabled={disabled} spellCheck={false} onChange={(e) => onChange({ cron: e.target.value })} />
+          </Field>
+        ) : (
+          <Field id="agent-schedule-time" label={t("Uhrzeit", "Time")}>
+            <input id="agent-schedule-time" type="time" value={schedule.time} disabled={disabled} onChange={(e) => onChange({ time: e.target.value || "08:00" })} />
+          </Field>
+        )}
+      </div>
+      <div className="agent-row2">
+        {schedule.kind === "weekly" && (
+          <Field id="agent-schedule-weekday" label={t("Wochentag", "Weekday")}>
+            <Select id="agent-schedule-weekday" value={String(schedule.weekday)} disabled={disabled} onChange={(e) => onChange({ weekday: Number(e.target.value) })}>
+              {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+                <option key={d} value={d}>
+                  {weekdayName(d, locale)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        <Field id="agent-schedule-tz" label={t("Zeitzone", "Time zone")}>
+          <Select id="agent-schedule-tz" value={schedule.tz} disabled={disabled} onChange={(e) => onChange({ tz: e.target.value })}>
+            {zones.map((z) => (
+              <option key={z} value={z}>
+                {z}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      <Field id="agent-schedule-task" label={t("Aufgabe", "Task")} hint={describeSchedule({ cron, tz: schedule.tz }, t, locale)}>
+        <textarea
+          id="agent-schedule-task"
+          value={schedule.task}
+          rows={3}
+          maxLength={SCHEDULE_TASK_MAX}
+          disabled={disabled}
+          placeholder={t("Fasse den letzten Testlauf in den Release-Notizen zusammen.", "Summarize last night's run in the release notes.")}
+          onChange={(e) => onChange({ task: e.target.value })}
+        />
+      </Field>
     </div>
   );
 }

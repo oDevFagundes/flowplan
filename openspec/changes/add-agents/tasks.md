@@ -54,7 +54,7 @@ The agent loop runs in personal-agents (repository `oDevFagundes/personal-agents
 
 - [x] 8.1 Add the step kind `agent.run` to the workflow queue (`lib/workflows/queue.ts`): mint the run token as the owner or the workflow's person through the runner's rules (`lib/workflows/runner.ts`), start the run on personal-agents and follow its events until `done`, resuming with `Last-Event-ID` after a lost lease (design §8); Ask-first tools leave suggestions waiting, and editors are notified. Verify: tests run a queued agent run as the owner, check that no Ask-first change is made, check the notification, and check that a lost lease resumes without a second run.
 - [x] 8.2 Add the schedule trigger (daily, weekdays, weekly, cron; time zone; task text) on `lib/workflows/schedules.ts` with `latestSlot()` and dedupe; pause the agent and notify the space's owners when the owner lost access. Verify: tests cover the morning summary, two missed days running once, a slot never running twice, and the owner losing access.
-- [ ] 8.3 Enable the schedule section in Setup and document schedules in the help page. Verify: the browser spec sets a schedule and sees it on the agent's header.
+- [x] 8.3 Enable the schedule section in Setup and document schedules in the help page. Verify: the browser spec sets a schedule and sees it on the agent's header.
 
 ## 9. Mentions in comments (phase 2)
 

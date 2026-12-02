@@ -360,7 +360,8 @@ async function notifyWaiting(runId: string, page: Page, agent: Agent) {
 // The owner lost access: the agent is paused (its schedule stops) and the
 // space's owners are told, once – a paused agent is not paused again.
 export async function pauseForOwner(page: Page, agent: Agent, problem: OwnerProblem) {
-  if (!(await pauseAgentUnattended(page.id, problem.en))) return 0;
+  const why = problem.kind === "gone" ? "the owner no longer exists or is disabled" : `the owner ${problem.ownerName} lost edit access to the space`;
+  if (!(await pauseAgentUnattended(page.id, why))) return 0;
   const space = await one<Space>("SELECT * FROM spaces WHERE id=?", page.space_id);
   const owners: string[] = [];
   if (space)
@@ -368,10 +369,17 @@ export async function pauseForOwner(page: Page, agent: Agent, problem: OwnerProb
       const who = { id: m.user_id, groups: [], isAdmin: false } as unknown as Identity;
       if ((await memberRole(who, page.workspace_id)) && (await spaceRole(who, space)) === "owner") owners.push(m.user_id);
     }
+  const name = agent.name,
+    owner = problem.ownerName ?? "";
   return await opsNotify(owners, page.id, (tr) =>
-    tr(
-      `Agent „${agent.name}“ wurde pausiert: ${problem.de} Sein Zeitplan läuft erst wieder, wenn ihn jemand mit Bearbeitungsrechten aktiviert – diese Person wird dann Besitzerin.`,
-      `Agent “${agent.name}” was paused: ${problem.en} Its schedule runs again once someone with edit rights activates it; that person becomes its owner.`,
-    ),
+    problem.kind === "gone"
+      ? tr(
+          `Agent „${name}“ wurde pausiert: Seine Besitzerin oder seinen Besitzer gibt es nicht mehr, oder das Konto ist deaktiviert. Der Zeitplan läuft wieder, sobald ihn jemand mit Bearbeitungsrechten aktiviert – diese Person wird dann Besitzerin oder Besitzer.`,
+          `Agent “${name}” was paused: its owner no longer exists or their account is disabled. Its schedule runs again once someone with edit rights activates it; that person becomes its owner.`,
+        )
+      : tr(
+          `Agent „${name}“ wurde pausiert: ${owner}, die Besitzerin oder der Besitzer, hat keine Bearbeitungsrechte im Bereich mehr. Der Zeitplan läuft wieder, sobald ihn jemand mit Bearbeitungsrechten aktiviert – diese Person wird dann Besitzerin oder Besitzer.`,
+          `Agent “${name}” was paused: its owner ${owner} no longer has edit access to the space. Its schedule runs again once someone with edit rights activates it; that person becomes its owner.`,
+        ),
   );
 }

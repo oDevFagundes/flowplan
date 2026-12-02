@@ -988,3 +988,14 @@
     justify-self: start;
   }
 }
+/* The schedule section inside "Where it works" (task 8.3). */
+.agent-schedule {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.agent-schedule textarea {
+  resize: vertical;
+}

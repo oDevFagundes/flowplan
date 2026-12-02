@@ -1,5 +1,5 @@
 ---
-keywords: Agent, Agenten, KI-Assistent, Assistent, Anweisungen, Skills, Kontext, Werkzeuge, Vorschläge, Fragt zuerst, Erlaubt, personal-agents, Modell, Tokens
+keywords: Agent, Agenten, KI-Assistent, Zeitplan, geplant, Cron, Zeitzone, Assistent, Anweisungen, Skills, Kontext, Werkzeuge, Vorschläge, Fragt zuerst, Erlaubt, personal-agents, Modell, Tokens
 ---
 
 # Agenten
@@ -53,6 +53,19 @@ Vorgeschlagene Änderungen stehen unter der Antwort. Wähle die gewünschten aus
 
 Deine Unterhaltungen gehören dir. Andere sehen nur ihre eigenen; Bearbeiter des Agenten sehen die Läufe im Tab Aktivität.
 
+## Zeitpläne
+
+Ein aktiver Agent kann auch von selbst zu festen Zeiten laufen, etwa für eine Zusammenfassung jeden Morgen. Schalte im Setup unter **Wo er arbeitet** **Nach Zeitplan** ein und wähle:
+- **Wiederholen**: täglich, werktags (Montag bis Freitag), wöchentlich an einem Tag oder ein Cron-Ausdruck (`Minute Stunde Tag Monat Wochentag`, zum Beispiel `30 7 * * 1-5`);
+- **Uhrzeit** und **Zeitzone** (standardmäßig die deines Browsers);
+- **Aufgabe**: was der Agent jedes Mal tun soll, zum Beispiel „Fasse den letzten Testlauf in den Notizen zu Release 1.6 zusammen“.
+
+**Speichere** das Setup. Der Zeitplan steht dann im Kopf des Agenten, etwa **Werktags um 08:00 (Europe/Berlin)**. Ein Zeitplan, der nach der heutigen Uhrzeit gespeichert wird, läuft zum ersten Mal beim nächsten Termin.
+
+Ein geplanter Lauf handelt als die Besitzerin oder der Besitzer des Agenten, mit deren Rechten und im Kontext des Agenten. Weil niemand in der Unterhaltung ist, wartet nichts auf eine Antwort: Werkzeuge auf **Erlaubt** machen ihre Änderungen, und Änderungen von Werkzeugen auf **Fragt zuerst** warten als Vorschläge im Tab **Aktivität**, wo Bearbeiter des Agenten sie anwenden oder verwerfen. Die Bearbeiter werden benachrichtigt, wenn Vorschläge warten. Aufgabe und Antwort jedes geplanten Laufs stehen als Unterhaltung der Besitzerin oder des Besitzers im Tab **Chat**, und der Lauf steht im Tab Aktivität mit dem Auslöser „Zeitplan“.
+
+War die Instanz zur geplanten Zeit nicht erreichbar, läuft der Agent einmal, sobald sie wieder läuft, für den letzten verpassten Termin – nicht einmal pro verpasstem Termin; derselbe Termin läuft nie zweimal. Ein pausierter Agent läuft nicht nach Zeitplan. Hat die Besitzerin oder der Besitzer keine Bearbeitungsrechte im Bereich des Agenten mehr, startet der Lauf nicht, der Agent wird pausiert und die Besitzer des Bereichs werden benachrichtigt; wer ihn wieder aktiviert, wird seine Besitzerin oder sein Besitzer.
+
 ## Wer ihn nutzen darf
 
 **Wer ihn nutzen darf** im Setup: alle, die die Seite lesen dürfen, nur Bearbeiter des Bereichs oder ausgewählte Personen und Gruppen. Das Setup ändern braucht Bearbeitungsrechte an der Seite. Wer nicht auf der Liste steht, sieht Beschreibung und Setup nur lesend, und das Chatfeld ist gesperrt, mit einem Hinweis, wer ihn nutzen darf. Gäste können einen Agenten nur nutzen, wenn die Instanz KI für Gäste erlaubt.
@@ -63,7 +76,7 @@ Ein Setup, das mit einem API-Token gespeichert wird (etwa von einem KI-Client ü
 
 Der Tab **Aktivität** zeigt Bearbeitern des Agenten die letzten 30 Tage: Unterhaltungen, angewendete Änderungen, wartende Vorschläge und verbrauchte Tokens, dazu jeden Lauf mit wer ihn gestartet hat, der Anfrage, den Werkzeugen und dem Ergebnis. Öffne einen Lauf, um jeden Werkzeugaufruf mit Eingabe und Ergebnis zu sehen; Ergebnisse aus Seiten oder Einträgen, die du nicht lesen darfst, sind ausgeblendet. Jeder Lauf steht außerdem im Audit-Log als `agent.run`.
 
-Jede Antwort zählt wie KI fragen gegen dein KI-Kontingent und das der Instanz. Ein Agent beantwortet höchstens 60 Nachrichten pro Person und Stunde und eine Nachricht gleichzeitig pro Unterhaltung; ist eine Grenze erreicht, sagt die Meldung, wann es wieder geht. Ein Schrittlimit (5, 10 oder 25 Werkzeugaufrufe pro Antwort, standardmäßig 10) begrenzt, wie viel eine Antwort tun darf; ist es erreicht, sagt der Agent das und behält, was er gefunden hat.
+Jede Antwort zählt wie KI fragen gegen dein KI-Kontingent und das der Instanz; ein geplanter Lauf gegen das seiner Besitzerin oder seines Besitzers. Ein Agent beantwortet höchstens 60 Nachrichten pro Person und Stunde und eine Nachricht gleichzeitig pro Unterhaltung; ist eine Grenze erreicht, sagt die Meldung, wann es wieder geht. Ein Schrittlimit (5, 10 oder 25 Werkzeugaufrufe pro Antwort, standardmäßig 10) begrenzt, wie viel eine Antwort tun darf; ist es erreicht, sagt der Agent das und behält, was er gefunden hat.
 
 > [!ADMIN]
 > Agenten laufen im eigenen Agentendienst personal-agents. Setze `AGENTS_URL` (auf dem Server `http://personal-agents:8080`) und `AGENTS_SERVICE_TOKEN` und schalte dann das Modul **Agenten** unter **Administration → Module** ein. Ohne `AGENTS_URL` bleibt das Modul aus, und Agentenseiten öffnen sich nur lesend. Agentenläufe werden `FLOWPLAN_AGENT_RUN_DAYS` Tage aufbewahrt (standardmäßig 90).
