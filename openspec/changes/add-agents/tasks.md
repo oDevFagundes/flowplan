@@ -72,7 +72,7 @@ The agent loop runs in personal-agents (repository `oDevFagundes/personal-agents
 ## 11. Workflow step (phase 2)
 
 - [x] 11.1 Add the node `ai.agent` to `lib/workflows/catalog.ts` and `lib/workflows/nodes/ai.ts` (agent, task with placeholders; outputs answer, suggestions, changes), enqueued as `agent.run`; test runs force Ask first. Add it to the workflow help and the canvas palette. Verify: tests run a workflow after a test import that drafts defects, and a workflow test run makes no change even with Allowed tools.
-- [x] 11.2 When no agent qualifies for the "Ask agent" node (active, "As a workflow step" on, usable by the runner), its agent picker shows an empty state with the reason and a link to the workspace's agents; the palette keeps the node while the agents module is on. Verify: the workflow test covers the empty choice list, and the picker shows the empty state.
+- [x] 11.2 When no agent qualifies for the "Ask agent" node (active, "As a workflow step" on, usable by the runner), its agent picker shows an empty state with the reason (there is no list of a workspace's agents to link to); the palette keeps the node while the agents module is on. Verify: the workflow test covers the empty choice list, and the picker shows the empty state.
 
 ## 12. Agents over MCP (phase 3)
 
