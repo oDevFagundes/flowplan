@@ -100,6 +100,9 @@ async function findAgent(user: Identity, ref: string, workspaceId?: string): Pro
     matches.push({ page, agent });
   }
   if (!matches.length) throw new HttpError(404, "Agent nicht gefunden.");
+  // One handle in several workspaces: an agent that can be asked wins over drafts and agents without MCP.
+  const askable = matches.filter((m) => !askProblem(m.agent));
+  if (matches.length > 1 && askable.length === 1) return askable[0];
   if (matches.length > 1) throw new HttpError(409, `Mehrere Agenten heißen @${wanted}: Gib workspaceId oder die ID des Agenten an (list_agents).`);
   return matches[0];
 }
