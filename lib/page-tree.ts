@@ -1,4 +1,5 @@
 import { copyWorkflow } from "./workflows/store";
+import { copyAgentRecord } from "./agents/store";
 import { reconcileTagFields } from "./tag-fields";
 import { ct } from "./content-locale";
 import { copyWhiteboard } from "./whiteboard";
@@ -224,6 +225,9 @@ export async function duplicatePages(
       if (p.kind === "workflow") {
         // The draft as a draft, never active (lib/workflows/store.ts).
         await copyWorkflow(p.id, target, workspaceId, owner.id);
+      } else if (p.kind === "agent") {
+        // The setup as a draft, without conversations or runs (lib/agents/store.ts).
+        await copyAgentRecord(p.id, target, owner.id);
       } else if (p.kind === "whiteboard") {
         await copyWhiteboard(p.id, target, pageIds, rewrite);
       } else if (p.kind === "dashboard") {

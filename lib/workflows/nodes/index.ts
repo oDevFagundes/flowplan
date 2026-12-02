@@ -3,7 +3,7 @@ import { logicApproval, logicForeach, logicIf, logicSet, logicStop, logicSwitch,
 import { notifyChat, notifyEmail, notifyPerson } from "./notify";
 import { pageAppend, pageCreate, pageMove, pageTag, taskCreate } from "./pages";
 import { recordCreate, recordFind, recordTemplate, recordUpdate } from "./records";
-import { aiClassify, aiExtract, aiPrompt, aiSummarize } from "./ai";
+import { aiAgent, aiClassify, aiExtract, aiPrompt, aiSummarize } from "./ai";
 import { httpRequest } from "./http";
 import { journalAppend, journalRead } from "./journal";
 import type { NodeImpl } from "./types";
@@ -34,6 +34,7 @@ export const NODE_IMPLS: Record<string, NodeImpl> = {
   "ai.classify": aiClassify,
   "ai.extract": aiExtract,
   "ai.prompt": aiPrompt,
+  "ai.agent": aiAgent,
   "http.request": httpRequest,
 };
 // Nodes whose effect lies outside Flowplan's database (§8.4): run outside

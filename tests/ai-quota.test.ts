@@ -28,6 +28,8 @@ const { proposeFlashcards } = await import("../lib/ai/flashcards");
 const { proposeDatabase } = await import("../lib/ai/database");
 const { aiWriteResponse } = await import("../lib/ai/write");
 const { withContentLocale } = await import("../lib/content-locale");
+const { Temporal } = await import("../lib/date-values");
+const { localeTag } = await import("../lib/i18n");
 const { forgetAiPerson } = await import("../lib/metrics");
 const { startOllamaMock } = await import("./helpers/ai-mock");
 import type { Identity } from "../lib/types";
@@ -176,12 +178,22 @@ test("the message is in the reader's language and names the reset and the altern
   await clearUsage();
   await setQuota([{ scope: "default", target: "", exempt: false, limits: { month: 10 } }]);
   await use(ben, 10);
+  // The reset is midnight on the 1st of next month in the server's time
+  // zone, worked out from today rather than written in, so the test keeps
+  // passing after the month changes.
+  const zone = quota.serverZone();
+  const reset = Temporal.Now.plainDateISO(zone).with({ day: 1 }).add({ months: 1 }).toZonedDateTime({ timeZone: zone }).epochMilliseconds;
+  const when = (locale: "en" | "de") =>
+    new Intl.DateTimeFormat(localeTag(locale), { dateStyle: "medium", timeStyle: "short", timeZone: zone })
+      .format(reset)
+      .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const message = await withContentLocale("en", async () => await ask(ben).catch((e: Error) => e.message));
-  assert.match(String(message), /^Your AI quota for this month is used up\. It is available again from 1 Dec 2026, 00:00\. Until then you can use on-device AI\.$/);
+  assert.match(String(message), new RegExp(`^Your AI quota for this month is used up\\. It is available again from ${when("en")}\\. Until then you can use on-device AI\\.$`));
+  assert.match(when("en"), /^1 [A-Z][a-z]{2} \d{4}, 00:00$/, "the reset is the 1st at midnight");
   await command(admin, { action: "admin.ai", settings: { userProviders: true, device: false } });
   try {
     const own = await ask(ben).catch((e: Error) => e.message);
-    assert.match(String(own), /aufgebraucht\. Es gilt wieder ab 01\.12\.2026, 00:00\. Bis dahin kannst du einen eigenen KI-Anbieter nutzen \(Einstellungen → KI\)\.$/);
+    assert.match(String(own), new RegExp(`aufgebraucht\\. Es gilt wieder ab ${when("de")}\\. Bis dahin kannst du einen eigenen KI-Anbieter nutzen \\(Einstellungen → KI\\)\\.$`));
   } finally {
     await command(admin, { action: "admin.ai", settings: { userProviders: false, device: true } });
   }

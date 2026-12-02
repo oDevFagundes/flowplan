@@ -239,6 +239,16 @@ export const USER_REFERENCES: Record<string, MergeStrategy> = {
   "skills.created_by": "move",
   "skills.updated_by": "move",
   "skill_versions.saved_by": "move",
+  // Agents (lib/agents/): owners, savers, conversations, runs and decisions.
+  "agents.owner_id": "move",
+  "agents.updated_by": "move",
+  "agent_versions.saved_by": "move",
+  "agent_conversations.user_id": "move",
+  "agent_runs.acting_user_id": "move",
+  "agent_suggestions.decided_by": "move",
+  "agent_run_tokens.acting_user_id": "move",
+  "agent_jobs.acting_user_id": "move",
+  "agent_replies.acting_user_id": "move",
   // Test runs (lib/test-runs.ts): who started a run, tests it and recorded a result.
   "test_runs.tester_id": "move",
   "test_runs.created_by": "move",
@@ -247,8 +257,9 @@ export const USER_REFERENCES: Record<string, MergeStrategy> = {
   // with its person (it acts as them); a pipeline connection keeps its maker.
   "test_result_tokens.user_id": "move",
   "test_pipelines.created_by": "move",
-  // The instance that claimed a step, not a person.
+  // The instance that claimed a step or agent job, not a person.
   "workflow_steps.claimed_by": "none",
+  "agent_jobs.claimed_by": "none",
 };
 
 // Text columns that may hold account ids inside JSON or text (person

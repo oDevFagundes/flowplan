@@ -12,6 +12,7 @@
 import { z } from "zod";
 import { command } from "../api";
 import type { Identity } from "../types";
+import type { ToolGroup } from "../agents/types";
 import { catalogJson, type OutputField } from "./catalog";
 import { listRuns, listWorkflows, runDetail, workflowState } from "./store";
 
@@ -21,7 +22,7 @@ const outputPaths = (fields: OutputField[], prefix = ""): string[] =>
 const id = (what: string) => z.uuid().describe(what);
 // `openWorld`: the tool reaches beyond Flowplan (the AI provider, e-mail,
 // chat, HTTP) – MCP's openWorldHint.
-export type WorkflowTool = { name: string; title: string; description: string; input: z.ZodObject; write: boolean; openWorld?: boolean; thirdParty?: boolean; run: (user: Identity, args: never) => unknown };
+export type WorkflowTool = { name: string; title: string; description: string; input: z.ZodObject; write: boolean; openWorld?: boolean; thirdParty?: boolean; group: ToolGroup | null; run: (user: Identity, args: never) => unknown };
 
 const GRAPH_HELP =
   'Graph JSON (format "flowplan.workflow", version 1): {"nodes":[{"id":"n_abc123","type":"trigger.manual","label":"Start","config":{}}],"edges":[{"id":"e_1","from":{"node":"n_abc123","port":"out"},"to":{"node":"n_def456","port":"in"}}]}. Node ids n_ + 6–12 of [a-z0-9], unique labels without . | { } [ ]; types and config keys from get_workflow_catalog; placeholders {{<node id>.<output>}}.';
@@ -33,6 +34,7 @@ export const workflowTools: WorkflowTool[] = [
     description: "The workflows of a workspace you can see: page id, title, status (draft, active, paused, auto_paused), who they run as, the last run, whether they have a manual trigger.",
     input: z.object({ workspaceId: id("Workspace ID") }),
     write: false,
+    group: "read",
     run: (async (user: Identity, a: { workspaceId: string }) => await listWorkflows(user, a.workspaceId)) as WorkflowTool["run"],
   },
   {
@@ -41,6 +43,7 @@ export const workflowTools: WorkflowTool[] = [
     description: "Status, the active version's graph and – for editors – the draft with its check (errors and warnings per node).",
     input: z.object({ pageId: id("Page ID of the workflow") }),
     write: false,
+    group: "read",
     thirdParty: true,
     run: (async (user: Identity, a: { pageId: string }) => {
       const s = await workflowState(user, a.pageId);
@@ -54,6 +57,7 @@ export const workflowTools: WorkflowTool[] = [
     description: "Every node type with its category, ports, outputs (placeholder paths) and configuration schema (JSON Schema). Use it to build graphs for save_workflow_draft. Optionally only some types.",
     input: z.object({ types: z.array(z.string().max(60)).max(50).optional().describe("Only these node types") }),
     write: false,
+    group: "read",
     run: (async (_user: Identity, a: { types?: string[] }) => ({
       nodes: catalogJson()
         .filter((n) => !a.types?.length || a.types.includes(n.type))
@@ -73,6 +77,7 @@ export const workflowTools: WorkflowTool[] = [
       graph: z.record(z.string(), z.unknown()).describe("The graph"),
     }),
     write: true,
+    group: null,
     run: (async (user: Identity, a: { pageId?: string; workspaceId?: string; spaceId?: string; parentId?: string; title?: string; graph: unknown }) => {
       let pageId = a.pageId;
       if (!pageId) {
@@ -103,6 +108,7 @@ export const workflowTools: WorkflowTool[] = [
         .optional(),
     }),
     write: true,
+    group: null,
     // Its AI nodes ask the AI provider.
     openWorld: true,
     run: (async (user: Identity, a: Record<string, unknown>) => await command(user, { ...a, action: "workflow.test", mode: "dry", offline: true })) as WorkflowTool["run"],
@@ -117,6 +123,7 @@ export const workflowTools: WorkflowTool[] = [
       inputs: z.record(z.string().max(60), z.unknown()).optional(),
     }),
     write: true,
+    group: "workflows",
     openWorld: true,
     run: (async (user: Identity, a: Record<string, unknown>) => await command(user, { ...a, action: "workflow.run", mode: "live", source: "api" })) as WorkflowTool["run"],
   },
@@ -131,6 +138,7 @@ export const workflowTools: WorkflowTool[] = [
       limit: z.number().int().min(1).max(200).optional(),
     }),
     write: false,
+    group: "read",
     run: (async (user: Identity, a: { pageId: string; status?: string; mode?: string; limit?: number }) => await listRuns(user, a.pageId, { status: a.status, mode: a.mode, limit: a.limit })) as WorkflowTool["run"],
   },
   {
@@ -139,6 +147,7 @@ export const workflowTools: WorkflowTool[] = [
     description: "A run with its steps (status, attempts, errors). Inputs and outputs only when the run ran as you.",
     input: z.object({ runId: id("Run ID") }),
     write: false,
+    group: "read",
     thirdParty: true,
     run: (async (user: Identity, a: { runId: string }) => await runDetail(user, a.runId)) as WorkflowTool["run"],
   },

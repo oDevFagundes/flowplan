@@ -189,7 +189,7 @@ export async function recordSharePages(scope: RecordScope): Promise<Page[]> {
   if (!tree.length) return [];
   const pinned = await pinJournalPageIds(scope.page.workspace_id);
   const out = new Set([...pinned, ...(await privateRecordPageIds(tree))]);
-  for (const p of tree) if (p.kind === "workflow") out.add(p.id);
+  for (const p of tree) if (p.kind === "workflow" || p.kind === "agent") out.add(p.id);
   const shown = new Set<string>();
   let grown = true;
   while (grown) {

@@ -8,7 +8,7 @@ export type CommentMark = {
 export type CommentNode = {
   type: string;
   text?: string;
-  attrs?: { userId?: string | null; label?: string; start?: number };
+  attrs?: { userId?: string | null; agentId?: string | null; label?: string; start?: number };
   marks?: CommentMark[];
   content?: CommentNode[];
 };
@@ -76,10 +76,14 @@ export function normalizeCommentContent(input: unknown): CommentNode {
         v.attrs.label.length > 200
       )
         throw new Error("Ungültige Erwähnung.");
-      result.attrs = {
-        userId: v.attrs.userId === null ? null : z.uuid().parse(v.attrs.userId),
-        label: v.attrs.label,
-      };
+      // An agent mention (openspec add-agents §9): the agent's page ID,
+      // no person.
+      result.attrs = v.attrs.agentId
+        ? { userId: null, agentId: z.uuid().parse(v.attrs.agentId), label: v.attrs.label }
+        : {
+            userId: v.attrs.userId === null ? null : z.uuid().parse(v.attrs.userId),
+            label: v.attrs.label,
+          };
     } else if (v.type !== "hardBreak") {
       if (!["doc", "listItem", ...blocks].includes(v.type))
         throw new Error("Dieses Kommentarformat wird nicht unterstützt.");
@@ -185,7 +189,8 @@ export async function mapCommentMentions(
 ): Promise<CommentNode> {
   return {
     ...content,
-    ...(content.type === "mention"
+    // Agent mentions are checked on their own (lib/agents/mentions.ts).
+    ...(content.type === "mention" && !content.attrs?.agentId
       ? {
           attrs: await map(content.attrs?.userId || null, content.attrs?.label || ""),
         }

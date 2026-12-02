@@ -14,10 +14,11 @@ const KIND_DEFAULTS: Record<string, string> = {
   dashboard: "dashboard",
   notebook: "notebook",
   workflow: "workflow",
+  agent: "robot",
   record: "record",
   row: "record",
 };
-const GENERIC = new Set(["", "file", "table", "whiteboard", "journal", "dashboard", "notebook", "workflow", "record"]);
+const GENERIC = new Set(["", "file", "table", "whiteboard", "journal", "dashboard", "notebook", "workflow", "robot", "record"]);
 
 // The icon to draw for a page or record of `kind` whose stored icon is `icon`.
 export function shownPageIcon(icon: string | null | undefined, kind?: string | null): string {

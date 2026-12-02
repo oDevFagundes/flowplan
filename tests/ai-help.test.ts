@@ -39,3 +39,34 @@ test("help: version markers are part of neither a heading nor its link", async (
     assert.doesNotMatch(s.anchor, /-since-\d+-\d+-\d+/, s.anchor);
   }
 });
+
+test("help: agents (openspec add-agents task 5.4) – Ask AI finds how to create one", () => {
+  assert.equal(top("en", "how do I create an agent")[0], "agents#Create an agent");
+  assert.equal(top("de", "wie erstelle ich einen agenten")[0], "agents#Agent anlegen");
+  assert.equal(top("de", "wie lege ich einen agenten an")[0], "agents#Agent anlegen");
+});
+
+test("help: agent schedules (openspec add-agents task 8.3) – Ask AI finds how to schedule one", () => {
+  assert.equal(top("en", "how do I run an agent on a schedule every morning")[0], "agents#Schedules");
+  assert.equal(top("de", "wie lasse ich einen agenten nach zeitplan laufen")[0], "agents#Zeitpläne");
+});
+
+test("help: agent mentions (openspec add-agents task 9.5) – Ask AI finds how to mention one in a comment", () => {
+  assert.equal(top("en", "how do I mention an agent in a comment")[0], "agents#Mentions in comments");
+  assert.equal(top("de", "wie erwähne ich einen agenten in einem kommentar")[0], "agents#Erwähnungen in Kommentaren");
+});
+
+test("help: agents in Ask AI (openspec add-agents task 10.1) – Ask AI finds how to pick an agent there", () => {
+  assert.equal(top("en", "how do I ask an agent in the ask ai panel")[0], "agents#Agents in Ask AI");
+  assert.equal(top("de", "wie frage ich einen agenten in ki fragen")[0], "agents#Agenten in „KI fragen“");
+});
+
+test("help: the agent as a workflow step (openspec add-agents task 11.1) – Ask AI finds the node", () => {
+  assert.equal(top("en", "how do I use an agent as a workflow step")[0], "agents#Workflow step");
+  assert.equal(top("de", "wie nutze ich einen agenten als workflow-schritt")[0], "agents#Workflow-Schritt");
+});
+
+test("help: agents over MCP (openspec add-agents task 12) – Ask AI finds how to call an agent from Claude Code", () => {
+  assert.equal(top("en", "how do I ask an agent over mcp from claude code")[0], "agents#Over MCP");
+  assert.equal(top("de", "wie frage ich einen agenten über mcp aus claude code")[0], "agents#Über MCP");
+});

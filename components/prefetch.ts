@@ -97,7 +97,7 @@ export function prefetchPage(pageId: string) {
   if (!context || !info || info.kind === "notebook") return;
   context.preload?.(info.kind);
   // Workflow pages are not kept for offline use: only their code loads ahead.
-  if (info.kind === "workflow") return;
+  if (info.kind === "workflow" || info.kind === "agent") return;
   enqueue({ key: pageKey(pageId), url: `/api/pages/${pageId}`, policy: context.policy, version: info.version });
 }
 

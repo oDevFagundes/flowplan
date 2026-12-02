@@ -13,7 +13,11 @@ const marked = new Marked({ gfm: true, breaks: true });
 // Links: only to the web and to mail addresses.
 const safeHref = (href: string) => (/^(https?:|mailto:)/i.test(href.trim()) ? href.trim() : null);
 
-type TextRenderer = (text: string, key: string) => ReactNode;
+// `link`: an optional renderer for links the answer may carry besides web
+// and mail links (agents cite Flowplan pages, components/agent/agent-chat.tsx);
+// null leaves the link to the default handling.
+type LinkRenderer = (href: string, label: ReactNode[], key: string) => ReactNode | null;
+type TextRenderer = ((text: string, key: string) => ReactNode) & { link?: LinkRenderer };
 
 function inline(tokens: Token[] | undefined, renderText: TextRenderer, prefix: string): ReactNode[] {
   return (tokens || []).map((token, i) => {
@@ -33,6 +37,8 @@ function inline(tokens: Token[] | undefined, renderText: TextRenderer, prefix: s
         const link = token as Tokens.Link;
         const href = safeHref(link.href);
         const label = inline(link.tokens, renderText, key);
+        const custom = renderText.link?.(link.href, label, key);
+        if (custom) return custom;
         return href ? (
           <a key={key} href={href} target="_blank" rel="noopener noreferrer">
             {label}
@@ -162,7 +168,8 @@ function CodeBlock({ text }: { text: string }) {
   );
 }
 
-export function AiMarkdown({ text, renderText = (t) => t, after }: { text: string; renderText?: TextRenderer; after?: ReactNode }) {
+export function AiMarkdown({ text, renderText: plain = (t) => t, after, renderLink }: { text: string; renderText?: TextRenderer; after?: ReactNode; renderLink?: LinkRenderer }) {
+  const renderText: TextRenderer = renderLink ? Object.assign((t: string, key: string) => plain(t, key), { link: renderLink }) : plain;
   let tokens: Token[];
   try {
     tokens = marked.lexer(text);

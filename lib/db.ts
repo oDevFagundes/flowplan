@@ -41,7 +41,7 @@ function outsideAsyncTransaction(write: boolean) {
 // PRAGMA user_version: a restore refuses a backup from a newer version
 // (lib/setup-restore.ts); older ones are brought up to date by migrate().
 // Raise it together with the "Schema NN" step at the end of migrate().
-export const SCHEMA_VERSION = 123;
+export const SCHEMA_VERSION = 126;
 // Tables with an explicit insertion order (schema 94): `ORDER BY …,seq`
 // (pages have one as well, filled by the trigger pages_created_at).
 // Schema 97 (workflows): tables created with their seq column (and its
@@ -1671,11 +1671,87 @@ function migrate(d: DatabaseSync) {
   // Schema 123 – skills (lib/skills.ts): instructions for AI assistants,
   // offered as MCP prompts to the people of the chosen workspaces.
   migrateSkills(d);
+  // Schema 124 – agents (lib/agents/): a page kind with its setup, versions,
+  // conversations, runs, steps, suggestions and run tokens.
+  migrateAgents(d);
+  // Schema 125 – background agent runs (lib/agents/jobs.ts): the jobs of
+  // the step kind agent.run on the workflow queue.
+  migrateAgentJobs(d);
+  // Schema 126 – agent replies to mentions in comments (lib/agents/mentions.ts).
+  migrateAgentReplies(d);
   // A database from a newer version keeps its number.
   if (Number((d.prepare("PRAGMA user_version").get() as { user_version: number }).user_version) < SCHEMA_VERSION)
     d.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
   forgetStatements(d);
   globalDb.flowplanSchema = SCHEMA_VERSION;
+}
+// Schema 124 – agents (openspec add-agents, lib/agents/): an AI assistant
+// kept as a page of kind "agent". Every row goes with its page (CASCADE),
+// so moving, trashing, restoring and archiving work as for other kinds.
+// - agents: the setup of an agent page – mention handle (unique per
+//   workspace), description, Markdown instructions, context (JSON
+//   {mode,pageIds,spaceIds}), model (NULL: the runtime's default), step
+//   limit, tool modes per group (JSON), triggers (JSON), who may use it
+//   (JSON), draft/active/paused, its owner and version, and whether the
+//   last save came from a browser or an API token.
+// - agent_versions: a snapshot of every save.
+// - agent_conversations, agent_messages: a person's chat with an agent.
+// - agent_runs: one per answer or triggered run, with its tokens.
+// - agent_steps: every tool call Flowplan's MCP server served for a run –
+//   the source of the Activity tab, citations and audit, not the runtime.
+// - agent_suggestions: Ask-first changes waiting for a person.
+// - agent_handle_history: old handles, reserved for 90 days.
+// - agent_run_tokens: the hash of each run's short-lived MCP token.
+// An older version would not know the kind, hence the number.
+function migrateAgents(d: DatabaseSync) {
+  d.exec(`CREATE TABLE IF NOT EXISTS agents(page_id TEXT PRIMARY KEY REFERENCES pages(id) ON DELETE CASCADE,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,handle TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',instructions TEXT NOT NULL DEFAULT '',context TEXT NOT NULL DEFAULT '{"mode":"space","pageIds":[],"spaceIds":[]}',model TEXT,step_limit INTEGER NOT NULL DEFAULT 10,tools TEXT NOT NULL DEFAULT '{}',triggers TEXT NOT NULL DEFAULT '{}',access TEXT NOT NULL DEFAULT '{"mode":"readers","keys":[]}',status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','active','paused')),owner_id TEXT REFERENCES users(id) ON DELETE SET NULL,version INTEGER NOT NULL DEFAULT 1,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,updated_via TEXT NOT NULL DEFAULT 'browser' CHECK(updated_via IN ('browser','token')),UNIQUE(workspace_id,handle));
+    CREATE TABLE IF NOT EXISTS agent_versions(page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,version INTEGER NOT NULL,snapshot TEXT NOT NULL,saved_by TEXT REFERENCES users(id) ON DELETE SET NULL,saved_via TEXT NOT NULL DEFAULT 'browser' CHECK(saved_via IN ('browser','token')),saved_at INTEGER NOT NULL,PRIMARY KEY(page_id,version));
+    CREATE TABLE IF NOT EXISTS agent_conversations(id TEXT PRIMARY KEY,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,title TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS agent_conversations_page ON agent_conversations(page_id,user_id,updated_at);
+    CREATE TABLE IF NOT EXISTS agent_runs(id TEXT PRIMARY KEY,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,conversation_id TEXT REFERENCES agent_conversations(id) ON DELETE CASCADE,trigger TEXT NOT NULL CHECK(trigger IN ('chat','mention','ask','schedule','workflow','mcp')),acting_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,agent_version INTEGER NOT NULL DEFAULT 1,model TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'running' CHECK(status IN ('running','done','stopped','limit','error')),tokens_in INTEGER NOT NULL DEFAULT 0,tokens_out INTEGER NOT NULL DEFAULT 0,last_event INTEGER NOT NULL DEFAULT 0,started_at INTEGER NOT NULL,finished_at INTEGER,error TEXT);
+    CREATE INDEX IF NOT EXISTS agent_runs_page ON agent_runs(page_id,started_at);
+    CREATE INDEX IF NOT EXISTS agent_runs_conversation ON agent_runs(conversation_id);
+    CREATE TABLE IF NOT EXISTS agent_messages(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL REFERENCES agent_conversations(id) ON DELETE CASCADE,role TEXT NOT NULL CHECK(role IN ('user','assistant')),content TEXT NOT NULL,run_id TEXT REFERENCES agent_runs(id) ON DELETE SET NULL,created_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS agent_messages_conversation ON agent_messages(conversation_id,created_at);
+    CREATE TABLE IF NOT EXISTS agent_steps(run_id TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,n INTEGER NOT NULL,tool TEXT NOT NULL,input TEXT NOT NULL DEFAULT '{}',result TEXT NOT NULL DEFAULT '',mode TEXT NOT NULL CHECK(mode IN ('read','ask','allowed')),outcome TEXT NOT NULL CHECK(outcome IN ('ok','refused','suggested','applied','error')),returned TEXT NOT NULL DEFAULT '[]',undo TEXT,ms INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL,PRIMARY KEY(run_id,n));
+    CREATE TABLE IF NOT EXISTS agent_suggestions(id TEXT PRIMARY KEY,run_id TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,step_n INTEGER NOT NULL,tool TEXT NOT NULL,input TEXT NOT NULL,preview TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open','applied','discarded','failed')),result TEXT,decided_by TEXT REFERENCES users(id) ON DELETE SET NULL,decided_at INTEGER,created_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS agent_suggestions_run ON agent_suggestions(run_id);
+    CREATE TABLE IF NOT EXISTS agent_handle_history(workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,handle TEXT NOT NULL,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,released_at INTEGER NOT NULL,PRIMARY KEY(workspace_id,handle));
+    CREATE TABLE IF NOT EXISTS agent_run_tokens(token_hash TEXT PRIMARY KEY,run_id TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,agent_version INTEGER NOT NULL,acting_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,scope TEXT NOT NULL CHECK(scope IN ('read','write')),trigger TEXT NOT NULL DEFAULT 'chat',created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL,revoked_at INTEGER);
+    CREATE INDEX IF NOT EXISTS agent_run_tokens_run ON agent_run_tokens(run_id);`);
+}
+// Schema 126 – mentions of agents in comments (openspec add-agents design
+// §9, lib/agents/mentions.ts):
+// - comments.agent_page_id, inline_messages.agent_page_id: the comment or
+//   message is an agent's reply (by the person who mentioned it). Such a
+//   comment starts no agent run. Its body stays empty.
+// - agent_replies: the reply's answer, kept apart from the comment so that
+//   search, exports, issue sync, webhooks and notifications never carry it,
+//   one per run (run_id); private: the answer went to the person's
+//   conversation and the thread shows only a note; sources (JSON
+//   {pages,rows,skills}): what the run read, checked again for each viewer.
+// An older version would show empty comments, hence the number.
+function migrateAgentReplies(d: DatabaseSync) {
+  for (const table of ["comments", "inline_messages"])
+    if (!(d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === "agent_page_id"))
+      d.exec(`ALTER TABLE ${table} ADD COLUMN agent_page_id TEXT REFERENCES pages(id) ON DELETE SET NULL`);
+  d.exec(`CREATE TABLE IF NOT EXISTS agent_replies(id TEXT PRIMARY KEY,run_id TEXT NOT NULL UNIQUE,agent_page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,acting_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,row_id TEXT,kind TEXT NOT NULL CHECK(kind IN ('comment','inline')),item_id TEXT NOT NULL,answer TEXT NOT NULL DEFAULT '',private INTEGER NOT NULL DEFAULT 0,sources TEXT NOT NULL DEFAULT '{}',created_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS agent_replies_item ON agent_replies(kind,item_id);`);
+}
+// Schema 125 – background agent runs (openspec add-agents design §8,
+// lib/agents/jobs.ts): one row per queued agent.run (schedules, later
+// mentions and the workflow step), claimed by the workflow queue
+// (lib/workflows/queue.ts) with a lease and a fencing token like a workflow
+// step. run_id is fixed when the job is queued: it is the run's id in
+// agent_runs and its idempotency key on personal-agents, so a retry after a
+// lost lease starts nothing new. started: personal-agents accepted the run;
+// last_event and answer: how far the worker followed its events, so the
+// next worker resumes with Last-Event-ID. dedupe_key: a slot or comment
+// queues one job only.
+function migrateAgentJobs(d: DatabaseSync) {
+  d.exec(`CREATE TABLE IF NOT EXISTS agent_jobs(id TEXT PRIMARY KEY,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,run_id TEXT NOT NULL UNIQUE,trigger TEXT NOT NULL CHECK(trigger IN ('chat','mention','ask','schedule','workflow','mcp')),acting_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,task TEXT NOT NULL DEFAULT '',source TEXT NOT NULL DEFAULT '{}',dedupe_key TEXT UNIQUE,status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','running','done','failed','cancelled')),attempt INTEGER NOT NULL DEFAULT 0,due_at INTEGER NOT NULL,lease_until INTEGER NOT NULL DEFAULT 0,lease_token TEXT,claimed_by TEXT,started INTEGER NOT NULL DEFAULT 0,last_event INTEGER NOT NULL DEFAULT 0,answer TEXT NOT NULL DEFAULT '',error TEXT,created_at INTEGER NOT NULL,finished_at INTEGER);
+    CREATE INDEX IF NOT EXISTS agent_jobs_claim ON agent_jobs(status,due_at);
+    CREATE INDEX IF NOT EXISTS agent_jobs_page ON agent_jobs(page_id,created_at);`);
 }
 // Schema 122 – a limit for the continuation after a used-up AI quota
 // ("Danach: weiter mit <Modell>", after_model):

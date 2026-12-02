@@ -213,6 +213,8 @@ export function checkGraph(graph: WorkflowGraph): GraphIssue[] {
     }
     if (n.type === "http.request" && typeof c.url === "string" && !fixedHost(c.url)) err("http_host", { nodeId: n.id });
     if (n.type === "ai.classify" && c.source !== "field" && !((c.categories as unknown[]) || []).length) err("no_categories", { nodeId: n.id });
+    if (n.type === "ai.agent" && !String(c.agent || "")) err("no_agent", { nodeId: n.id });
+    if (n.type === "ai.agent" && !String(c.task || "").trim()) err("no_agent_task", { nodeId: n.id });
   }
   // No cycles (a For-each body ends; it never leads back).
   const state = new Map<string, 1 | 2>();
@@ -303,6 +305,13 @@ const ISSUE_TEXT: Record<string, [string, string]> = {
   duplicate_case: ["Ein Fall kommt doppelt vor.", "A case occurs twice."],
   http_host: ["Die Adresse muss mit https:// und einem festen Host beginnen (ohne Platzhalter).", "The address must start with https:// and a fixed host (no placeholders)."],
   no_categories: ["Mindestens eine Kategorie angeben.", "Give at least one category."],
+  no_agent: ["Einen Agenten wählen.", "Choose an agent."],
+  no_agent_task: ["Dem Agenten eine Aufgabe geben.", "Give the agent a task."],
+  agent_unknown: ["Den Agenten gibt es in diesem Arbeitsbereich nicht (mehr).", "The agent does not exist in this workspace (any more)."],
+  agent_inactive: ["Der Agent ist nicht aktiv.", "The agent is not active."],
+  agent_trigger: ["Der Agent arbeitet nicht als Workflow-Schritt – im Setup des Agenten unter „Wo er arbeitet“ einschalten.", "The agent does not work as a workflow step – switch it on in the agent's Setup under “Where it works”."],
+  agent_access: ["Die ausführende Person darf diesen Agenten nicht nutzen.", "The person running it may not use this agent."],
+  agents_unavailable: ["Agenten stehen der ausführenden Person nicht zur Verfügung.", "Agents are not available to the person running it."],
   unknown_credential: ["Die Zugangsdaten gibt es nicht (mehr).", "The credential does not exist (any more)."],
   credential_host: ["Diese Zugangsdaten gelten nur für {host}.", "This credential only applies to {host}."],
   http_off: ["HTTP-Anfragen sind auf dieser Instanz abgeschaltet.", "HTTP requests are switched off on this instance."],

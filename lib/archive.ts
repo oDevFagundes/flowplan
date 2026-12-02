@@ -4,6 +4,7 @@ import { exportLook, FONT_LIMITS, importLook, storedTheme } from "./workspace-fo
 import { importLinkRules, workspaceLinkRules } from "./auto-link-rules";
 import { importPrintPresets, workspacePrintPresets } from "./print-settings";
 import { importWorkflow, workflowArchive, workflowArchiveSchema } from "./workflows/archive";
+import { agentArchive, agentArchiveSchema, importAgent } from "./agents/archive";
 import { reconcileTagFields } from "./tag-fields";
 import { copyDashboard, dashboardTiles } from "./dashboard";
 import { importNotebook, notebookArchive, notebookArchiveSchema } from "./notebook";
@@ -308,10 +309,13 @@ export const archiveSchema = z.object({
         icon: pageIconSchema,
         cover: coverSchema,
         cover_position: z.number().finite().min(0).max(100).default(50),
-        kind: z.enum(["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow"]),
+        kind: z.enum(["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow", "agent"]),
         // Workflow pages (#168): the draft and the activated versions –
         // no runs, no secrets (lib/workflows/archive.ts).
         workflow: workflowArchiveSchema.optional(),
+        // Agent pages: the setup – no conversations, runs or tokens
+        // (lib/agents/archive.ts).
+        agent: agentArchiveSchema.optional(),
         journal_date: z
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -684,6 +688,7 @@ async function snapshotFor(user: Identity, wid: string) {
               ...(p.kind === "dashboard" ? { dashboard: await dashboardTiles(p.id) } : {}),
               ...(p.kind === "notebook" ? { notebook: await notebookArchive(p.id) } : {}),
               ...(p.kind === "workflow" ? { workflow: await workflowArchive(p.id) } : {}),
+              ...(p.kind === "agent" ? { agent: await agentArchive(p.id) } : {}),
               ...(p.kind === "document" || p.kind === "journal" ? (await inkBlocksArchive(p.id)) : {}),
             }),
         // Versions of a database hold all its records: only for those who
@@ -1077,6 +1082,7 @@ function validateArchive(input: unknown, files: Map<string, ArchiveEntry>) {
         p.html === undefined) ||
       (p.kind === "notebook" && !p.notebook) ||
       (p.kind === "workflow" && !p.workflow) ||
+      (p.kind === "agent" && !p.agent) ||
       (p.kind === "whiteboard" && p.whiteboard === undefined)
     )
       throw new HttpError(400, "Seiteninhalt passt nicht zum Seitentyp.");
@@ -1519,6 +1525,7 @@ async function importEntries(
             await copyDashboard(parseTiles(JSON.stringify(p.dashboard || [])), pid, pageMap);
           if (p.kind === "notebook") await importNotebook(pid, p.notebook!, fileMap, user.id);
           if (p.kind === "workflow") await importWorkflow(pid, wid, p.workflow!, user.id, pageMap);
+          if (p.kind === "agent") await importAgent(pid, wid, p.agent!, user.id, pageMap, spaceMap);
           for (const [block, entry] of Object.entries(p.inkBlocks || {})) {
             const items = Object.values(parseInk(entry.ink).pages)[0] || [];
             if (items.length) await writeSurface(pid, block, { ...emptyInk(), pages: { [block]: items } }, entry.recognized || "", user.id);
@@ -1539,7 +1546,7 @@ async function importEntries(
           );
         // Database snapshots use JSON payloads; remap their rows separately from current records.
         // Board versions hold only a text summary in archives.
-        for (const snap of p.kind === "whiteboard" || p.kind === "dashboard" || p.kind === "notebook" || p.kind === "workflow" ? [] : p.snapshots) {
+        for (const snap of p.kind === "whiteboard" || p.kind === "dashboard" || p.kind === "notebook" || p.kind === "workflow" || p.kind === "agent" ? [] : p.snapshots) {
           let html = snap.html,
             state: Uint8Array | null = null;
           if (p.kind === "document" || p.kind === "journal") {

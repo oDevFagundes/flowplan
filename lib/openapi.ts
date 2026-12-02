@@ -124,6 +124,9 @@ export const commandActionNames = [
   "webhook.delete", "inbound.save", "inbound.rotate", "inbound.delete",
   // Skills for AI assistants (lib/skills.ts).
   "skill.save", "skill.delete", "skill.restore",
+  // Agents (lib/agents/store.ts).
+  "agent.create", "agent.update", "agent.activate", "agent.pause", "agent.restoreVersion",
+  "agent.suggestion.apply", "agent.suggestion.discard", "agent.undo", "agent.mention.resend",
   "issueSync.connect", "issueSync.disconnect", "issueSync.map", "issueSync.unmap",
   "calendarSync.map", "calendarSync.unmap", "calendarSync.disconnect", "meeting.note",
   "e2ee.identity.setup", "e2ee.identity.update", "e2ee.identity.reset", "e2ee.member.add", "e2ee.member.remove", "e2ee.rotate",
@@ -585,7 +588,7 @@ export const commandActions: ActionDoc[] = [
       workspaceId: uuid,
       spaceId: uuid,
       title: str.optional().describe("Required unless `templateId` or `starterTemplate` is given: from a template the given title wins, without one the page takes the template's name"),
-      kind: z.enum(["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow"]).optional().describe("Default: document"),
+      kind: z.enum(["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow", "agent"]).optional().describe("Default: document"),
       parentId: uuid.optional().describe("Parent page in the same space"),
       parentRowId: uuid.optional().describe("A record of the parent database (`parentId`): the page goes below that record and inherits its access. Needs edit rights on the record"),
       databaseKind: z.enum(["tasks", "documents", "contacts", "empty", "flashcards"]).optional(),
@@ -1349,6 +1352,86 @@ export const commandActions: ActionDoc[] = [
     result: z.object({ id: uuid, version: z.number().int(), status: z.enum(["draft", "active"]).describe("As saved: draft with an API token") }),
   },
   {
+    action: "agent.create",
+    summary: "Create an agent page",
+    description:
+      "A page of kind `agent` in a space, with the same checks as `page.create` (editors of the space). It starts as a draft owned by its creator: a handle made from the title (see `agent.update`), the whole space as context, the runtime's default model, read tools Allowed, change tools Ask first, run tools Off, only chat as its trigger. A title whose handle is taken or reserved is refused with 409, one whose handle would have fewer than 2 characters with 400. Without a title the agent is named \"Neuer Agent\" (\"New agent\"); when that handle is taken, name and handle get the next free number (\"New agent 2\", `new-agent-2`). 403 while the agents module is off.",
+    input: z.object({ action: z.literal("agent.create"), workspaceId: uuid, spaceId: uuid, parentId: uuid.optional(), title: z.string().min(1).max(120).optional() }),
+    result: z.object({ id: uuid }),
+  },
+  {
+    action: "agent.update",
+    summary: "Change an agent's setup",
+    description:
+      "Editors of the agent page. Every save keeps a version. The mention handle is always made from `name` (the page title) and is not an input (a `handle` sent is ignored): lowercase, ä/ö/ü/ß as ae/oe/ue/ss, other accents dropped, every other character outside a–z and 0–9 a hyphen, at most 40 characters. A new name whose handle is taken by another agent of the workspace or reserved for one is refused with 409, one whose handle would have fewer than 2 characters with 400. Renaming the page (`page.update` with `title`, MCP `update_page`) changes the handle the same way and keeps the agent's status. When the handle of an active or paused agent changes, the old one stays reserved for this agent for 90 days. `context` stays inside the agent's workspace. Read groups (`read`, `tests`) are only `off` or `allowed`. With an API token the agent is always saved as a draft, so an AI client cannot put instructions in front of other people; a person activates it in the browser.",
+    input: z.object({
+      action: z.literal("agent.update"),
+      pageId: uuid,
+      name: z.string().max(120).optional().describe("The page title; the handle is made from it"),
+      description: z.string().max(500).optional(),
+      instructions: z.string().max(20_000).optional().describe("Markdown"),
+      context: z.object({ mode: z.enum(["space", "pages", "spaces"]), pageIds: z.array(uuid).optional(), spaceIds: z.array(uuid).optional() }).optional(),
+      model: z.string().max(200).nullable().optional().describe("A model of the runtime's GET /models; null: its default"),
+      stepLimit: z.union([z.literal(5), z.literal(10), z.literal(25)]).optional(),
+      tools: z.record(z.enum(["read", "tests", "records", "pages", "comments", "workflows"]), z.enum(["off", "ask", "allowed"])).optional(),
+      triggers: z.object({ chat: z.boolean().optional(), mention: z.boolean().optional(), workflow: z.boolean().optional(), mcp: z.boolean().optional() }).optional(),
+      access: z.object({ mode: z.enum(["readers", "editors", "selected"]), keys: z.array(z.string()).max(200).optional() }).optional(),
+      baseVersion: z.number().int().min(1).optional().describe("Refused with 409 when the agent has a newer version"),
+    }),
+    result: z.object({ pageId: uuid, version: z.number().int(), status: z.enum(["draft", "active", "paused"]), handle: z.string() }),
+  },
+  {
+    action: "agent.activate",
+    summary: "Activate an agent",
+    description: "Editors of the agent page, signed in in the browser; refused for API tokens.",
+    input: z.object({ action: z.literal("agent.activate"), pageId: uuid }),
+    result: z.object({ pageId: uuid, version: z.number().int(), status: z.enum(["draft", "active", "paused"]), handle: z.string() }),
+  },
+  {
+    action: "agent.pause",
+    summary: "Pause an agent",
+    description: "Editors of the agent page. A paused agent answers only its editors and runs on no trigger.",
+    input: z.object({ action: z.literal("agent.pause"), pageId: uuid }),
+    result: z.object({ pageId: uuid, version: z.number().int(), status: z.enum(["draft", "active", "paused"]), handle: z.string() }),
+  },
+  {
+    action: "agent.restoreVersion",
+    summary: "Restore an earlier version of an agent's setup",
+    description: "Saved as a new version; its context is checked again. Restoring never activates an agent; with an API token it is saved as a draft.",
+    input: z.object({ action: z.literal("agent.restoreVersion"), pageId: uuid, version: z.number().int().min(1) }),
+    result: z.object({ pageId: uuid, version: z.number().int(), status: z.enum(["draft", "active", "paused"]), handle: z.string() }),
+  },
+  {
+    action: "agent.suggestion.apply",
+    summary: "Apply a change an agent suggested",
+    description:
+      "The person the run worked for (for scheduled and workflow runs: an editor of the agent). The tool runs again with its stored arguments as that person, with rights and the target checked again; a record changed since the suggestion is refused with 409.",
+    input: z.object({ action: z.literal("agent.suggestion.apply"), suggestionId: uuid }),
+    result: z.object({ ok: z.boolean(), state: z.literal("applied"), result: z.unknown() }),
+  },
+  {
+    action: "agent.suggestion.discard",
+    summary: "Discard a change an agent suggested",
+    description: "Who may apply it may discard it. Nothing changes.",
+    input: z.object({ action: z.literal("agent.suggestion.discard"), suggestionId: uuid }),
+    result: z.object({ ok: z.boolean(), state: z.literal("discarded") }),
+  },
+  {
+    action: "agent.undo",
+    summary: "Undo a change an agent made with an Allowed tool",
+    description: "Created pages and records go to the trash, a comment is removed, changed pages and records get their previous version.",
+    input: z.object({ action: z.literal("agent.undo"), runId: uuid, n: z.number().int().min(1).describe("The step of the run") }),
+    result: z.object({ ok: z.boolean() }),
+  },
+  {
+    action: "agent.mention.resend",
+    summary: "Send an edited text comment to the agents it mentions again",
+    description:
+      "After `thread.edit` answered with `resend`, the author confirms which agents get the edited message: one new run per agent replies in the thread, earlier replies stay. `version` is the message's current version; a message changed since is refused with 409. At most 3 agents run; each outcome says whether it was queued or why not.",
+    input: z.object({ action: z.literal("agent.mention.resend"), pageId: uuid, rowId: uuid.optional(), threadId: uuid, messageId: uuid, version: z.number().int().min(1), agentIds: z.array(uuid).min(1).max(10) }),
+    result: z.object({ ok: z.boolean(), agents: z.array(z.object({ pageId: uuid, name: z.string(), handle: z.string(), queued: z.boolean(), reason: z.string().optional() })) }),
+  },
+  {
     action: "inbound.save",
     summary: "Create or change an inbound e-mail address",
     description:
@@ -1779,7 +1862,7 @@ const schemas: Record<string, Json> = {
       icon: { type: "string" },
       cover: { type: "string" },
       cover_position: { type: "number" },
-      kind: { type: "string", enum: ["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow"] },
+      kind: { type: "string", enum: ["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow", "agent"] },
       position: { type: "number" },
       deleted_at: { type: ["string", "null"] },
       created_by: { type: "string", format: "uuid" },
@@ -2394,6 +2477,17 @@ const operations: { path: string; method: "get" | "post"; op: Op }[] = [
   { path: "/api/tokens", method: "get", op: { id: "listTokens", tag: "Tokens and webhooks", summary: "Your API tokens", description: "Tokens cannot create or revoke tokens (the settings do).", ok: { schema: { type: "array", items: ref("ApiToken") }, description: "Tokens, newest first" }, errors: [401] } },
   { path: "/api/webhooks", method: "get", op: { id: "listWebhooks", tag: "Tokens and webhooks", summary: "Webhooks of a workspace", description: "Owners only.", params: [workspace], ok: { schema: { type: "object", properties: { webhooks: { type: "array", items: ref("Webhook") }, events: { type: "object", additionalProperties: { type: "string" }, description: "Event IDs with their German labels" } }, required: ["webhooks", "events"] }, description: "Webhooks" }, errors: [400, 401, 403] } },
   { path: "/api/webhooks", method: "post", op: { id: "createWebhook", tag: "Tokens and webhooks", summary: "Register a webhook", description: "Owners with a write token. At most 20 per workspace. Deliveries are signed and retried up to six times; see the WebhookDelivery schema. Removing: `webhook.delete` via POST /api/command.", write: true, body: { content: "application/json", schema: ref("WebhookCreate"), required: true }, ok: { schema: ref("WebhookCreated"), description: "ID and secret" }, errors: [400, 401, 403, 409] } },
+  { path: "/api/agents", method: "get", op: { id: "askAgents", tag: "Pages", summary: "Agents to ask about a page", description: "The agents the Ask AI panel offers on an open page: active, the caller may use them, their chat is on and their context includes the page (openspec add-agents). `workspaceHasAgents`: whether the page's workspace has any such agent the caller may use at all, also when none works on this page (the panel then explains why the list is empty). Empty and false while the agents module or the AI is off.", params: [q("page", "The open page", { type: "string", format: "uuid" }, true)], ok: { schema: { type: "object", properties: { agents: { type: "array", items: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, handle: { type: "string" }, description: { type: "string" }, icon: { type: "string", nullable: true } } } }, workspaceHasAgents: { type: "boolean" } }, required: ["agents", "workspaceHasAgents"] }, description: "The agents" }, errors: [400, 401, 404] } },
+  { path: "/api/agents/{pageId}/chat", method: "post", op: { id: "agentChat", tag: "Pages", summary: "Send a message to an agent", description: "People who may use the agent (agent pages, openspec add-agents). Checks the agents module, the AI switches, the AI quota, 60 messages per person and agent per hour and one running answer per conversation (429 with `Retry-After`), then starts the run on personal-agents (503 when it is unavailable; nothing is recorded then). Answers with Server-Sent Events: `run` (runId, conversationId), then `step`, `text`, `suggestion`, and `done` or `error`. The run goes on when the connection drops; reattach with GET …/runs/{runId}/events.", write: true, params: [p("pageId", "Agent page")], body: { content: "application/json", schema: { type: "object", properties: { message: { type: "string", maxLength: 20000 }, conversationId: { type: "string", format: "uuid" }, via: { type: "string", enum: ["ask"], description: "From the Ask AI panel: the run is recorded with the trigger `ask`." }, openPageId: { type: "string", format: "uuid", description: "With `via: ask`: the page open beside the panel; it must lie inside the agent's context." } }, required: ["message"] }, required: true }, ok: { content: "text/event-stream", description: "The answer as Server-Sent Events" }, errors: [400, 401, 403, 404, 429, 503] } },
+  { path: "/api/agents/{pageId}/runs/{runId}/events", method: "get", op: { id: "agentRunEvents", tag: "Pages", summary: "Follow an agent run again", description: "The person the run worked for, or an editor of the agent. With `Last-Event-ID` (or `after`) the events after that one; a run that ended answers with its stored answer and its end.", params: [p("pageId", "Agent page"), p("runId", "Run"), q("after", "The last event id seen", { type: "integer" })], ok: { content: "text/event-stream", description: "Server-Sent Events" }, errors: [401, 403, 404] } },
+  { path: "/api/agents/{pageId}/conversations", method: "get", op: { id: "agentConversations", tag: "Pages", summary: "Your conversations with an agent", description: "People who may read the agent page; only their own conversations, newest first (at most 50).", params: [p("pageId", "Agent page")], ok: { schema: { type: "object", properties: { conversations: { type: "array", items: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, updatedAt: { type: "integer" } } } } } }, description: "The conversations" }, errors: [401, 403, 404] } },
+  { path: "/api/agents/{pageId}/conversations/{conversationId}", method: "get", op: { id: "agentConversation", tag: "Pages", summary: "A conversation with an agent", description: "Only the person who started it. Its messages and, per run, the steps, the suggestions with their state and the changes made (with whether they can be undone).", params: [p("pageId", "Agent page"), p("conversationId", "Conversation")], ok: { schema: { type: "object" }, description: "Messages and runs" }, errors: [401, 403, 404] } },
+  { path: "/api/agents/{pageId}/models", method: "get", op: { id: "agentModels", tag: "Pages", summary: "Models an agent can use", description: "The models personal-agents offers, its default, and `missing`: the agent's model when it is no longer offered (it then answers with the default). `available` is false while personal-agents cannot be reached.", params: [p("pageId", "Agent page")], ok: { schema: { type: "object", properties: { available: { type: "boolean" }, models: { type: "array", items: { type: "object" } }, defaultModel: { type: "string", nullable: true }, missing: { type: "string", nullable: true } } }, description: "The models" }, errors: [401, 403, 404] } },
+  { path: "/api/agents/{pageId}/choices", method: "get", op: { id: "agentChoices", tag: "Pages", summary: "People and groups for an agent's access list", description: "Editors of the agent page: the workspace's members and groups, the directory groups, and the names of the current list.", params: [p("pageId", "Agent page")], ok: { schema: { type: "object" }, description: "People and groups" }, errors: [401, 403, 404] } },
+  { path: "/api/agents/{pageId}/versions", method: "get", op: { id: "agentVersions", tag: "Pages", summary: "Versions of an agent's setup", description: "People who may read the agent page: every saved setup, newest first, with who saved it, when and whether from the browser or an API token. Restore one with the command agent.restoreVersion.", params: [p("pageId", "Agent page")], ok: { schema: { type: "object" }, description: "The versions" }, errors: [401, 403, 404] } },
+  { path: "/api/agents/{pageId}/activity", method: "get", op: { id: "agentActivity", tag: "Pages", summary: "An agent's activity", description: "Editors of the agent page: totals of the last 30 days (conversations, changes applied, suggestions waiting, tokens) and the latest 100 runs.", params: [p("pageId", "Agent page")], ok: { schema: { type: "object" }, description: "Totals and runs" }, errors: [401, 403, 404] } },
+  { path: "/api/agents/{pageId}/runs/{runId}", method: "get", op: { id: "agentRun", tag: "Pages", summary: "An agent run with its tool calls", description: "The person the run worked for, or an editor of the agent: each tool call with its input and result; a result from a page or record the caller may not read is left out (`hidden`).", params: [p("pageId", "Agent page"), p("runId", "Run")], ok: { schema: { type: "object" }, description: "The run" }, errors: [401, 403, 404] } },
+  { path: "/api/agents/{pageId}/runs/{runId}/stop", method: "post", op: { id: "agentRunStop", tag: "Pages", summary: "Stop an agent's answer", description: "The person the run worked for, or an editor of the agent. The run token ends at once, so no further tool is called; changes made and suggestions stay.", write: true, params: [p("pageId", "Agent page"), p("runId", "Run")], ok: { schema: { type: "object", properties: { status: { type: "string" } } }, description: "The run's status" }, errors: [401, 403, 404] } },
   { path: "/api/skills", method: "get", op: { id: "listSkills", tag: "Tokens and webhooks", summary: "Skills offered in a workspace", description: "Members see the active skills they may use; owners all skills of the workspace with their access, versions and what they can choose (their workspaces, people and groups). Changed with `skill.save`, `skill.delete` and `skill.restore`.", params: [workspace], ok: { schema: { type: "object", additionalProperties: true }, description: "Skills" }, errors: [400, 401, 403] } },
   { path: "/api/inbound-mail", method: "get", op: { id: "listInboundMail", tag: "Tokens and webhooks", summary: "Inbound e-mail addresses of a workspace", description: "Owners only. Each address with its target, allowed senders, webhook URL, e-mail address (IMAP mode, when INBOUND_MAIL_DOMAIN is set) and the last delivery. Created, rotated and removed with `inbound.save`, `inbound.rotate` and `inbound.delete`.", params: [workspace], ok: { schema: { type: "object", additionalProperties: true }, description: "Addresses" }, errors: [400, 401, 403] } },
   { path: "/api/workflow-hooks/{token}", method: "post", op: { id: "receiveWorkflowHook", tag: "Tokens and webhooks", summary: "Start a workflow through its inbound webhook", description: "External: the secret token of the webhook trigger is the address; no bearer token. Signed mode (the default) needs `X-Flowplan-Timestamp: <unix seconds>` (at most 5 minutes off) and `X-Flowplan-Signature: sha256=<hex HMAC-SHA256(secret, timestamp + \".\" + body)>`; each signature counts once (a repeat with the same body answers 200 with the first run, another body 409). Token-only mode (chosen deliberately in the trigger) skips the signature and allows 10 calls a minute. `Idempotency-Key` or `X-Delivery-Id` makes a delivery count once. Body up to 256 KB, JSON, a form or text. Answers 202 with the run's id; 409 while the workflow is paused.", security: "none", params: [p("token", "Token of the webhook trigger", { type: "string" })], body: { content: "application/json", schema: { type: "object", additionalProperties: true }, required: false }, ok: { schema: { type: "object", properties: { runId: { type: "string", nullable: true }, duplicate: { type: "boolean" } } }, description: "The run (202), or the earlier run of a repeated delivery (200)" }, errors: [400, 401, 404, 409, 413, 429] } },
@@ -2450,7 +2544,7 @@ const operations: { path: string; method: "get" | "post"; op: Op }[] = [
   { path: "/api/workflow-approvals/{approvalId}", method: "get", op: { id: "getWorkflowApproval", tag: "Workflows", summary: "One approval with its message and context", params: [p("approvalId", "Approval ID")], ok: { schema: { type: "object", additionalProperties: true }, description: "Approval" } } },
   { path: "/api/workflow-approvals/{approvalId}", method: "post", op: { id: "decideWorkflowApproval", tag: "Workflows", summary: "Approve or reject (signed in only)", description: "A person's decision: refused for every API token (403) and not offered over MCP. The first decision wins (409 afterwards).", write: true, params: [p("approvalId", "Approval ID")], body: { content: "application/json", schema: { type: "object", properties: { decision: { type: "string", enum: ["approved", "rejected"] }, comment: { type: "string", maxLength: 2000 } }, required: ["decision"] }, required: true }, ok: { schema: okSchema(), description: "Decided" }, errors: [400, 401, 403, 404, 409] } },
   // MCP
-  { path: "/api/mcp", method: "post", op: { id: "mcp", tag: "MCP", summary: "MCP server (Streamable HTTP, JSON answers)", description: "For AI assistants. Only API tokens sign in; read tokens get the reading tools, write tokens all. 120 calls per person and minute, then 429 with `Retry-After`. Tools: list_workspaces, list_pages, search, list_collections, run_collection, read_page, query_database, get_record, my_tasks, get_meeting_note (reading); create_page, append_to_page, update_page, move_page, trash_page, set_task, create_record, update_record, update_database_properties, trash_record, save_collection, delete_collection, create_meeting_note (writing; nothing is deleted permanently – trash_page and trash_record move to the trash); and the workflow tools.", body: { content: "application/json", schema: ref("McpRequest"), required: true }, ok: { schema: ref("McpResponse"), description: "The JSON-RPC answer (202 without a body for notifications)" }, errors: [400, 401, 403, 413, 429] } },
+  { path: "/api/mcp", method: "post", op: { id: "mcp", tag: "MCP", summary: "MCP server (Streamable HTTP, JSON answers)", description: "For AI assistants. Only API tokens sign in; read tokens get the reading tools, write tokens all. 120 calls per person and minute, then 429 with `Retry-After`. Tools: list_workspaces, list_pages, search, list_collections, run_collection, read_page, query_database, get_record, my_tasks, get_meeting_note (reading); create_page, append_to_page, update_page, move_page, trash_page, set_task, create_record, update_record, update_database_properties, trash_record, add_comment, save_collection, delete_collection, create_meeting_note (writing; nothing is deleted permanently – trash_page and trash_record move to the trash); the workflow tools; and the agent tools list_agents, get_agent_run (reading), ask_agent (asks an agent as the token's person and waits up to 60 seconds for its answer; needs the token permission “AI and transcription”; with a read token the agent only reads) and save_agent (writing; always saved as a draft – only a person in the browser activates an agent). Prompts: the built-in ones, the skills you may use, and one per active agent with “Over MCP” on that you may use, named after its handle.", body: { content: "application/json", schema: ref("McpRequest"), required: true }, ok: { schema: ref("McpResponse"), description: "The JSON-RPC answer (202 without a body for notifications)" }, errors: [400, 401, 403, 413, 429] } },
 ];
 
 // Route handlers under app/api that the specification leaves out on purpose:

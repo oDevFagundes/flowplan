@@ -513,7 +513,7 @@ export type Page = {
   icon: string;
   cover: string;
   cover_position?: number;
-  kind: "document" | "database" | "whiteboard" | "journal" | "dashboard" | "notebook" | "workflow";
+  kind: "document" | "database" | "whiteboard" | "journal" | "dashboard" | "notebook" | "workflow" | "agent";
   position: number;
   deleted_at: string | null;
   created_by: string;
@@ -1944,18 +1944,18 @@ export type CommandProfileSettingsLevelResult = {
   };
 };
 
-/** Features the caller switches off for a calmer interface. For the caller, on all devices: `hidden` lists the features (flashcards, whiteboards, notebooks, journal, dashboards, workflows, drawio, ai, views, forms, meetings, skills, testplans) whose entry points the interface leaves out – the kinds of page in "New page", entries of the "/" menu and the formatting toolbar, quick search commands, sidebar places, home widgets and view types. Only the interface: pages, records and views of a hidden kind stay visible and usable, and nothing about permissions or this API changes. null goes back to the instance's default (what new accounts start with, set by the administration). The bootstrap's `modules` carries the hidden features that apply, whether they are the caller's own choice and the instance's default, and `off` (only when there are any): features the administration switched off for the whole instance – hidden whatever the choice and refused by the server (403) in commands, routes and MCP tools. */
+/** Features the caller switches off for a calmer interface. For the caller, on all devices: `hidden` lists the features (flashcards, whiteboards, notebooks, journal, dashboards, workflows, drawio, ai, views, forms, meetings, skills, testplans, agents) whose entry points the interface leaves out – the kinds of page in "New page", entries of the "/" menu and the formatting toolbar, quick search commands, sidebar places, home widgets and view types. Only the interface: pages, records and views of a hidden kind stay visible and usable, and nothing about permissions or this API changes. null goes back to the instance's default (what new accounts start with, set by the administration). The bootstrap's `modules` carries the hidden features that apply, whether they are the caller's own choice and the instance's default, and `off` (only when there are any): features the administration switched off for the whole instance – hidden whatever the choice and refused by the server (403) in commands, routes and MCP tools. */
 export type CommandProfileModules = {
   action: "profile.modules";
-  hidden: ("flashcards" | "whiteboards" | "notebooks" | "journal" | "dashboards" | "workflows" | "drawio" | "ai" | "views" | "forms" | "meetings" | "skills" | "testplans")[] | null;
+  hidden: ("flashcards" | "whiteboards" | "notebooks" | "journal" | "dashboards" | "workflows" | "drawio" | "ai" | "views" | "forms" | "meetings" | "skills" | "testplans" | "agents")[] | null;
 };
 
 export type CommandProfileModulesResult = {
   modules: {
-    hidden: ("flashcards" | "whiteboards" | "notebooks" | "journal" | "dashboards" | "workflows" | "drawio" | "ai" | "views" | "forms" | "meetings" | "skills" | "testplans")[];
+    hidden: ("flashcards" | "whiteboards" | "notebooks" | "journal" | "dashboards" | "workflows" | "drawio" | "ai" | "views" | "forms" | "meetings" | "skills" | "testplans" | "agents")[];
     own: boolean;
-    standard: ("flashcards" | "whiteboards" | "notebooks" | "journal" | "dashboards" | "workflows" | "drawio" | "ai" | "views" | "forms" | "meetings" | "skills" | "testplans")[];
-    off?: ("flashcards" | "whiteboards" | "notebooks" | "journal" | "dashboards" | "workflows" | "drawio" | "ai" | "views" | "forms" | "meetings" | "skills" | "testplans")[];
+    standard: ("flashcards" | "whiteboards" | "notebooks" | "journal" | "dashboards" | "workflows" | "drawio" | "ai" | "views" | "forms" | "meetings" | "skills" | "testplans" | "agents")[];
+    off?: ("flashcards" | "whiteboards" | "notebooks" | "journal" | "dashboards" | "workflows" | "drawio" | "ai" | "views" | "forms" | "meetings" | "skills" | "testplans" | "agents")[];
   };
 };
 
@@ -2087,7 +2087,7 @@ export type CommandPageCreate = {
   /** Required unless `templateId` or `starterTemplate` is given: from a template the given title wins, without one the page takes the template's name */
   title?: string;
   /** Default: document */
-  kind?: "document" | "database" | "whiteboard" | "journal" | "dashboard" | "notebook" | "workflow";
+  kind?: "document" | "database" | "whiteboard" | "journal" | "dashboard" | "notebook" | "workflow" | "agent";
   /** Parent page in the same space */
   parentId?: string;
   /** A record of the parent database (`parentId`): the page goes below that record and inherits its access. Needs edit rights on the record */
@@ -3426,6 +3426,155 @@ export type CommandSkillRestoreResult = {
   status: "draft" | "active";
 };
 
+/** Create an agent page. A page of kind `agent` in a space, with the same checks as `page.create` (editors of the space). It starts as a draft owned by its creator: a handle made from the title (see `agent.update`), the whole space as context, the runtime's default model, read tools Allowed, change tools Ask first, run tools Off, only chat as its trigger. A title whose handle is taken or reserved is refused with 409, one whose handle would have fewer than 2 characters with 400. Without a title the agent is named "Neuer Agent" ("New agent"); when that handle is taken, name and handle get the next free number ("New agent 2", `new-agent-2`). 403 while the agents module is off. */
+export type CommandAgentCreate = {
+  action: "agent.create";
+  workspaceId: string;
+  spaceId: string;
+  parentId?: string;
+  title?: string;
+};
+
+export type CommandAgentCreateResult = {
+  id: string;
+};
+
+/** Change an agent's setup. Editors of the agent page. Every save keeps a version. The mention handle is always made from `name` (the page title) and is not an input (a `handle` sent is ignored): lowercase, ä/ö/ü/ß as ae/oe/ue/ss, other accents dropped, every other character outside a–z and 0–9 a hyphen, at most 40 characters. A new name whose handle is taken by another agent of the workspace or reserved for one is refused with 409, one whose handle would have fewer than 2 characters with 400. Renaming the page (`page.update` with `title`, MCP `update_page`) changes the handle the same way and keeps the agent's status. When the handle of an active or paused agent changes, the old one stays reserved for this agent for 90 days. `context` stays inside the agent's workspace. Read groups (`read`, `tests`) are only `off` or `allowed`. With an API token the agent is always saved as a draft, so an AI client cannot put instructions in front of other people; a person activates it in the browser. */
+export type CommandAgentUpdate = {
+  action: "agent.update";
+  pageId: string;
+  /** The page title; the handle is made from it */
+  name?: string;
+  description?: string;
+  /** Markdown */
+  instructions?: string;
+  context?: {
+    mode: "space" | "pages" | "spaces";
+    pageIds?: string[];
+    spaceIds?: string[];
+  };
+  /** A model of the runtime's GET /models; null: its default */
+  model?: string | null;
+  stepLimit?: 5 | 10 | 25;
+  tools?: Record<string, "off" | "ask" | "allowed">;
+  triggers?: {
+    chat?: boolean;
+    mention?: boolean;
+    workflow?: boolean;
+    mcp?: boolean;
+  };
+  access?: {
+    mode: "readers" | "editors" | "selected";
+    keys?: string[];
+  };
+  /** Refused with 409 when the agent has a newer version */
+  baseVersion?: number;
+};
+
+export type CommandAgentUpdateResult = {
+  pageId: string;
+  version: number;
+  status: "draft" | "active" | "paused";
+  handle: string;
+};
+
+/** Activate an agent. Editors of the agent page, signed in in the browser; refused for API tokens. */
+export type CommandAgentActivate = {
+  action: "agent.activate";
+  pageId: string;
+};
+
+export type CommandAgentActivateResult = {
+  pageId: string;
+  version: number;
+  status: "draft" | "active" | "paused";
+  handle: string;
+};
+
+/** Pause an agent. Editors of the agent page. A paused agent answers only its editors and runs on no trigger. */
+export type CommandAgentPause = {
+  action: "agent.pause";
+  pageId: string;
+};
+
+export type CommandAgentPauseResult = {
+  pageId: string;
+  version: number;
+  status: "draft" | "active" | "paused";
+  handle: string;
+};
+
+/** Restore an earlier version of an agent's setup. Saved as a new version; its context is checked again. Restoring never activates an agent; with an API token it is saved as a draft. */
+export type CommandAgentRestoreVersion = {
+  action: "agent.restoreVersion";
+  pageId: string;
+  version: number;
+};
+
+export type CommandAgentRestoreVersionResult = {
+  pageId: string;
+  version: number;
+  status: "draft" | "active" | "paused";
+  handle: string;
+};
+
+/** Apply a change an agent suggested. The person the run worked for (for scheduled and workflow runs: an editor of the agent). The tool runs again with its stored arguments as that person, with rights and the target checked again; a record changed since the suggestion is refused with 409. */
+export type CommandAgentSuggestionApply = {
+  action: "agent.suggestion.apply";
+  suggestionId: string;
+};
+
+export type CommandAgentSuggestionApplyResult = {
+  ok: boolean;
+  state: "applied";
+  result: unknown;
+};
+
+/** Discard a change an agent suggested. Who may apply it may discard it. Nothing changes. */
+export type CommandAgentSuggestionDiscard = {
+  action: "agent.suggestion.discard";
+  suggestionId: string;
+};
+
+export type CommandAgentSuggestionDiscardResult = {
+  ok: boolean;
+  state: "discarded";
+};
+
+/** Undo a change an agent made with an Allowed tool. Created pages and records go to the trash, a comment is removed, changed pages and records get their previous version. */
+export type CommandAgentUndo = {
+  action: "agent.undo";
+  runId: string;
+  /** The step of the run */
+  n: number;
+};
+
+export type CommandAgentUndoResult = {
+  ok: boolean;
+};
+
+/** Send an edited text comment to the agents it mentions again. After `thread.edit` answered with `resend`, the author confirms which agents get the edited message: one new run per agent replies in the thread, earlier replies stay. `version` is the message's current version; a message changed since is refused with 409. At most 3 agents run; each outcome says whether it was queued or why not. */
+export type CommandAgentMentionResend = {
+  action: "agent.mention.resend";
+  pageId: string;
+  rowId?: string;
+  threadId: string;
+  messageId: string;
+  version: number;
+  agentIds: string[];
+};
+
+export type CommandAgentMentionResendResult = {
+  ok: boolean;
+  agents: {
+    pageId: string;
+    name: string;
+    handle: string;
+    queued: boolean;
+    reason?: string;
+  }[];
+};
+
 /** Create or change an inbound e-mail address. Workspace owners only. Mail to the address becomes a page below `pageId` (a document) or a record in it (a database). Only the listed senders (addresses or domains) get in. Without `id` a new address with a fresh token is created (at most 50 per workspace). `secret` sets a signing key for the HMAC check of the webhook ("" removes it). */
 export type CommandInboundSave = {
   action: "inbound.save";
@@ -3851,10 +4000,10 @@ export type CommandHomeSaveResult = {
 };
 
 /** One action of the interface, as sent by POST /api/command. */
-export type Command = CommandStudySettings | CommandStudyQueue | CommandStudyReview | CommandStudyReviews | CommandStudyReminder | CommandStudyUndo | CommandStudyPrefs | CommandStudyHistory | CommandStudyParams | CommandStudyOptimize | CommandStudyDue | CommandStudyStats | CommandWorkspaceCreate | CommandWorkspaceTheme | CommandWorkspaceLinkRules | CommandWorkspacePrintPresets | CommandProfilePrint | CommandProfilePlainLook | CommandProfileTextMenu | CommandProfilePageIcon | CommandProfileExternalLinkIcon | CommandProfileQuoteShortcut | CommandProfileFormattingToolbar | CommandProfileToolbarLayout | CommandProfileMotion | CommandProfileFullWidthPages | CommandProfileCommentMargin | CommandProfileWhiteboardCanvas | CommandProfileNotificationSound | CommandProfileStartScreen | CommandProfileUpdateNotes | CommandProfileSettingsLevel | CommandProfileModules | CommandProfileHtmlScripts | CommandProfileHtmlScriptsClear | CommandReleaseNotesList | CommandSpaceCreate | CommandSpaceUpdate | CommandSpaceReorder | CommandPageCreate | CommandBlockIds | CommandPageUpdate | CommandE2eeAppend | CommandPageOwner | CommandPageReview | CommandPageAliases | CommandPageProperties | CommandPagesTag | CommandTagSave | CommandCollectionCreate | CommandCollectionUpdate | CommandPropertySave | CommandTagScope | CommandPropertyScope | CommandMetaUsage | CommandPageMoveCheck | CommandTemplateCopy | CommandTemplateDependencies | CommandRowRepeat | CommandDatabaseSettings | CommandPageMove | CommandPageDelete | CommandPageRestore | CommandPagePurge | CommandFileDelete | CommandFilesDeleteUnused | CommandFileRestore | CommandFilePurge | CommandTemplatePurge | CommandTrashEmpty | CommandPageDuplicate | CommandPageFollow | CommandPageCollapseProperties | CommandDatabaseCollapseRecordProperties | CommandJournalCompletedMine | CommandSidebarState | CommandTaskAdd | CommandTasksSeen | CommandFavorite | CommandDatabaseUpdate | CommandRowCreate | CommandRowUpdate | CommandRowDelete | CommandWhiteboardToRecords | CommandPageTasksToDatabase | CommandPageTasksToDatabaseUndo | CommandRowsImport | CommandCommentCreate | CommandCommentResolve | CommandMemberInvite | CommandInviteLinkCreate | CommandInviteLinkRevoke | CommandCalendarFeed | CommandCalendarFeedRevoke | CommandDashboardSave | CommandNotebookSheetAdd | CommandWebhookDelete | CommandTestrunStart | CommandTestrunRecord | CommandSkillSave | CommandSkillDelete | CommandSkillRestore | CommandInboundSave | CommandInboundRotate | CommandInboundDelete | CommandIssueSyncConnect | CommandIssueSyncDisconnect | CommandIssueSyncMap | CommandIssueSyncUnmap | CommandCalendarSyncMap | CommandCalendarSyncUnmap | CommandCalendarSyncDisconnect | CommandMeetingNote | CommandNotificationWeekly | CommandShortcutsSave | CommandHomeSave | CommandOther;
+export type Command = CommandStudySettings | CommandStudyQueue | CommandStudyReview | CommandStudyReviews | CommandStudyReminder | CommandStudyUndo | CommandStudyPrefs | CommandStudyHistory | CommandStudyParams | CommandStudyOptimize | CommandStudyDue | CommandStudyStats | CommandWorkspaceCreate | CommandWorkspaceTheme | CommandWorkspaceLinkRules | CommandWorkspacePrintPresets | CommandProfilePrint | CommandProfilePlainLook | CommandProfileTextMenu | CommandProfilePageIcon | CommandProfileExternalLinkIcon | CommandProfileQuoteShortcut | CommandProfileFormattingToolbar | CommandProfileToolbarLayout | CommandProfileMotion | CommandProfileFullWidthPages | CommandProfileCommentMargin | CommandProfileWhiteboardCanvas | CommandProfileNotificationSound | CommandProfileStartScreen | CommandProfileUpdateNotes | CommandProfileSettingsLevel | CommandProfileModules | CommandProfileHtmlScripts | CommandProfileHtmlScriptsClear | CommandReleaseNotesList | CommandSpaceCreate | CommandSpaceUpdate | CommandSpaceReorder | CommandPageCreate | CommandBlockIds | CommandPageUpdate | CommandE2eeAppend | CommandPageOwner | CommandPageReview | CommandPageAliases | CommandPageProperties | CommandPagesTag | CommandTagSave | CommandCollectionCreate | CommandCollectionUpdate | CommandPropertySave | CommandTagScope | CommandPropertyScope | CommandMetaUsage | CommandPageMoveCheck | CommandTemplateCopy | CommandTemplateDependencies | CommandRowRepeat | CommandDatabaseSettings | CommandPageMove | CommandPageDelete | CommandPageRestore | CommandPagePurge | CommandFileDelete | CommandFilesDeleteUnused | CommandFileRestore | CommandFilePurge | CommandTemplatePurge | CommandTrashEmpty | CommandPageDuplicate | CommandPageFollow | CommandPageCollapseProperties | CommandDatabaseCollapseRecordProperties | CommandJournalCompletedMine | CommandSidebarState | CommandTaskAdd | CommandTasksSeen | CommandFavorite | CommandDatabaseUpdate | CommandRowCreate | CommandRowUpdate | CommandRowDelete | CommandWhiteboardToRecords | CommandPageTasksToDatabase | CommandPageTasksToDatabaseUndo | CommandRowsImport | CommandCommentCreate | CommandCommentResolve | CommandMemberInvite | CommandInviteLinkCreate | CommandInviteLinkRevoke | CommandCalendarFeed | CommandCalendarFeedRevoke | CommandDashboardSave | CommandNotebookSheetAdd | CommandWebhookDelete | CommandTestrunStart | CommandTestrunRecord | CommandSkillSave | CommandSkillDelete | CommandSkillRestore | CommandAgentCreate | CommandAgentUpdate | CommandAgentActivate | CommandAgentPause | CommandAgentRestoreVersion | CommandAgentSuggestionApply | CommandAgentSuggestionDiscard | CommandAgentUndo | CommandAgentMentionResend | CommandInboundSave | CommandInboundRotate | CommandInboundDelete | CommandIssueSyncConnect | CommandIssueSyncDisconnect | CommandIssueSyncMap | CommandIssueSyncUnmap | CommandCalendarSyncMap | CommandCalendarSyncUnmap | CommandCalendarSyncDisconnect | CommandMeetingNote | CommandNotificationWeekly | CommandShortcutsSave | CommandHomeSave | CommandOther;
 
 /** The result of a command action, by the action sent. */
-export type CommandResultOf<A extends Command> = A extends { action: "study.settings" } ? CommandStudySettingsResult : A extends { action: "study.queue" } ? CommandStudyQueueResult : A extends { action: "study.review" } ? CommandStudyReviewResult : A extends { action: "study.reviews" } ? CommandStudyReviewsResult : A extends { action: "study.reminder" } ? CommandStudyReminderResult : A extends { action: "study.undo" } ? CommandStudyUndoResult : A extends { action: "study.prefs" } ? CommandStudyPrefsResult : A extends { action: "study.history" } ? CommandStudyHistoryResult : A extends { action: "study.params" } ? CommandStudyParamsResult : A extends { action: "study.optimize" } ? CommandStudyOptimizeResult : A extends { action: "study.due" } ? CommandStudyDueResult : A extends { action: "study.stats" } ? CommandStudyStatsResult : A extends { action: "workspace.create" } ? CommandWorkspaceCreateResult : A extends { action: "workspace.theme" } ? CommandWorkspaceThemeResult : A extends { action: "workspace.linkRules" } ? CommandWorkspaceLinkRulesResult : A extends { action: "workspace.printPresets" } ? CommandWorkspacePrintPresetsResult : A extends { action: "profile.print" } ? CommandProfilePrintResult : A extends { action: "profile.plainLook" } ? CommandProfilePlainLookResult : A extends { action: "profile.textMenu" } ? CommandProfileTextMenuResult : A extends { action: "profile.pageIcon" } ? CommandProfilePageIconResult : A extends { action: "profile.externalLinkIcon" } ? CommandProfileExternalLinkIconResult : A extends { action: "profile.quoteShortcut" } ? CommandProfileQuoteShortcutResult : A extends { action: "profile.formattingToolbar" } ? CommandProfileFormattingToolbarResult : A extends { action: "profile.toolbarLayout" } ? CommandProfileToolbarLayoutResult : A extends { action: "profile.motion" } ? CommandProfileMotionResult : A extends { action: "profile.fullWidthPages" } ? CommandProfileFullWidthPagesResult : A extends { action: "profile.commentMargin" } ? CommandProfileCommentMarginResult : A extends { action: "profile.whiteboardCanvas" } ? CommandProfileWhiteboardCanvasResult : A extends { action: "profile.notificationSound" } ? CommandProfileNotificationSoundResult : A extends { action: "profile.startScreen" } ? CommandProfileStartScreenResult : A extends { action: "profile.updateNotes" } ? CommandProfileUpdateNotesResult : A extends { action: "profile.settingsLevel" } ? CommandProfileSettingsLevelResult : A extends { action: "profile.modules" } ? CommandProfileModulesResult : A extends { action: "profile.htmlScripts" } ? CommandProfileHtmlScriptsResult : A extends { action: "profile.htmlScriptsClear" } ? CommandProfileHtmlScriptsClearResult : A extends { action: "releaseNotes.list" } ? CommandReleaseNotesListResult : A extends { action: "space.create" } ? CommandSpaceCreateResult : A extends { action: "space.update" } ? CommandSpaceUpdateResult : A extends { action: "space.reorder" } ? CommandSpaceReorderResult : A extends { action: "page.create" } ? CommandPageCreateResult : A extends { action: "block.ids" } ? CommandBlockIdsResult : A extends { action: "page.update" } ? CommandPageUpdateResult : A extends { action: "e2ee.append" } ? CommandE2eeAppendResult : A extends { action: "page.owner" } ? CommandPageOwnerResult : A extends { action: "page.review" } ? CommandPageReviewResult : A extends { action: "page.aliases" } ? CommandPageAliasesResult : A extends { action: "page.properties" } ? CommandPagePropertiesResult : A extends { action: "pages.tag" } ? CommandPagesTagResult : A extends { action: "tag.save" } ? CommandTagSaveResult : A extends { action: "collection.create" } ? CommandCollectionCreateResult : A extends { action: "collection.update" } ? CommandCollectionUpdateResult : A extends { action: "property.save" } ? CommandPropertySaveResult : A extends { action: "tag.scope" } ? CommandTagScopeResult : A extends { action: "property.scope" } ? CommandPropertyScopeResult : A extends { action: "meta.usage" } ? CommandMetaUsageResult : A extends { action: "page.moveCheck" } ? CommandPageMoveCheckResult : A extends { action: "template.copy" } ? CommandTemplateCopyResult : A extends { action: "template.dependencies" } ? CommandTemplateDependenciesResult : A extends { action: "row.repeat" } ? CommandRowRepeatResult : A extends { action: "page.move" } ? CommandPageMoveResult : A extends { action: "page.delete" } ? CommandPageDeleteResult : A extends { action: "page.restore" } ? CommandPageRestoreResult : A extends { action: "page.purge" } ? CommandPagePurgeResult : A extends { action: "file.delete" } ? CommandFileDeleteResult : A extends { action: "files.deleteUnused" } ? CommandFilesDeleteUnusedResult : A extends { action: "file.restore" } ? CommandFileRestoreResult : A extends { action: "file.purge" } ? CommandFilePurgeResult : A extends { action: "template.purge" } ? CommandTemplatePurgeResult : A extends { action: "trash.empty" } ? CommandTrashEmptyResult : A extends { action: "page.follow" } ? CommandPageFollowResult : A extends { action: "page.collapseProperties" } ? CommandPageCollapsePropertiesResult : A extends { action: "database.collapseRecordProperties" } ? CommandDatabaseCollapseRecordPropertiesResult : A extends { action: "journal.completedMine" } ? CommandJournalCompletedMineResult : A extends { action: "sidebar.state" } ? CommandSidebarStateResult : A extends { action: "task.add" } ? CommandTaskAddResult : A extends { action: "tasks.seen" } ? CommandTasksSeenResult : A extends { action: "favorite" } ? CommandFavoriteResult : A extends { action: "database.update" } ? CommandDatabaseUpdateResult : A extends { action: "row.create" } ? CommandRowCreateResult : A extends { action: "row.update" } ? CommandRowUpdateResult : A extends { action: "row.delete" } ? CommandRowDeleteResult : A extends { action: "whiteboard.toRecords" } ? CommandWhiteboardToRecordsResult : A extends { action: "page.tasksToDatabase" } ? CommandPageTasksToDatabaseResult : A extends { action: "page.tasksToDatabase.undo" } ? CommandPageTasksToDatabaseUndoResult : A extends { action: "rows.import" } ? CommandRowsImportResult : A extends { action: "comment.create" } ? CommandCommentCreateResult : A extends { action: "comment.resolve" } ? CommandCommentResolveResult : A extends { action: "inviteLink.create" } ? CommandInviteLinkCreateResult : A extends { action: "inviteLink.revoke" } ? CommandInviteLinkRevokeResult : A extends { action: "calendar.feed.revoke" } ? CommandCalendarFeedRevokeResult : A extends { action: "dashboard.save" } ? CommandDashboardSaveResult : A extends { action: "notebook.sheet.add" } ? CommandNotebookSheetAddResult : A extends { action: "webhook.delete" } ? CommandWebhookDeleteResult : A extends { action: "testrun.start" } ? CommandTestrunStartResult : A extends { action: "skill.save" } ? CommandSkillSaveResult : A extends { action: "skill.delete" } ? CommandSkillDeleteResult : A extends { action: "skill.restore" } ? CommandSkillRestoreResult : A extends { action: "inbound.save" } ? CommandInboundSaveResult : A extends { action: "inbound.rotate" } ? CommandInboundRotateResult : A extends { action: "inbound.delete" } ? CommandInboundDeleteResult : A extends { action: "issueSync.connect" } ? CommandIssueSyncConnectResult : A extends { action: "issueSync.disconnect" } ? CommandIssueSyncDisconnectResult : A extends { action: "issueSync.map" } ? CommandIssueSyncMapResult : A extends { action: "issueSync.unmap" } ? CommandIssueSyncUnmapResult : A extends { action: "calendarSync.map" } ? CommandCalendarSyncMapResult : A extends { action: "calendarSync.unmap" } ? CommandCalendarSyncUnmapResult : A extends { action: "calendarSync.disconnect" } ? CommandCalendarSyncDisconnectResult : A extends { action: "meeting.note" } ? CommandMeetingNoteResult : A extends { action: "notification.weekly" } ? CommandNotificationWeeklyResult : A extends { action: "shortcuts.save" } ? CommandShortcutsSaveResult : A extends { action: "home.save" } ? CommandHomeSaveResult : CommandResult;
+export type CommandResultOf<A extends Command> = A extends { action: "study.settings" } ? CommandStudySettingsResult : A extends { action: "study.queue" } ? CommandStudyQueueResult : A extends { action: "study.review" } ? CommandStudyReviewResult : A extends { action: "study.reviews" } ? CommandStudyReviewsResult : A extends { action: "study.reminder" } ? CommandStudyReminderResult : A extends { action: "study.undo" } ? CommandStudyUndoResult : A extends { action: "study.prefs" } ? CommandStudyPrefsResult : A extends { action: "study.history" } ? CommandStudyHistoryResult : A extends { action: "study.params" } ? CommandStudyParamsResult : A extends { action: "study.optimize" } ? CommandStudyOptimizeResult : A extends { action: "study.due" } ? CommandStudyDueResult : A extends { action: "study.stats" } ? CommandStudyStatsResult : A extends { action: "workspace.create" } ? CommandWorkspaceCreateResult : A extends { action: "workspace.theme" } ? CommandWorkspaceThemeResult : A extends { action: "workspace.linkRules" } ? CommandWorkspaceLinkRulesResult : A extends { action: "workspace.printPresets" } ? CommandWorkspacePrintPresetsResult : A extends { action: "profile.print" } ? CommandProfilePrintResult : A extends { action: "profile.plainLook" } ? CommandProfilePlainLookResult : A extends { action: "profile.textMenu" } ? CommandProfileTextMenuResult : A extends { action: "profile.pageIcon" } ? CommandProfilePageIconResult : A extends { action: "profile.externalLinkIcon" } ? CommandProfileExternalLinkIconResult : A extends { action: "profile.quoteShortcut" } ? CommandProfileQuoteShortcutResult : A extends { action: "profile.formattingToolbar" } ? CommandProfileFormattingToolbarResult : A extends { action: "profile.toolbarLayout" } ? CommandProfileToolbarLayoutResult : A extends { action: "profile.motion" } ? CommandProfileMotionResult : A extends { action: "profile.fullWidthPages" } ? CommandProfileFullWidthPagesResult : A extends { action: "profile.commentMargin" } ? CommandProfileCommentMarginResult : A extends { action: "profile.whiteboardCanvas" } ? CommandProfileWhiteboardCanvasResult : A extends { action: "profile.notificationSound" } ? CommandProfileNotificationSoundResult : A extends { action: "profile.startScreen" } ? CommandProfileStartScreenResult : A extends { action: "profile.updateNotes" } ? CommandProfileUpdateNotesResult : A extends { action: "profile.settingsLevel" } ? CommandProfileSettingsLevelResult : A extends { action: "profile.modules" } ? CommandProfileModulesResult : A extends { action: "profile.htmlScripts" } ? CommandProfileHtmlScriptsResult : A extends { action: "profile.htmlScriptsClear" } ? CommandProfileHtmlScriptsClearResult : A extends { action: "releaseNotes.list" } ? CommandReleaseNotesListResult : A extends { action: "space.create" } ? CommandSpaceCreateResult : A extends { action: "space.update" } ? CommandSpaceUpdateResult : A extends { action: "space.reorder" } ? CommandSpaceReorderResult : A extends { action: "page.create" } ? CommandPageCreateResult : A extends { action: "block.ids" } ? CommandBlockIdsResult : A extends { action: "page.update" } ? CommandPageUpdateResult : A extends { action: "e2ee.append" } ? CommandE2eeAppendResult : A extends { action: "page.owner" } ? CommandPageOwnerResult : A extends { action: "page.review" } ? CommandPageReviewResult : A extends { action: "page.aliases" } ? CommandPageAliasesResult : A extends { action: "page.properties" } ? CommandPagePropertiesResult : A extends { action: "pages.tag" } ? CommandPagesTagResult : A extends { action: "tag.save" } ? CommandTagSaveResult : A extends { action: "collection.create" } ? CommandCollectionCreateResult : A extends { action: "collection.update" } ? CommandCollectionUpdateResult : A extends { action: "property.save" } ? CommandPropertySaveResult : A extends { action: "tag.scope" } ? CommandTagScopeResult : A extends { action: "property.scope" } ? CommandPropertyScopeResult : A extends { action: "meta.usage" } ? CommandMetaUsageResult : A extends { action: "page.moveCheck" } ? CommandPageMoveCheckResult : A extends { action: "template.copy" } ? CommandTemplateCopyResult : A extends { action: "template.dependencies" } ? CommandTemplateDependenciesResult : A extends { action: "row.repeat" } ? CommandRowRepeatResult : A extends { action: "page.move" } ? CommandPageMoveResult : A extends { action: "page.delete" } ? CommandPageDeleteResult : A extends { action: "page.restore" } ? CommandPageRestoreResult : A extends { action: "page.purge" } ? CommandPagePurgeResult : A extends { action: "file.delete" } ? CommandFileDeleteResult : A extends { action: "files.deleteUnused" } ? CommandFilesDeleteUnusedResult : A extends { action: "file.restore" } ? CommandFileRestoreResult : A extends { action: "file.purge" } ? CommandFilePurgeResult : A extends { action: "template.purge" } ? CommandTemplatePurgeResult : A extends { action: "trash.empty" } ? CommandTrashEmptyResult : A extends { action: "page.follow" } ? CommandPageFollowResult : A extends { action: "page.collapseProperties" } ? CommandPageCollapsePropertiesResult : A extends { action: "database.collapseRecordProperties" } ? CommandDatabaseCollapseRecordPropertiesResult : A extends { action: "journal.completedMine" } ? CommandJournalCompletedMineResult : A extends { action: "sidebar.state" } ? CommandSidebarStateResult : A extends { action: "task.add" } ? CommandTaskAddResult : A extends { action: "tasks.seen" } ? CommandTasksSeenResult : A extends { action: "favorite" } ? CommandFavoriteResult : A extends { action: "database.update" } ? CommandDatabaseUpdateResult : A extends { action: "row.create" } ? CommandRowCreateResult : A extends { action: "row.update" } ? CommandRowUpdateResult : A extends { action: "row.delete" } ? CommandRowDeleteResult : A extends { action: "whiteboard.toRecords" } ? CommandWhiteboardToRecordsResult : A extends { action: "page.tasksToDatabase" } ? CommandPageTasksToDatabaseResult : A extends { action: "page.tasksToDatabase.undo" } ? CommandPageTasksToDatabaseUndoResult : A extends { action: "rows.import" } ? CommandRowsImportResult : A extends { action: "comment.create" } ? CommandCommentCreateResult : A extends { action: "comment.resolve" } ? CommandCommentResolveResult : A extends { action: "inviteLink.create" } ? CommandInviteLinkCreateResult : A extends { action: "inviteLink.revoke" } ? CommandInviteLinkRevokeResult : A extends { action: "calendar.feed.revoke" } ? CommandCalendarFeedRevokeResult : A extends { action: "dashboard.save" } ? CommandDashboardSaveResult : A extends { action: "notebook.sheet.add" } ? CommandNotebookSheetAddResult : A extends { action: "webhook.delete" } ? CommandWebhookDeleteResult : A extends { action: "testrun.start" } ? CommandTestrunStartResult : A extends { action: "skill.save" } ? CommandSkillSaveResult : A extends { action: "skill.delete" } ? CommandSkillDeleteResult : A extends { action: "skill.restore" } ? CommandSkillRestoreResult : A extends { action: "agent.create" } ? CommandAgentCreateResult : A extends { action: "agent.update" } ? CommandAgentUpdateResult : A extends { action: "agent.activate" } ? CommandAgentActivateResult : A extends { action: "agent.pause" } ? CommandAgentPauseResult : A extends { action: "agent.restoreVersion" } ? CommandAgentRestoreVersionResult : A extends { action: "agent.suggestion.apply" } ? CommandAgentSuggestionApplyResult : A extends { action: "agent.suggestion.discard" } ? CommandAgentSuggestionDiscardResult : A extends { action: "agent.undo" } ? CommandAgentUndoResult : A extends { action: "agent.mention.resend" } ? CommandAgentMentionResendResult : A extends { action: "inbound.save" } ? CommandInboundSaveResult : A extends { action: "inbound.rotate" } ? CommandInboundRotateResult : A extends { action: "inbound.delete" } ? CommandInboundDeleteResult : A extends { action: "issueSync.connect" } ? CommandIssueSyncConnectResult : A extends { action: "issueSync.disconnect" } ? CommandIssueSyncDisconnectResult : A extends { action: "issueSync.map" } ? CommandIssueSyncMapResult : A extends { action: "issueSync.unmap" } ? CommandIssueSyncUnmapResult : A extends { action: "calendarSync.map" } ? CommandCalendarSyncMapResult : A extends { action: "calendarSync.unmap" } ? CommandCalendarSyncUnmapResult : A extends { action: "calendarSync.disconnect" } ? CommandCalendarSyncDisconnectResult : A extends { action: "meeting.note" } ? CommandMeetingNoteResult : A extends { action: "notification.weekly" } ? CommandNotificationWeeklyResult : A extends { action: "shortcuts.save" } ? CommandShortcutsSaveResult : A extends { action: "home.save" } ? CommandHomeSaveResult : CommandResult;
 
 // ---- Client ----
 
@@ -5260,6 +5409,112 @@ export class FlowplanClient {
     return this.json<WebhookCreated>("POST", `/api/webhooks`, { json: body, idempotent: true }, options);
   }
 
+  /** Agents to ask about a page — The agents the Ask AI panel offers on an open page: active, the caller may use them, their chat is on and their context includes the page (openspec add-agents). `workspaceHasAgents`: whether the page's workspace has any such agent the caller may use at all, also when none works on this page (the panel then explains why the list is empty). Empty and false while the agents module or the AI is off. (GET /api/agents) */
+  async askAgents(query: { page: string }, options?: RequestOptions): Promise<{
+    agents: {
+      id?: string;
+      name?: string;
+      handle?: string;
+      description?: string;
+      icon?: string;
+    }[];
+    workspaceHasAgents: boolean;
+  }> {
+    return this.json<{
+    agents: {
+      id?: string;
+      name?: string;
+      handle?: string;
+      description?: string;
+      icon?: string;
+    }[];
+    workspaceHasAgents: boolean;
+  }>("GET", `/api/agents`, { query }, options);
+  }
+
+  /** Send a message to an agent — People who may use the agent (agent pages, openspec add-agents). Checks the agents module, the AI switches, the AI quota, 60 messages per person and agent per hour and one running answer per conversation (429 with `Retry-After`), then starts the run on personal-agents (503 when it is unavailable; nothing is recorded then). Answers with Server-Sent Events: `run` (runId, conversationId), then `step`, `text`, `suggestion`, and `done` or `error`. The run goes on when the connection drops; reattach with GET …/runs/{runId}/events. (POST /api/agents/{pageId}/chat) */
+  async agentChat(pageId: string, body: {
+    message: string;
+    conversationId?: string;
+    /** From the Ask AI panel: the run is recorded with the trigger `ask`. */
+    via?: "ask";
+    /** With `via: ask`: the page open beside the panel; it must lie inside the agent's context. */
+    openPageId?: string;
+  }, options?: RequestOptions): Promise<Response> {
+    return this.request("POST", `/api/agents/${encodeURIComponent(pageId)}/chat`, { json: body }, options);
+  }
+
+  /** Follow an agent run again — The person the run worked for, or an editor of the agent. With `Last-Event-ID` (or `after`) the events after that one; a run that ended answers with its stored answer and its end. (GET /api/agents/{pageId}/runs/{runId}/events) */
+  async agentRunEvents(pageId: string, runId: string, query?: { after?: number }, options?: RequestOptions): Promise<Response> {
+    return this.request("GET", `/api/agents/${encodeURIComponent(pageId)}/runs/${encodeURIComponent(runId)}/events`, { query }, options);
+  }
+
+  /** Your conversations with an agent — People who may read the agent page; only their own conversations, newest first (at most 50). (GET /api/agents/{pageId}/conversations) */
+  async agentConversations(pageId: string, options?: RequestOptions): Promise<{
+    conversations?: {
+      id?: string;
+      title?: string;
+      updatedAt?: number;
+    }[];
+  }> {
+    return this.json<{
+    conversations?: {
+      id?: string;
+      title?: string;
+      updatedAt?: number;
+    }[];
+  }>("GET", `/api/agents/${encodeURIComponent(pageId)}/conversations`, {}, options);
+  }
+
+  /** A conversation with an agent — Only the person who started it. Its messages and, per run, the steps, the suggestions with their state and the changes made (with whether they can be undone). (GET /api/agents/{pageId}/conversations/{conversationId}) */
+  async agentConversation(pageId: string, conversationId: string, options?: RequestOptions): Promise<Record<string, unknown>> {
+    return this.json<Record<string, unknown>>("GET", `/api/agents/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(conversationId)}`, {}, options);
+  }
+
+  /** Models an agent can use — The models personal-agents offers, its default, and `missing`: the agent's model when it is no longer offered (it then answers with the default). `available` is false while personal-agents cannot be reached. (GET /api/agents/{pageId}/models) */
+  async agentModels(pageId: string, options?: RequestOptions): Promise<{
+    available?: boolean;
+    models?: Record<string, unknown>[];
+    defaultModel?: string;
+    missing?: string;
+  }> {
+    return this.json<{
+    available?: boolean;
+    models?: Record<string, unknown>[];
+    defaultModel?: string;
+    missing?: string;
+  }>("GET", `/api/agents/${encodeURIComponent(pageId)}/models`, {}, options);
+  }
+
+  /** People and groups for an agent's access list — Editors of the agent page: the workspace's members and groups, the directory groups, and the names of the current list. (GET /api/agents/{pageId}/choices) */
+  async agentChoices(pageId: string, options?: RequestOptions): Promise<Record<string, unknown>> {
+    return this.json<Record<string, unknown>>("GET", `/api/agents/${encodeURIComponent(pageId)}/choices`, {}, options);
+  }
+
+  /** Versions of an agent's setup — People who may read the agent page: every saved setup, newest first, with who saved it, when and whether from the browser or an API token. Restore one with the command agent.restoreVersion. (GET /api/agents/{pageId}/versions) */
+  async agentVersions(pageId: string, options?: RequestOptions): Promise<Record<string, unknown>> {
+    return this.json<Record<string, unknown>>("GET", `/api/agents/${encodeURIComponent(pageId)}/versions`, {}, options);
+  }
+
+  /** An agent's activity — Editors of the agent page: totals of the last 30 days (conversations, changes applied, suggestions waiting, tokens) and the latest 100 runs. (GET /api/agents/{pageId}/activity) */
+  async agentActivity(pageId: string, options?: RequestOptions): Promise<Record<string, unknown>> {
+    return this.json<Record<string, unknown>>("GET", `/api/agents/${encodeURIComponent(pageId)}/activity`, {}, options);
+  }
+
+  /** An agent run with its tool calls — The person the run worked for, or an editor of the agent: each tool call with its input and result; a result from a page or record the caller may not read is left out (`hidden`). (GET /api/agents/{pageId}/runs/{runId}) */
+  async agentRun(pageId: string, runId: string, options?: RequestOptions): Promise<Record<string, unknown>> {
+    return this.json<Record<string, unknown>>("GET", `/api/agents/${encodeURIComponent(pageId)}/runs/${encodeURIComponent(runId)}`, {}, options);
+  }
+
+  /** Stop an agent's answer — The person the run worked for, or an editor of the agent. The run token ends at once, so no further tool is called; changes made and suggestions stay. (POST /api/agents/{pageId}/runs/{runId}/stop) */
+  async agentRunStop(pageId: string, runId: string, options?: RequestOptions): Promise<{
+    status?: string;
+  }> {
+    return this.json<{
+    status?: string;
+  }>("POST", `/api/agents/${encodeURIComponent(pageId)}/runs/${encodeURIComponent(runId)}/stop`, {}, options);
+  }
+
   /** Skills offered in a workspace — Members see the active skills they may use; owners all skills of the workspace with their access, versions and what they can choose (their workspaces, people and groups). Changed with `skill.save`, `skill.delete` and `skill.restore`. (GET /api/skills) */
   async listSkills(query: { workspace: string }, options?: RequestOptions): Promise<Record<string, unknown>> {
     return this.json<Record<string, unknown>>("GET", `/api/skills`, { query }, options);
@@ -5763,7 +6018,7 @@ export class FlowplanClient {
   }>("POST", `/api/workflow-approvals/${encodeURIComponent(approvalId)}`, { json: body }, options);
   }
 
-  /** MCP server (Streamable HTTP, JSON answers) — For AI assistants. Only API tokens sign in; read tokens get the reading tools, write tokens all. 120 calls per person and minute, then 429 with `Retry-After`. Tools: list_workspaces, list_pages, search, list_collections, run_collection, read_page, query_database, get_record, my_tasks, get_meeting_note (reading); create_page, append_to_page, update_page, move_page, trash_page, set_task, create_record, update_record, update_database_properties, trash_record, save_collection, delete_collection, create_meeting_note (writing; nothing is deleted permanently – trash_page and trash_record move to the trash); and the workflow tools. (POST /api/mcp) */
+  /** MCP server (Streamable HTTP, JSON answers) — For AI assistants. Only API tokens sign in; read tokens get the reading tools, write tokens all. 120 calls per person and minute, then 429 with `Retry-After`. Tools: list_workspaces, list_pages, search, list_collections, run_collection, read_page, query_database, get_record, my_tasks, get_meeting_note (reading); create_page, append_to_page, update_page, move_page, trash_page, set_task, create_record, update_record, update_database_properties, trash_record, add_comment, save_collection, delete_collection, create_meeting_note (writing; nothing is deleted permanently – trash_page and trash_record move to the trash); the workflow tools; and the agent tools list_agents, get_agent_run (reading), ask_agent (asks an agent as the token's person and waits up to 60 seconds for its answer; needs the token permission “AI and transcription”; with a read token the agent only reads) and save_agent (writing; always saved as a draft – only a person in the browser activates an agent). Prompts: the built-in ones, the skills you may use, and one per active agent with “Over MCP” on that you may use, named after its handle. (POST /api/mcp) */
   async mcp(body: McpRequest, options?: RequestOptions): Promise<McpResponse> {
     return this.json<McpResponse>("POST", `/api/mcp`, { json: body }, options);
   }

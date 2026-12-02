@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { FIXED_TIME, STORAGE_FILE, openApp, settle, visualState } from "./shared";
 
 // Key screens of the app against the baselines in __screenshots__. The
@@ -160,5 +162,67 @@ test.describe("pages", () => {
       await expect(page.getByLabel("Dokumentinhalt", { exact: true })).toContainText("Ziele für das Quartal");
       await shot(page, "phone-document");
     });
+  });
+});
+
+// Last: the agent appears in the tree only from here on, so the screens
+// above stay as they were.
+test.describe("agent page", () => {
+  // An agent with one answer (tests/visual/global-setup.ts: the fake
+  // runtime's script), its times fixed like the seeded pages'.
+  let agentId: string | null = null;
+  async function agent(page: Page) {
+    if (agentId) return agentId;
+    const { origin, workspaceId, spaceId, dataDir } = visualState();
+    const command = async (data: Record<string, unknown>) => {
+      const response = await page.request.post(`${origin}/api/command`, { headers: { origin }, data });
+      expect(response.ok(), await response.text()).toBe(true);
+      return response.json();
+    };
+    await command({ action: "admin.ai", settings: { enabled: true, guests: true, semanticSearch: false, provider: { kind: "ollama", baseUrl: "http://127.0.0.1:9", model: "chat", embeddingModel: "embed" } } });
+    const id = (await command({ action: "agent.create", workspaceId, spaceId, title: "Projekt-Assistent" })).id as string;
+    await command({ action: "agent.update", pageId: id, description: "Beantwortet Fragen zu den Projekten und schlägt Aufgaben vor." });
+    await command({ action: "agent.activate", pageId: id });
+    const chat = await page.request.post(`${origin}/api/agents/${id}/chat`, { headers: { origin }, data: { message: "Was ist im Projekte-Board noch offen?" } });
+    expect(chat.ok(), await chat.text()).toBe(true);
+    const db = new DatabaseSync(join(dataDir, "flowplan.sqlite"));
+    try {
+      db.exec("PRAGMA busy_timeout = 15000");
+      const at = FIXED_TIME.getTime() - 60_000;
+      db.prepare("UPDATE agent_messages SET created_at=? WHERE conversation_id IN (SELECT id FROM agent_conversations WHERE page_id=?)").run(at, id);
+      db.prepare("UPDATE agent_versions SET saved_at=? WHERE page_id=?").run(at, id);
+    } finally {
+      db.close();
+    }
+    agentId = id;
+    return id;
+  }
+
+  test("agent chat", async ({ page }) => {
+    const id = await agent(page);
+    await openApp(page, `#page=${id}`);
+    await expect(page.locator(".agent-answer")).toContainText("Release vorbereiten");
+    await expect(page.locator(".agent-proposal")).toContainText("Release-Notizen prüfen");
+    await settle(page);
+    await shot(page, "agent-chat");
+  });
+
+  test("agent setup, dark", async ({ page }) => {
+    const id = await agent(page);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await openApp(page, `#page=${id}&tab=setup`);
+    await expect(page.getByLabel("Modell", { exact: true })).toBeAttached();
+    await expect(page.locator(".agent-versions")).toContainText("Version 3");
+    await settle(page);
+    await shot(page, "agent-setup-dark");
+  });
+
+  test("agent chat, dark", async ({ page }) => {
+    const id = await agent(page);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await openApp(page, `#page=${id}`);
+    await expect(page.locator(".agent-answer")).toContainText("Release vorbereiten");
+    await settle(page);
+    await shot(page, "agent-chat-dark");
   });
 });
