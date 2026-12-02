@@ -210,6 +210,8 @@ export function pageCachePolicy(
   // Workflow pages (#168) carry the live draft and need the server: never
   // kept on the device.
   if (data.page.kind === "workflow") return "memory";
+  // Agent pages (lib/agents/) as well: conversations need the server.
+  if (data.page.kind === "agent") return "memory";
   // Large databases stay in memory: writing them to storage after every
   // change would cost more than it saves.
   if ((data.rows?.length || 0) > LARGE_DATABASE_ROWS) return "memory";

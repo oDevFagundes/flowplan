@@ -15,6 +15,8 @@ import { CommentComposer, CommentBody } from "./comment-composer";
 import { CommentQuote } from "./comment-quote";
 import { useT } from "./i18n";
 import { Avatar } from "./ui";
+import { AgentReplyContent, agentReplyAuthor } from "./agent/agent-reply-lazy";
+import { THREADS_EVENT, threadsKey } from "@/lib/live-state";
 
 export type ThreadEditing = { message: InlineMessage; body: string; content?: CommentNode | null };
 export type ThreadReply = { id: string; body: string; content?: CommentNode | null };
@@ -67,6 +69,8 @@ export default function InlineCommentThread({
   const t = useT();
   const [copied, setCopied] = useState(false);
   const replyBody = reply?.body || "";
+  // A suggestion of an agent reply applied or discarded: the threads load again.
+  const onAgentChanged = () => window.dispatchEvent(new CustomEvent(THREADS_EVENT, { detail: threadsKey(pageId, rowId) }));
   return (
     <>
       {onBack && (
@@ -117,10 +121,10 @@ export default function InlineCommentThread({
         )}
       </div>
       {thread.messages.map((m) => (
-        <article className="inline-comment-message" key={m.id}>
-          <Avatar name={m.name} small />
+        <article className={`inline-comment-message${m.agentReply ? " agent" : ""}`} key={m.id}>
+          <Avatar name={m.agentReply ? m.agentReply.agent.name : m.name} small />
           <div>
-            <strong>{m.name}</strong>
+            <strong>{m.agentReply ? agentReplyAuthor(m.agentReply, t) : m.name}</strong>
             <small>
               {new Date(m.created_at.replace(" ", "T") + "Z").toLocaleString(LOCALE_TAG)}
               {m.edited_at && !m.deleted ? t(" · bearbeitet", " · edited") : ""}
@@ -162,6 +166,8 @@ export default function InlineCommentThread({
               </form>
             ) : m.deleted ? (
               <p>{t("Kommentar gelöscht", "Comment deleted")}</p>
+            ) : m.agentReply ? (
+              <AgentReplyContent reply={m.agentReply} onChanged={onAgentChanged} />
             ) : (
               <CommentBody content={m.content} body={m.body} />
             )}
@@ -191,14 +197,14 @@ export default function InlineCommentThread({
                 </button>
                 {m.author_id === userId && (
                   <>
-                    <button
+                    {!m.agentReply && <button
                       className="icon-button"
                       aria-label={t("Kommentar bearbeiten", "Edit comment")}
                       disabled={busy}
                       onClick={() => setEditing({ message: m, body: m.body, content: m.content })}
                     >
                       <PencilSimple />
-                    </button>
+                    </button>}
                     <button className="icon-button" aria-label={t("Kommentar löschen", "Delete comment")} disabled={busy} onClick={() => onDelete(m)}>
                       <Trash />
                     </button>

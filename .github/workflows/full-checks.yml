@@ -1,0 +1,305 @@
+# The checks that tests.yml leaves out, by hand only (Actions → Full checks →
+# Run workflow): the tests on PostgreSQL, the quality budgets, the browser
+# specs and the visual comparison. Adapted from upstream's ci.yml,
+# browser.yml and visual.yml (removed in 9abb9077). No push or pull request
+# trigger: the repository is private and these runners cost minutes.
+#
+#   gh workflow run full-checks.yml -R oDevFagundes/flowplan --ref <branch>
+#   … -f update_snapshots=true    also writes missing visual baselines
+name: Full checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      update_snapshots:
+        description: Write missing visual baselines (artifact "visual-baselines"); existing ones are compared, never rewritten
+        type: boolean
+        default: false
+
+concurrency:
+  group: full-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  test-db:
+    # npm run test:db: the test files that reach the database layer
+    # (scripts/db-tests.mjs) on PostgreSQL 17, each test process in a schema
+    # of its own (tests/helpers/postgres-backend.ts). No pgvector in this
+    # image: tests/pgvector.test.ts skips.
+    name: test-db (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: flowplan_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      # The cluster tests against a real Redis (else they use a fake one).
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/flowplan_test
+      FLOWPLAN_TEST_REDIS_URL: redis://localhost:6379/0
+      FLOWPLAN_PG_BIN: /usr/lib/postgresql/17/bin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      # pg_dump/pg_restore for the backup tests (lib/pg-backup.ts) must be at
+      # least the server's version; the runner has 16, so 17 from PGDG.
+      - name: PostgreSQL 17 client tools
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+          "$FLOWPLAN_PG_BIN/pg_dump" --version
+      # Each test schema has about 1,000 objects; parallel test processes
+      # dropping or copying them need more lock slots than the default 64
+      # ("out of shared memory"). A service container takes no server
+      # options: set them and restart.
+      - name: Configure Postgres
+        run: |
+          export PATH="$FLOWPLAN_PG_BIN:$PATH"
+          psql "$DATABASE_URL" -c "ALTER SYSTEM SET max_locks_per_transaction = 256" -c "ALTER SYSTEM SET max_connections = 400" -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off"
+          docker restart ${{ job.services.postgres.id }}
+          for i in $(seq 1 60); do pg_isready -h localhost -p 5432 -U postgres && break; sleep 1; done
+          psql "$DATABASE_URL" -tAc "SHOW max_locks_per_transaction" | grep -qx 256
+      - run: npm run test:db
+        env:
+          TEST_FLAGS: --test-shard=${{ matrix.shard }}/3
+      - name: Leftover test schemas
+        if: always()
+        run: node --import tsx tests/helpers/postgres-backend.ts --drop-all
+
+  build:
+    # One production build for the quality budgets and the visual comparison.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      # tests.yml checks the types.
+      - run: npm run build
+        env:
+          FLOWPLAN_SKIP_TYPECHECK: "1"
+      # One file: the artifact keeps neither file modes nor links.
+      - run: tar -cf "$RUNNER_TEMP/build.tar" .next/standalone .next/static
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build
+          path: ${{ runner.temp }}/build.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  quality:
+    # Accessibility and performance budgets (scripts/quality-check.mjs).
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      # The browser from Playwright's CDN; its Ubuntu packages best-effort
+      # (the runner image has the libraries, Ubuntu's mirrors are sometimes
+      # unreachable from the runners).
+      - name: Install Chromium
+        run: |
+          npx playwright install chromium
+          timeout 300 npx playwright install-deps chromium || echo "::warning::Chromium's Ubuntu packages could not be installed; using what the runner image has"
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+          path: ${{ runner.temp }}
+      - run: tar -xf "$RUNNER_TEMP/build.tar"
+      - run: npm run quality
+        env:
+          QUALITY_OPTIONAL: "0"
+
+  visual:
+    # Screenshots of key screens against tests/visual/__screenshots__.
+    # With update_snapshots, missing baselines are written (the comparison of
+    # the existing ones still fails on a difference) and uploaded.
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: |
+          npx playwright install chromium
+          timeout 300 npx playwright install-deps chromium || echo "::warning::Chromium's Ubuntu packages could not be installed; missing fonts would show as screenshot differences"
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+          path: ${{ runner.temp }}
+      - run: tar -xf "$RUNNER_TEMP/build.tar"
+      - run: npm run test:visual
+        if: ${{ !inputs.update_snapshots }}
+      - run: npm run test:visual -- --update-snapshots=missing
+        if: ${{ inputs.update_snapshots }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && inputs.update_snapshots }}
+        with:
+          name: visual-baselines
+          path: tests/visual/__screenshots__
+      # The differences of a failed comparison.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: visual-differences
+          path: test-results
+          if-no-files-found: ignore
+
+  build-e2e:
+    # The browser specs' production build, with the demo sign-in compiled in
+    # (scripts/build-e2e.mjs, lib/e2e-build.ts).
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run build:e2e
+        env:
+          FLOWPLAN_SKIP_TYPECHECK: "1"
+      - run: tar -cf "$RUNNER_TEMP/e2e-build.tar" .next-e2e/standalone
+      - uses: actions/upload-artifact@v7
+        with:
+          name: e2e-build
+          path: ${{ runner.temp }}/e2e-build.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  e2e:
+    # npm run test:e2e (desktop and mobile projects), split over runners. On
+    # each runner Playwright starts 2 servers of the build, one per worker,
+    # each with its own port and data directory (tests/browser/test-servers.ts).
+    # agents.spec.ts starts its own fake personal-agents.
+    name: e2e (${{ matrix.shard }}/6)
+    needs: build-e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    env:
+      TEST_SERVERS: "2"
+      TEST_BASE_URL: http://127.0.0.1:3000
+      # Hosted runners differ up to about 2x in speed.
+      TEST_EXPECT_TIMEOUT_MS: "10000"
+      # The cursor and inline-comment specs insist on this name before they
+      # write to the database themselves.
+      FLOWPLAN_DATA_DIR: /tmp/flowplan-inline-e2e.ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+      # Playwright, and the app modules some specs import.
+      - run: npm ci
+      - name: Install Chromium
+        run: |
+          npx playwright install chromium
+          timeout 300 npx playwright install-deps chromium || echo "::warning::Chromium's Ubuntu packages could not be installed; using what the runner image has"
+      - uses: actions/download-artifact@v8
+        with:
+          name: e2e-build
+          path: ${{ runner.temp }}
+      - run: tar -xf "$RUNNER_TEMP/e2e-build.tar"
+      # One retry: a spec that passes on the second attempt is reported as
+      # flaky. e2ee.spec.ts needs a server of its own (next step).
+      - name: Browser specs
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-results.json
+        run: |
+          npx playwright test $(ls tests/browser/*.spec.ts | grep -v '/e2ee\.spec\.ts$') \
+            --shard=${{ matrix.shard }}/6 --retries=1 --trace=retain-on-failure --reporter=list,json
+      - name: E2EE spec
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        env:
+          TEST_SERVERS: "1"
+          TEST_BASE_URL: http://127.0.0.1:3100
+          FLOWPLAN_DATA_DIR: /tmp/flowplan-e2ee-e2e.ci
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2ee-results.json
+        run: npx playwright test tests/browser/e2ee.spec.ts --retries=1 --trace=retain-on-failure --output=test-results-e2ee --reporter=list,json
+      - name: Failed specs in the summary
+        if: failure()
+        run: |
+          node scripts/playwright-summary.mjs "$RUNNER_TEMP/browser-results.json" "Browser specs, shard ${{ matrix.shard }}/6" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ matrix.shard }}" = 1 ]; then node scripts/playwright-summary.mjs "$RUNNER_TEMP/e2ee-results.json" "E2EE spec" >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Server logs
+        if: failure()
+        run: |
+          for log in /tmp/flowplan-*-e2e.ci*.log; do
+            echo "::group::$log"
+            tail -n 300 "$log"
+            echo "::endgroup::"
+          done
+      # The report: the JSON results, traces and screenshots of failures.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-results-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/*-results.json
+            test-results
+            test-results-e2ee
+          if-no-files-found: ignore

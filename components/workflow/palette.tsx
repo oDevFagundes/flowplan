@@ -7,6 +7,10 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { NODE_CATEGORIES, isTrigger } from "@/lib/workflows/catalog";
 import { CATEGORY_TEXT, PALETTE, useStableT } from "./model";
 import { NodeIcon } from "./node-icon";
+import { useHiddenModules } from "@/lib/feature-modules-client";
+
+// Nodes of a feature module: left out while the module is switched off.
+const NODE_MODULES: Record<string, string> = { "ai.agent": "agents" };
 
 export const DRAG_TYPE = "application/x-flowplan-node";
 
@@ -16,6 +20,7 @@ export function Palette({ onPick, autoFocus = false, triggers = true, compact = 
   const search = useRef<HTMLInputElement>(null);
   const list = useId();
   const [active, setActive] = useState(0);
+  const hidden = useHiddenModules() as string[];
   useEffect(() => {
     if (autoFocus) search.current?.focus();
   }, [autoFocus]);
@@ -23,11 +28,11 @@ export function Palette({ onPick, autoFocus = false, triggers = true, compact = 
     const q = query.trim().toLowerCase();
     return NODE_CATEGORIES.map((c) => ({
       category: c,
-      items: PALETTE.filter((s) => s.category === c && (triggers || !isTrigger(s.type))).filter(
+      items: PALETTE.filter((s) => s.category === c && (triggers || !isTrigger(s.type)) && !(NODE_MODULES[s.type] && hidden.includes(NODE_MODULES[s.type]))).filter(
         (s) => !q || `${t(s.name[0], s.name[1])} ${t(s.description[0], s.description[1])} ${s.name.join(" ")}`.toLowerCase().includes(q),
       ),
     })).filter((g) => g.items.length);
-  }, [query, t, triggers]);
+  }, [query, t, triggers, hidden]);
   const flat = groups.flatMap((g) => g.items);
   useEffect(() => setActive(0), [query]);
   const key = (e: KeyboardEvent) => {

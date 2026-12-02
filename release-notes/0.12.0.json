@@ -15,6 +15,30 @@
     {
       "de": "Testpläne können ihre GitHub-Actions- oder Azure-Pipelines-Pipeline aus Flowplan starten, und KI-Assistenten richten automatisierte Tests über MCP ein (Anleitung, Testfälle, Prüfung der Verknüpfung).",
       "en": "Test plans can start their GitHub Actions or Azure Pipelines pipeline from Flowplan, and AI assistants set up automated tests over MCP (setup guide, test cases, checking the link)."
+    },
+    {
+      "de": "Agenten: KI-Assistenten als Seiten – mit Anweisungen, Kontext, Modell und Werkzeugen, die lesen, Änderungen vorschlagen oder machen dürfen. Im Chat siehst du jeden Schritt und wendest Vorschläge an; die Aktivität zeigt jeden Lauf.",
+      "en": "Agents: AI assistants as pages – with instructions, a context, a model and tools that may read, suggest changes or make them. The chat shows every step and lets you apply suggestions; Activity shows every run."
+    },
+    {
+      "de": "Agenten nach Zeitplan: täglich, werktags, wöchentlich oder per Cron-Ausdruck, in einer Zeitzone und mit einer festen Aufgabe – als Besitzerin oder Besitzer; Vorschläge warten im Tab Aktivität, verpasste Termine laufen einmal.",
+      "en": "Agents on a schedule: daily, on weekdays, weekly or by a cron expression, in a time zone and with a fixed task – as the agent's owner; suggestions wait in the Activity tab, and missed times run once."
+    },
+    {
+      "de": "Agenten in Kommentaren: Erwähne einen Agenten mit @, und er antwortet im Thread als du. Hat er etwas gelesen, das nicht alle Leser des Threads sehen dürfen, antwortet er nur dir, in deiner Unterhaltung mit ihm.",
+      "en": "Agents in comments: mention an agent with @ and it replies in the thread as you. If it read something not everyone in the thread may see, it answers only you, in your conversation with it."
+    },
+    {
+      "de": "Agenten in „KI fragen“: Auf einer Seite in seinem Kontext wählst du einen Agenten unter „Wer antwortet?“; er antwortet mit seinen Anweisungen und Werkzeugen, und das Gespräch steht danach im Chat des Agenten.",
+      "en": "Agents in Ask AI: on a page inside its context, pick an agent under “Who answers?”; it answers with its instructions and tools, and the conversation is then on the agent's Chat tab."
+    },
+    {
+      "de": "Agenten in Workflows: Der Knoten „Agent fragen“ gibt einem Agenten eine Aufgabe mit Platzhaltern, etwa nach einem Testimport, und reicht Antwort, Vorschläge und Änderungen an die nächsten Schritte weiter; Testläufe ändern dabei nichts.",
+      "en": "Agents in workflows: the node “Ask agent” gives an agent a task with placeholders, for example after a test import, and passes its answer, suggestions and changes to the next steps; test runs change nothing."
+    },
+    {
+      "de": "Agenten über MCP: Mit „Über MCP“ im Setup fragen Claude Code und andere KI-Clients einen Agenten als Prompt mit seinem Handle oder über ein Werkzeug, als die Person des Tokens – mit einem Lese-Token liest er nur. Ein Setup, das ein KI-Client speichert, bleibt immer ein Entwurf.",
+      "en": "Agents over MCP: with “Over MCP” in Setup, Claude Code and other AI clients ask an agent as a prompt named after its handle or through a tool, as the token's person – with a read token it only reads. A setup saved by an AI client always stays a draft."
     }
   ],
   "improvements": [

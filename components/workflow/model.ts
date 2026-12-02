@@ -80,6 +80,8 @@ export type Resources = {
   chatHooks: { id: string; format: string; host: string }[];
   addresses: { id: string; label: string; signed: boolean; senders: string[] }[];
   journals: { id: string; title: string; locked: boolean }[];
+  // Agents the step "Ask agent" may ask (openspec add-agents 11.1).
+  agents?: { id: string; name: string; handle: string }[];
 };
 export type Credential = { id: string; name: string; kind: string; host: string; updatedAt: number; createdBy: Person | null };
 // GET /api/pages/{id} → workflow (lib/workflows/store.ts workflowState).
@@ -314,6 +316,8 @@ export function nodeSummary(node: WorkflowNode, ws: Workspace, ctx: DisplayConte
       return showText(String(c.text || ""), ctx).slice(0, 60) || t("Text wählen", "Choose a text");
     case "ai.prompt":
       return showText(String(c.prompt || ""), ctx).slice(0, 60) || t("Anweisung schreiben", "Write a prompt");
+    case "ai.agent":
+      return showText(String(c.task || ""), ctx).slice(0, 60) || (c.agent ? t("Aufgabe schreiben", "Write a task") : t("Agent wählen", "Choose an agent"));
     case "http.request": {
       const url = String(c.url || "");
       const host = /^https?:\/\/([^/?#]+)/i.exec(url)?.[1] || "";

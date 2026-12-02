@@ -17,7 +17,7 @@ import { behindJournalPin } from "./runner";
 import { AI_TYPES, fixedHost } from "./catalog";
 import { dynamicMailEntry, untrustedOrigin, untrustedTargetIssues } from "./provenance";
 import { workflowLimits } from "./limits";
-import { resolveAi } from "../ai/resolve";
+import { aiGate, resolveAi } from "../ai/resolve";
 import { workflowChatHooks } from "../webhooks";
 
 const WRITE_TYPES = new Set(["action.record.create", "action.record.update", "action.record.template", "action.page.create", "action.page.append", "action.page.tag", "action.page.move", "action.task.create", "action.journal.append"]);
@@ -174,7 +174,14 @@ async function waveTwoChecks(graph: WorkflowGraph, ctx: { workspaceId: string; r
         else if (host && cred.host !== host) issues.push({ level: "error", code: "credential_host", nodeId: n.id, params: { host: cred.host } });
       }
     }
-    if (AI_TYPES.has(n.type) && ctx.runner) {
+    if (n.type === "ai.agent" && String(c.agent || "")) {
+      const { workflowAgent } = await import("../agents/workflow-step");
+      const found = await workflowAgent(ctx.runner, String(c.agent), ctx.workspaceId);
+      if (found.problem) issues.push({ level: "error", code: `agent_${found.problem}`, nodeId: n.id });
+      else if (ctx.runner && (await aiGate(ctx.runner, "agents", { workspaceId: ctx.workspaceId })))
+        issues.push({ level: "error", code: "agents_unavailable", nodeId: n.id });
+    }
+    if (AI_TYPES.has(n.type) && n.type !== "ai.agent" && ctx.runner) {
       aiOk ??= (await resolveAi(ctx.runner, "workflows", { workspaceId: ctx.workspaceId })).ok;
       if (!aiOk) issues.push({ level: "error", code: "ai_unavailable", nodeId: n.id });
     }

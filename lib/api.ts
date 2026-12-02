@@ -468,6 +468,9 @@ export async function bootstrap(user: Identity, wid?: string, agent?: string | n
     settingsLevel: await userSettingsLevel(user.id),
     // The features the person switched off (#378, lib/feature-modules.ts).
     modules: await userFeatureModules(user.id),
+    // Active agents of the workspace: their pages get a dot in the tree
+    // (openspec add-agents task 5.3).
+    activeAgents: (await all<{ page_id: string }>("SELECT page_id FROM agents WHERE workspace_id=? AND status='active'", workspace.id)).map((a) => a.page_id),
     pages,
     // The records pages sit under (#231, lib/record-pages.ts): the sidebar
     // shows them in their database, the breadcrumb and the record its pages.
@@ -622,6 +625,15 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
     pid,
   ))
     .filter((c) => !c.row_id || !hidden.has(c.row_id)), async (c) => ({ ...c, reactions: await commentReactions(user, c.id) }));
+  // Agent replies as this viewer may see them (lib/agents/mentions.ts).
+  {
+    const { agentReplyViews } = await import("./agents/mentions");
+    const replies = await agentReplyViews(user, "comment", comments.map((c) => c.id));
+    for (const c of comments) {
+      const reply = replies.get(c.id);
+      if (reply) Object.assign(c, { agentReply: reply });
+    }
+  }
   const snapshots = await all(
     "SELECT id,title,created_at,kind FROM snapshots WHERE page_id=? ORDER BY created_at DESC,seq DESC LIMIT 50",
     pid,
@@ -708,6 +720,22 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
       present,
       backlinks,
       workflow: await workflowState(user, pid),
+      html: "",
+    };
+  // Agent pages (lib/agents/store.ts): their setup and whether this person
+  // may use them; never shared by link or published.
+  if (p.kind === "agent")
+    return {
+      page: p,
+      images: [],
+      publication: null,
+      shareLinks: [],
+      role,
+      comments,
+      snapshots,
+      present,
+      backlinks,
+      agent: await agentView(user, p),
       html: "",
     };
   if (p.kind === "notebook")
@@ -941,9 +969,16 @@ async function runCommand(
   // Features switched off for the instance (#386, lib/instance-modules.ts):
   // their commands are refused, whoever sends them.
   await refuseOffCommand(action);
+  // A new agent is a new page of kind "agent" (lib/agents/store.ts): the
+  // same checks as any page, its setup made with it.
+  if (action === "agent.create") b.kind = "agent";
   // Fitting FSRS parameters takes up to half a minute (#344): never inside
   // a transaction – it reads, and stores its result in one of its own.
   if (action === "study.optimize" && !withinTransaction) return await studyOptimize(user, b);
+  // Applying an agent's suggestion or undoing its change runs a tool, whose
+  // commands take their own transactions (lib/agents/suggestions.ts).
+  if (action === "agent.suggestion.apply" && !withinTransaction) return await applySuggestion(user, b);
+  if (action === "agent.undo" && !withinTransaction) return await undoAgentStep(user, b);
   // "Bei dieser Datei immer zulassen" (#425): the file's hash is read from
   // disk before the transaction, not inside it.
   const htmlHash = action === "profile.htmlScripts" && b.allow === true && !withinTransaction ? await htmlScriptsHash(user, b) : undefined;
@@ -1633,6 +1668,7 @@ async function runCommand(
         );
         break;
       }
+      case "agent.create":
       case "page.create": {
         await requireMember(user, wid(), "editor");
         const sid = uuid.parse(b.spaceId),
@@ -1664,7 +1700,7 @@ async function runCommand(
         const kind =
           savedTemplate?.kind ||
           z
-            .enum(["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow"])
+            .enum(["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow", "agent"])
             .parse(b.kind || "document");
         // Workflows (#168): not when switched off on the instance; no kind
         // switched off for the instance (#386).
@@ -1673,6 +1709,11 @@ async function runCommand(
         // From a template (#213): the given title wins; without one the
         // template's name.
         const givenTitle = typeof b.title === "string" && b.title.trim() ? b.title : undefined;
+        // An agent's handle is made from its name (design §15): a typed
+        // name whose handle is taken or too short is refused; without one
+        // it is "Neuer Agent", numbered with its handle when taken.
+        if (kind === "agent" && givenTitle) await checkNewAgentName(wid(), givenTitle);
+        const agentDefault = kind === "agent" && !givenTitle ? ct("Neuer Agent", "New agent") : undefined;
         const starterName =
           typeof b.starterTemplate === "string" && Object.hasOwn(starterTemplates, b.starterTemplate)
             ? catalogFor(contentLocale())[b.starterTemplate]?.name
@@ -1694,7 +1735,7 @@ async function runCommand(
           wid(),
           sid,
           user.id,
-          str.parse(givenTitle ?? savedTemplate?.name ?? starterName ?? b.title),
+          str.parse(givenTitle ?? agentDefault ?? savedTemplate?.name ?? starterName ?? b.title),
           kind,
           parent,
           b.aiDatabase !== undefined ? "empty" : z.enum(databaseKinds).default("tasks").parse(b.databaseKind ?? undefined),
@@ -1789,6 +1830,12 @@ async function runCommand(
         if (data.icon !== undefined) await validateIcon(p.id, data.icon);
         if (data.title !== undefined && data.title !== p.title)
           afterCommit.push(...await followRename(user, p.workspace_id, { pageId: p.id }, p.title, data.title));
+        // An agent's handle follows its name (lib/agents/store.ts, design
+        // §15): its title is written there, with a version.
+        if (p.kind === "agent" && data.title !== undefined) {
+          if (data.title !== p.title) result = { ok: true, handle: (await renameAgent(user, p, data.title)).handle };
+          delete data.title;
+        }
         for (const [key, val] of Object.entries(data))
           await run(
             `UPDATE pages SET ${key}=?,updated_at=? WHERE id=?`,
@@ -2486,6 +2533,8 @@ async function runCommand(
         if (!s) throw new HttpError(404, "Version nicht gefunden.");
         const appearance = await snapshotAppearance(p.id, s.appearance);
         if (appearance) await applyAppearance(p.id, appearance);
+        // An agent's versions are its setup's (agent.restoreVersion).
+        if (p.kind === "agent") throw new HttpError(409, "Versionen eines Agenten stellst du in seinem Setup wieder her.");
         if (p.kind === "workflow") {
           // Back into the draft, never the active version (#168).
           if (!s.state) throw new HttpError(400, "Version ohne Inhalt.");
@@ -3320,7 +3369,8 @@ async function runCommand(
       case "thread.reanchor":
       case "thread.edit":
       case "thread.deleteMessage":
-      case "thread.react": {
+      case "thread.react":
+      case "agent.mention.resend": {
         result = await inlineCommentCommand(user, b);
         // The open editors of the page or record fetch the threads (after the commit).
         const threadPage = String(b.pageId),
@@ -3370,9 +3420,10 @@ async function runCommand(
         await requireUnlocked(user, p);
         if (b.rowId) await requireRow(user, p.id, uuid.parse(b.rowId));
         const body = z.string().trim().min(1).max(5000).parse(b.body);
+        const commentId = id();
         await run(
           "INSERT INTO comments(id,page_id,row_id,author_id,body) VALUES(?,?,?,?,?)",
-          id(),
+          commentId,
           p.id,
           b.rowId ? uuid.parse(b.rowId) : null,
           user.id,
@@ -3400,6 +3451,14 @@ async function runCommand(
           );
           if (mention) await mentionWebhook(p.workspace_id, p.id, commentRow, recipient, user.name, user.id);
         }
+        // "@handle" of agents (openspec add-agents §9): one reply per agent,
+        // each checked on its own; the comment stays saved either way.
+        const { mentionAgents, textAgentIds, plainCommentThread } = await import("./agents/mentions");
+        const agentIds = await textAgentIds(p.workspace_id, body);
+        const agents = agentIds.length
+          ? await mentionAgents(user, p, { kind: "comment", itemId: commentId, version: 1, pageId: p.id, rowId: commentRow }, agentIds, body, await plainCommentThread(user, p.id, commentRow, commentId))
+          : [];
+        result = { id: commentId, ...(agents.length ? { agents } : {}) };
         break;
       }
       case "comment.resolve": {
@@ -4010,6 +4069,8 @@ async function runCommand(
         // Workflows start from the gallery's templates (lib/workflows/templates.ts)
         // or an export (lib/workflows/portable.ts), not from saved page templates.
         if (p.kind === "workflow") throw new HttpError(409, "Workflow-Seiten lassen sich noch nicht als Vorlage speichern.");
+        // Agents are copied with "Duplicate", not kept as templates.
+        if (p.kind === "agent") throw new HttpError(409, "Agenten lassen sich nicht als Vorlage speichern.");
         const payload =
           p.kind === "database"
             ? JSON.stringify({
@@ -4245,6 +4306,28 @@ async function runCommand(
       case "skill.restore":
         result = await restoreSkillVersion(user, b);
         break;
+      // Agents (lib/agents/store.ts): editors of the agent page.
+      case "agent.update":
+        result = await updateAgent(user, b);
+        break;
+      case "agent.activate":
+        result = await activateAgent(user, b);
+        break;
+      case "agent.pause":
+        result = await pauseAgent(user, b);
+        break;
+      case "agent.restoreVersion":
+        result = await restoreAgentVersion(user, b);
+        break;
+      case "agent.suggestion.apply":
+        result = await applySuggestion(user, b);
+        break;
+      case "agent.suggestion.discard":
+        result = await discardSuggestion(user, b);
+        break;
+      case "agent.undo":
+        result = await undoAgentStep(user, b);
+        break;
       // E-mail inbound capture, by workspace owners (lib/inbound-mail.ts).
       case "inbound.save":
         result = await saveInboundAddress(user, b);
@@ -4363,7 +4446,7 @@ async function runCommand(
       await pageChangedEvent(b.pageId, user.id, ["title"]);
     // Whoever creates a page follows it.
     const createdId = (result as { id?: unknown } | null)?.id;
-    if (action === "page.create" && typeof createdId === "string" && !user.apiScope)
+    if ((action === "page.create" || action === "agent.create") && typeof createdId === "string" && !user.apiScope)
       await setFollowing(user, createdId, true);
     if (
       ![
@@ -4555,7 +4638,7 @@ async function commandWebhooks(action: string, b: Record<string, unknown>, resul
   const capturedRow = (result as { rowId?: unknown } | null)?.rowId;
   if ((action === "page.fromShare" || action === "capture.record") && typeof capturedRow === "string")
     return await commandWebhooks("row.create", b, { id: capturedRow }, actor);
-  if ((action === "page.create" || action === "page.fromShare") && typeof created === "string") {
+  if ((action === "page.create" || action === "agent.create" || action === "page.fromShare") && typeof created === "string") {
     const page = await one<{ workspace_id: string; title: string; kind: string; parent_id: string | null }>(
       "SELECT workspace_id,title,kind,parent_id FROM pages WHERE id=?",
       created,
@@ -4638,6 +4721,8 @@ import { createCalendarFeed, revokeCalendarFeed } from "./calendar-feed";
 import { createApiToken, revokeApiToken } from "./api-tokens";
 import { deleteWebhook, emitWebhook, mentionWebhook } from "./webhooks";
 import { deleteSkill, restoreSkillVersion, saveSkill } from "./skills";
+import { activateAgent, agentView, checkNewAgentName, pauseAgent, renameAgent, restoreAgentVersion, updateAgent } from "./agents/store";
+import { applySuggestion, discardSuggestion, undoAgentStep } from "./agents/suggestions";
 import { addSsoMapping, deleteSsoMapping } from "./sso-mappings";
 import { dispatchMail, mailConfig, queueInviteMail } from "./mail";
 import { documentChanged, documentKey, publishDocumentUpdate, threadsChanged } from "./document-live";

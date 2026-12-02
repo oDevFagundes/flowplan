@@ -12,6 +12,9 @@ import { join } from "node:path";
 import type { Identity } from "../lib/types";
 
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-instance-modules-"));
+// personal-agents configured: otherwise the agents module is always off
+// (lib/instance-settings.ts) and every list below would name it.
+process.env.AGENTS_URL ||= "http://personal-agents.invalid:8080";
 process.env.APP_URL = "https://flowplan.example.test";
 process.env.FLOWPLAN_AI = "on";
 process.env.FLOWPLAN_WORKFLOW_POLL_MS = "50";

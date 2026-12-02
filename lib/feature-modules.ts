@@ -35,6 +35,8 @@ export const FEATURE_MODULES = [
   "skills",
   // Test plans with runs (lib/test-runs.ts): the database kind and the view "Testläufe".
   "testplans",
+  // Agents (lib/agents/): AI assistants as pages, run by personal-agents.
+  "agents",
 ] as const;
 export type FeatureModule = (typeof FEATURE_MODULES)[number];
 
@@ -80,6 +82,7 @@ export const PAGE_KIND_MODULE: Partial<Record<PageKind, FeatureModule>> = {
   journal: "journal",
   dashboard: "dashboards",
   workflow: "workflows",
+  agent: "agents",
 };
 // Entries of the "/" menu (components/editor.tsx, by id) – and with them
 // their buttons in the formatting toolbar ("block:" + id).

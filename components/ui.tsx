@@ -41,6 +41,7 @@ import {
   Gauge,
   NotePencil,
   FlowArrow,
+  Robot,
   CalendarBlank,
   Kanban,
   SquaresFour,
@@ -77,6 +78,7 @@ const icons = {
   dashboard: Gauge,
   notebook: NotePencil,
   workflow: FlowArrow,
+  robot: Robot,
   journal: Notebook,
   day: CalendarBlank,
   // Records without an icon of their own (links to them, #96).

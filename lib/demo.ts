@@ -44,6 +44,12 @@ const BLOCKED = new Set([
   "skill.save",
   "skill.delete",
   "skill.restore",
+  // Agents run on a model and reach other people.
+  "agent.create",
+  "agent.update",
+  "agent.activate",
+  "agent.pause",
+  "agent.restoreVersion",
   "sso.mapping.add",
   "sso.mapping.delete",
   // Would push content to a Git server outside the instance.

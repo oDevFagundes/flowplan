@@ -1,4 +1,5 @@
 import { createWorkflowRecord } from "./workflows/store";
+import { createAgentRecord } from "./agents/store";
 import { createNotebook } from "./notebook";
 import { id, run, all, one, transaction } from "./db";
 import { ct } from "./content-locale";
@@ -39,7 +40,7 @@ export async function createPage(
     kind,
     user,
     Math.max(Date.now(), Math.floor(Number(last?.position ?? 0)) + 1),
-    kind === "whiteboard" ? "whiteboard" : kind === "journal" ? "journal" : kind === "dashboard" ? "dashboard" : kind === "notebook" ? "notebook" : kind === "workflow" ? "workflow" : "file",
+    kind === "whiteboard" ? "whiteboard" : kind === "journal" ? "journal" : kind === "dashboard" ? "dashboard" : kind === "notebook" ? "notebook" : kind === "workflow" ? "workflow" : kind === "agent" ? "robot" : "file",
   );
   if (kind === "database") {
     const setup = databaseSetup(databaseKind);
@@ -70,6 +71,8 @@ export async function createPage(
   if (kind === "notebook") await createNotebook(pid);
   // Workflows (#168): the workflow row and an empty draft (lib/workflows/store.ts).
   if (kind === "workflow") await createWorkflowRecord(pid, workspace, user);
+  // Agents (lib/agents/store.ts): a draft setup with the default modes.
+  if (kind === "agent") await createAgentRecord(pid, workspace, user, title);
   return pid;
 }
 // The built-in first page of a personal workspace ("Willkommen bei Flowplan").

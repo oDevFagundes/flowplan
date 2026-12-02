@@ -29065,6 +29065,32 @@ textarea.skill-body {
 :root[data-theme="dark"] .ai-ask-question {
   background: color-mix(in srgb, var(--blue) 16%, var(--bg));
 }
+/* Agents in Ask AI (openspec add-agents 10.1): to whom a question went,
+   which agent answered, and the way to its chat. */
+.ai-ask-to-agent,
+.ai-ask-agent-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ai-ask-agent-name {
+  margin: 0 0 4px;
+}
+.ai-ask-agent-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.ai-ask-agent-note .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  font-size: 12.5px;
+}
 /* The answer: no bubble, the text at a calm size and line height. */
 .ai-ask-answer {
   max-width: 100%;
@@ -29466,6 +29492,39 @@ textarea.skill-body {
   border-top: 1px solid var(--border);
 }
 /* One quiet line under the composer; the full text on demand. */
+/* The "Ask agent" node with no agent to pick (task 11.2). */
+.wf-agent-empty {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--secondary);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.wf-agent-empty > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--muted);
+}
+/* No agent for this page, though the workspace has some (task 10.2). */
+.ai-ask-agent-hint {
+  display: flex;
+  flex: none;
+  gap: 5px;
+  align-items: flex-start;
+  margin: 8px 6px 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.ai-ask-agent-hint > svg {
+  flex: none;
+  margin-top: 1px;
+}
 .ai-ask-note {
   position: relative;
   display: flex;
@@ -41451,4 +41510,13 @@ a.favorite-nav.selected {
 .unconfirmed-deletion-banner .button {
   padding: 6px 12px;
   font-size: 13px;
+}
+/* The dot of an active agent in the page tree (openspec add-agents). */
+.agent-live-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #3f9a63;
 }

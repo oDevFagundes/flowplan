@@ -24,6 +24,8 @@ import { holdViewTransitions, transitionView, withoutViewTransition } from "@/li
 import { Select } from "./select";
 import { SearchTagFilter, useTagSuggest } from "./tag-suggestions";
 import { CommentHub } from "./comment-hub";
+import { mentionNotice, mentionRefused } from "./agent/mention-notice";
+import type { MentionOutcome } from "@/lib/agents/mentions";
 import { WorkspaceIcon } from "./workspace-icon";
 import {
   useOfflineQueue,
@@ -409,6 +411,7 @@ const StudyFocus = dynamic(() => import("./study/focus").then((m) => m.StudyFocu
 const NotebookView = dynamic(() => loadView(loadNotebookView), { ssr: false, loading: () => <PageSkeleton compact /> });
 // Workflows bring the canvas (xyflow): loaded with the first workflow page.
 const WorkflowView = dynamic(() => loadView(() => import("./workflow/workflow-view")), { ssr: false, loading: () => <PageSkeleton compact /> });
+const AgentPage = dynamic(() => loadView(() => import("./agent/agent-page")), { ssr: false, loading: () => <PageSkeleton compact /> });
 // The introduction (with its import and admin steps) and the checklist
 // "Erste Schritte": loaded only for the people who see them.
 const Onboarding = dynamic(() => import("./onboarding").then((m) => m.Onboarding), { ssr: false });
@@ -445,6 +448,7 @@ const MyTasks = dynamic(() => loadView(() => import("./my-tasks").then((m) => ({
 type PageData = DatabaseData & {
   whiteboard?: { state: string; generation: string };
   workflow?: import("./workflow/model").WorkflowState;
+  agent?: import("./agent/agent-page").AgentPayload | null;
   dashboard?: import("./dashboard-view").DashboardPayload;
   notebook?: import("@/lib/notebook").NotebookPayload;
   journal?: { days: JournalDay[]; settings?: JournalSettings };
@@ -762,6 +766,7 @@ export default function WorkspaceApp({
   // first bootstrap before anything renders, later ones in the effect. The
   // entry points ask `featureShown`; with the AI off its status is left out of
   // the interface (the AI settings still see it in `boot`).
+  const activeAgents = useMemo(() => new Set(boot.activeAgents ?? []), [boot.activeAgents]);
   primeFeatureModules(boot.modules);
   useEffect(() => setFeatureModulesFromServer(boot.modules), [boot.modules]);
   const { effective: hiddenModules, off: offModules } = useFeatureModules();
@@ -1394,6 +1399,8 @@ export default function WorkspaceApp({
               ? () => import("./dashboard-view")
               : kind === "workflow"
                 ? () => import("./workflow/workflow-view")
+                : kind === "agent"
+                  ? () => import("./agent/agent-page")
                 : kind === "document"
                   ? loadEditor
                   : kind === "database"
@@ -1609,6 +1616,12 @@ export default function WorkspaceApp({
         const plan = undoing.has(b) || !UNDOABLE.has(String(b.action)) ? null : (await import("@/lib/undo")).undoFor(b, before, openBefore, result);
         if (plan) showUndo(plan.message, () => undoRef.current(plan));
         await refresh();
+        // A comment that mentions agents: who replies, and why one did not start.
+        if (b.action === "comment.create") {
+          const agents = (result as { agents?: MentionOutcome[] } | null)?.agents;
+          const text = mentionNotice(agents, tr);
+          if (text) showToast({ text, tone: mentionRefused(agents) ? "error" : "info" });
+        }
         return result;
       } finally {
         if (layer) setLayers((list) => list.filter((x) => x !== layer));
@@ -3852,6 +3865,7 @@ export default function WorkspaceApp({
               >
                 <PageIcon name={shownPageIcon(p.icon, p.kind)} size={17} />
                 <span className="page-nav-label">{p.title}</span>
+                {p.kind === "agent" && activeAgents.has(p.id) && <span className="agent-live-dot" aria-hidden="true" title={t("Aktiv", "Active")} />}
                 {place.today && <span className="nav-badge">{t("Heute", "Today")}</span>}
                 {p.locked === 1 && <Lock size={12} />}
                 {p.offline && <OfflineMark state={p.offline} />}
@@ -5783,7 +5797,7 @@ export default function WorkspaceApp({
               <div className={`page-layout ${comments && !recordFull ? "with-comments" : ""}`}>
                 <article
                   data-revalidating={revalidating ? "true" : undefined}
-                  className={`page-content ${data.page.kind === "database" ? "database-page" : ""} ${data.page.kind === "whiteboard" ? "whiteboard-page" : ""} ${data.page.kind === "notebook" ? "notebook-page" : ""} ${data.page.kind === "workflow" ? "workflow-page-content" : ""} ${showsFullWidth(data.page.full_width, allPagesWide) ? "full-width" : ""}${recordFull ? " record-full-page" : ""}${data.journalDay ? " journal-day-page" : ""} font-${data.page.font}`}
+                  className={`page-content ${data.page.kind === "database" ? "database-page" : ""} ${data.page.kind === "whiteboard" ? "whiteboard-page" : ""} ${data.page.kind === "notebook" ? "notebook-page" : ""} ${data.page.kind === "workflow" ? "workflow-page-content" : ""} ${data.page.kind === "agent" ? "agent-page-content" : ""} ${showsFullWidth(data.page.full_width, allPagesWide) ? "full-width" : ""}${recordFull ? " record-full-page" : ""}${data.journalDay ? " journal-day-page" : ""} font-${data.page.font}`}
                 >
                   {/* A record as a page of its own (#231): only the record. */}
                   {!recordFull && (<>
@@ -5855,14 +5869,19 @@ export default function WorkspaceApp({
                       defaultValue={data.page.title}
                       readOnly={!editable || !!data.draft}
                       onBlur={(e) => {
+                        const field = e.target;
                         if (
-                          e.target.value.trim() &&
-                          e.target.value !== data.page.title
+                          field.value.trim() &&
+                          field.value !== data.page.title
                         )
                           void act({
                             action: "page.update",
                             pageId,
-                            patch: { title: e.target.value },
+                            patch: { title: field.value },
+                          }).then((done) => {
+                            // An agent's name it may not have (its handle
+                            // taken or too short): the old name is back.
+                            if (!done && data.page.kind === "agent") field.value = data.page.title;
                           });
                       }}
                     />
@@ -6001,6 +6020,20 @@ export default function WorkspaceApp({
                     <NotebookView key={data.page.id} pageId={data.page.id} title={data.page.title} notebook={data.notebook} editable={editable && !data.page.locked} onError={(message) => notifyError(message)} />
                   ) : data.page.kind === "dashboard" && data.dashboard ? (
                     <DashboardView key={data.page.id} pageId={data.page.id} dashboard={data.dashboard} editable={editable} userId={boot.user.id} members={boot.members} pages={activePages} onRefresh={refresh} onError={notifyError} />
+                  ) : data.page.kind === "agent" && data.agent ? (
+                    <AgentPage
+                      key={data.page.id}
+                      agent={data.agent}
+                      editable={editable && !data.page.locked}
+                      pages={activePages.map((p) => ({ id: p.id, title: p.title, kind: p.kind, icon: p.icon, space_id: p.space_id, parent_id: p.parent_id }))}
+                      spaces={boot.spaces.map((s) => ({ id: s.id, name: s.name }))}
+                      me={{ id: boot.user.id, name: boot.user.name }}
+                      onOpen={(id, rowId) => (rowId ? (location.hash = pageLocationHash({ pageId: id, rowId })) : void openPage(id))}
+                      onReload={async () => {
+                        await refresh();
+                      }}
+                      onError={notifyError}
+                    />
                   ) : data.page.kind === "workflow" && data.workflow ? (
                     <WorkflowView
                       key={`${data.page.id}-${data.workflow.draft?.generation || ""}`}
@@ -6239,6 +6272,7 @@ export default function WorkspaceApp({
                       canResolve={data.role !== "viewer"}
                       act={act}
                       time={(value) => relativeTime(value, clock, locale)}
+                      onChanged={() => void refresh()}
                     />
                     <form
                       onSubmit={async (e) => {
@@ -7270,7 +7304,11 @@ export default function WorkspaceApp({
             spaceId,
             parentId: parent,
             ...(parent && parentRow ? { parentRowId: parentRow } : {}),
-            title: titleEncrypted ? ENCRYPTED_TITLE : newTitle.trim() || savedTemplate?.name || (starterTemplate && catalogFor(LOCALE_TAG === "de-DE" ? "de" : "en")[starterTemplate]?.name) || t("Ohne Titel", "Untitled"),
+            // An agent without a typed name: the server names it "Neuer
+            // Agent" (numbered with its handle when taken, design §15).
+            ...(newKind === "agent" && !newTitle.trim() && !titleEncrypted
+              ? {}
+              : { title: titleEncrypted ? ENCRYPTED_TITLE : newTitle.trim() || savedTemplate?.name || (starterTemplate && catalogFor(LOCALE_TAG === "de-DE" ? "de" : "en")[starterTemplate]?.name) || t("Ohne Titel", "Untitled") }),
             kind: newKind,
             // A workflow's schedule and "today" in the creator's time zone.
             ...(newKind === "workflow" ? { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" } : {}),
@@ -7306,7 +7344,8 @@ export default function WorkspaceApp({
             setAiCreate(false);
             setAiProposal(null);
             focusTitleOf.current = String(result.id);
-            void openPage(String(result.id));
+            // A new agent opens on its Setup tab (openspec add-agents).
+            void openPage(String(result.id), newKind === "agent" ? { pageId: String(result.id), tab: "setup" } : undefined);
           }
         }}
       />

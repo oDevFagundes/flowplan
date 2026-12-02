@@ -4,7 +4,7 @@
 
 Flowplan has AI in many places: Ask AI, AI actions, AI workflow steps, skills for outside clients and the MCP server. None of them lets a team keep an assistant of its own inside a space, with a name, standing instructions and a chosen set of tools. Today a team that wants "the QA assistant of the Complaints app" has to paste the same instructions into Ask AI every time, or connect an outside client over MCP. An agent page lets the team set this up once, share it with the space and see what it did.
 
-The prototype (https://claude.ai/artifact/1NkmeGT7aqKGcDsrbXjs7Y) shows the intended screens: Chat, Setup and Activity tabs on a new page kind.
+The prototype (https://claude.ai/artifact/CVzr4oukCffqQEhvJTdK3f) shows the intended screens: Chat, Setup and Activity tabs on a new page kind.
 
 ## What Changes
 

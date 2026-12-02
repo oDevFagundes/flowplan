@@ -82,6 +82,16 @@ export const AI_FEATURES = [
       "Workflows summarise, classify and extract fields – the AI only returns data, the workflow decides what happens.",
     ],
   },
+  {
+    // Agent pages (lib/agents/): the loop runs in personal-agents; its
+    // tokens count against the same quotas.
+    id: "agents",
+    label: ["Agenten", "Agents"],
+    description: [
+      "KI-Assistenten als Seiten, die Werkzeuge nutzen – Änderungen werden vorgeschlagen, bis ein Werkzeug erlaubt ist.",
+      "AI assistants as pages that use tools – changes are suggested until a tool is allowed.",
+    ],
+  },
 ] as const;
 
 export type AiFeature = (typeof AI_FEATURES)[number]["id"];

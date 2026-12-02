@@ -4,6 +4,7 @@ import { HttpError } from "./auth";
 import { updateNotesLevelSchema } from "./update-notes-pref";
 import { settingsLevelSchema } from "./settings-level";
 import { hiddenModulesOf } from "./feature-modules";
+import { agentsConfigured } from "./agents/config";
 import { hiddenModulesSchema } from "./feature-modules-schema";
 import { isDefaultToolbarLayout, parsedToolbarLayout, toolbarLayoutSchema, type ToolbarLayout } from "./toolbar-layout";
 import { MAX_UPLOAD_MB } from "./upload-limit";
@@ -176,7 +177,11 @@ export async function instanceSettings(): Promise<InstanceSettings> {
     );
   } catch {}
   const parsed = instanceSettingsSchema.safeParse({ ...defaults, ...stored });
-  return parsed.success ? parsed.data : defaults;
+  const settings = parsed.success ? parsed.data : { ...defaults };
+  // Agents run in personal-agents (lib/agents/runtime.ts): without its
+  // address the module cannot be on.
+  if (!agentsConfigured() && !settings.modulesOff.includes("agents")) settings.modulesOff = hiddenModulesOf([...settings.modulesOff, "agents"]);
+  return settings;
 }
 export async function saveInstanceSettings(input: unknown) {
   // The toolbar layout strictly: only known buttons, each once, bounded.

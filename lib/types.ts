@@ -1,6 +1,6 @@
 import type { Locale } from "./i18n";
 export type Role = "owner" | "editor" | "viewer";
-export type PageKind = "document" | "database" | "whiteboard" | "journal" | "dashboard" | "notebook" | "workflow";
+export type PageKind = "document" | "database" | "whiteboard" | "journal" | "dashboard" | "notebook" | "workflow" | "agent";
 export type User = {
   id: string;
   name: string;
@@ -53,6 +53,13 @@ export type Identity = User & {
   // This request confirmed the account once more (lib/step-up.ts); set
   // only by the server after confirmStep, never from the request body.
   stepUp?: boolean;
+  // Set when the request came with an agent's run token (lib/agents/run-tokens.ts):
+  // the run, the agent page and its version at the run's start, the token
+  // scope and what started it. The MCP handler guards every call by it.
+  agentRun?: { runId: string; pageId: string; agentVersion: number; scope: "read" | "write"; trigger: string };
+  // Acting on what an agent wrote (an applied suggestion): its comments start
+  // no agent (openspec add-agents, agent-triggers "Agents never start agents").
+  viaAgent?: boolean;
 };
 export type Workspace = {
   id: string;
@@ -304,6 +311,8 @@ export type Comment = {
   resolved: number;
   created_at: string;
   reactions?: Reaction[];
+  // An agent's reply to a mention (lib/agents/mentions.ts).
+  agentReply?: import("./agents/mentions").AgentReplyView;
 };
 export type Reaction = { emoji: string; count: number; mine: boolean; names: string[] };
 export type PageCounts = {
@@ -352,6 +361,8 @@ export type Bootstrap = {
   settingsLevel?: import("./settings-level").SettingsLevelBoot;
   // The features the person switched off (#378, lib/feature-modules.ts).
   modules?: import("./feature-modules").FeatureModulesBoot;
+  // Pages of the workspace's active agents (a dot in the tree, openspec add-agents).
+  activeAgents?: string[];
   // "Animationen" (#260, lib/motion-pref.ts).
   motion?: import("./motion-pref").MotionPref;
   // "Seiten in voller Breite anzeigen" (#257, lib/page-width-pref.ts).

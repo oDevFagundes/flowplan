@@ -20,6 +20,8 @@ export type InlineMessage = {
   edited_at: string | null;
   deleted: number;
   reactions: { emoji: string; count: number; mine: boolean; names: string[] }[];
+  // An agent's reply to a mention (lib/agents/mentions.ts).
+  agentReply?: import("./agents/mentions").AgentReplyView;
 };
 export type InlineThread = {
   id: string;

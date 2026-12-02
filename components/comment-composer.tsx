@@ -3,6 +3,7 @@ import { LinkTargetIcon } from "./page-link-icons-store";
 import { useKeyboardHints } from "@/lib/keyboard-hints";
 import { serverMessage } from "@/lib/server-message";
 import { LOCALE_TAG } from "@/lib/locale-tag";
+import { pageLocationHash } from "@/lib/page-location";
 import { useT } from "./i18n";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -43,7 +44,8 @@ const Mention = Node.create({
   inline: true,
   atom: true,
   addAttributes() {
-    return { userId: { default: null }, label: { default: "" } };
+    // agentId: an agent mention (openspec add-agents §9), by its page ID.
+    return { userId: { default: null }, agentId: { default: null }, label: { default: "" } };
   },
   parseHTML: () => [
     {
@@ -51,6 +53,7 @@ const Mention = Node.create({
       getAttrs: (el) => ({
         userId:
           (el as HTMLElement).getAttribute("data-comment-mention") || null,
+        agentId: (el as HTMLElement).getAttribute("data-comment-agent") || null,
         label: (el as HTMLElement).textContent?.replace(/^@/, ""),
       }),
     },
@@ -59,12 +62,15 @@ const Mention = Node.create({
     "span",
     {
       "data-comment-mention": node.attrs.userId || "",
-      class: "comment-mention",
+      ...(node.attrs.agentId ? { "data-comment-agent": node.attrs.agentId } : {}),
+      class: node.attrs.agentId ? "comment-mention agent" : "comment-mention",
     },
     "@" + node.attrs.label,
   ],
 });
-type MentionChoice = { id: string; name: string; email: string };
+// People, and agents (kind "agent", with their handle; renamedFrom: an old
+// handle that was typed).
+type MentionChoice = { id: string; name: string; email: string; kind?: "agent"; handle?: string; renamedFrom?: string };
 type MentionRange = {
   from: number;
   to: number;
@@ -147,7 +153,7 @@ export function CommentComposer({
         "aria-expanded": mention ? "true" : "false",
         ...(mention ? { "aria-controls": listId } : {}),
         ...(mention && choices[choice]
-          ? { "aria-activedescendant": `${listId}-${choices[choice].id}` }
+          ? { "aria-activedescendant": `${listId}-${choice}` }
           : {}),
         "aria-label": label,
         "aria-multiline": "true",
@@ -239,10 +245,12 @@ export function CommentComposer({
       .chain()
       .focus()
       .insertContentAt({ from: range.from, to: range.to }, [
-        {
-          type: "mention",
-          attrs: { userId: person.id, label: person.name.slice(0, 200) },
-        },
+        person.kind === "agent"
+          ? { type: "mention", attrs: { userId: null, agentId: person.id, label: (person.handle || person.name).slice(0, 200) } }
+          : {
+              type: "mention",
+              attrs: { userId: person.id, label: person.name.slice(0, 200) },
+            },
         { type: "text", text: " " },
       ])
       .run();
@@ -487,7 +495,7 @@ export function CommentComposer({
                 aria-controls={listId}
                 aria-activedescendant={
                   choices[choice]
-                    ? `${listId}-${choices[choice].id}`
+                    ? `${listId}-${choice}`
                     : undefined
                 }
                 value={mention.query}
@@ -534,14 +542,29 @@ export function CommentComposer({
               <button
                 type="button"
                 role="option"
-                id={`${listId}-${person.id}`}
+                id={`${listId}-${index}`}
                 aria-selected={choice === index}
-                key={person.id}
+                key={`${person.id}-${person.renamedFrom || ""}`}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => selectMention.current(person)}
               >
-                <span>{person.name}</span>
-                <small>{person.email}</small>
+                {person.kind === "agent" ? (
+                  <>
+                    <span>
+                      @{person.handle} · {person.name}
+                    </span>
+                    <small>
+                      {person.renamedFrom
+                        ? t(`@${person.renamedFrom} heißt jetzt @${person.handle}`, `@${person.renamedFrom} renamed to @${person.handle}`)
+                        : t("Agent", "Agent")}
+                    </small>
+                  </>
+                ) : (
+                  <>
+                    <span>{person.name}</span>
+                    <small>{person.email}</small>
+                  </>
+                )}
               </button>
             ))}
           </div>
@@ -582,7 +605,13 @@ export function CommentBody({
   function render(node: CommentNode, index: number): ReactNode {
     let child: ReactNode =
       node.type === "text" ? node.text : (node.content || []).map(render);
-    if (node.type === "mention")
+    if (node.type === "mention" && node.attrs?.agentId)
+      child = (
+        <a className="comment-mention agent" data-comment-agent={node.attrs.agentId} href={pageLocationHash({ pageId: node.attrs.agentId })} title={t("Erwähnter Agent", "Mentioned agent")}>
+          @{node.attrs.label}
+        </a>
+      );
+    else if (node.type === "mention")
       child = (
         <span
           className="comment-mention"

@@ -11,6 +11,9 @@ import { join } from "node:path";
 import type { Identity } from "../lib/types";
 
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-modules-"));
+// personal-agents configured: otherwise the agents module is always off
+// (lib/instance-settings.ts) and every list below would name it.
+process.env.AGENTS_URL ||= "http://personal-agents.invalid:8080";
 process.env.APP_URL = "https://flowplan.example.test";
 delete process.env.OIDC_ISSUER;
 const { FEATURE_MODULES, HOME_WIDGET_MODULE, PAGE_KIND_MODULE, SETTINGS_MODULE, SLASH_MODULE, VIEW_MODULE, hiddenModulesOf, isFeatureModule, moduleShownIn } = await import("../lib/feature-modules");

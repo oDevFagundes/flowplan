@@ -121,6 +121,25 @@ export function limitAiLookup(userId: string) {
   if (!allow(`ai-lookup:${userId}`, 120, 60_000))
     throw new HttpError(429, "Zu viele KI-Anfragen in kurzer Zeit. Bitte später erneut versuchen.");
 }
+// Messages to an agent (openspec add-agents task 4.5): 60 per person and
+// agent per hour. Refused with the time until the oldest one leaves the window.
+export class LimitError extends HttpError {
+  constructor(
+    message: string,
+    public retryAfter: number,
+  ) {
+    super(429, message);
+  }
+}
+export const AGENT_MESSAGES_PER_HOUR = 60;
+export function limitAgentMessages(userId: string, pageId: string, now = Date.now()) {
+  const key = `agent:${pageId}:${userId}`;
+  if (allow(key, AGENT_MESSAGES_PER_HOUR, HOUR, now)) return;
+  const oldest = (hits.get(key) || []).filter((at) => at > now - HOUR)[0];
+  const until = Math.max(blocked.get(key) || 0, oldest ? oldest + HOUR : now + 60_000);
+  const minutes = Math.max(1, Math.ceil((until - now) / 60_000));
+  throw new LimitError(`Zu viele Nachrichten an diesen Agenten. Versuche es in ${minutes} Minuten wieder.`, Math.ceil((until - now) / 1000));
+}
 // Connection tests, model lists and downloads in the settings.
 export function limitAiSetup(userId: string) {
   if (!allow(`ai-setup:${userId}`, 20, 10 * 60_000))

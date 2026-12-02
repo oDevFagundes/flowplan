@@ -37,6 +37,7 @@ import {
   Sparkle,
   ListMagnifyingGlass,
   ChatTeardropText,
+  Robot,
   Globe,
   Circle,
   type Icon,
@@ -80,6 +81,7 @@ const ICONS: Record<string, Icon> = {
   Sparkle,
   ListMagnifyingGlass,
   ChatTeardropText,
+  Robot,
   Globe,
 };
 

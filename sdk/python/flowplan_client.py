@@ -329,7 +329,7 @@ Page = TypedDict("Page", {
     "icon": Required[str],
     "cover": Required[str],
     "cover_position": float,
-    "kind": Required[Literal["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow"]],
+    "kind": Required[Literal["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow", "agent"]],
     "position": Required[float],
     "deleted_at": Required[Optional[str]],
     "created_by": Required[str],
@@ -1171,10 +1171,10 @@ CommandProfileSettingsLevelResult = TypedDict("CommandProfileSettingsLevelResult
     "settingsLevel": Required[dict[str, Any]],
 }, total=False)
 
-# Features the caller switches off for a calmer interface. For the caller, on all devices: `hidden` lists the features (flashcards, whiteboards, notebooks, journal, dashboards, workflows, drawio, ai, views, forms, meetings, skills, testplans) whose entry points the interface leaves out – the kinds of page in "New page", entries of the "/" menu and the formatting toolbar, quick search commands, sidebar places, home widgets and view types. Only the interface: pages, records and views of a hidden kind stay visible and usable, and nothing about permissions or this API changes. null goes back to the instance's default (what new accounts start with, set by the administration). The bootstrap's `modules` carries the hidden features that apply, whether they are the caller's own choice and the instance's default, and `off` (only when there are any): features the administration switched off for the whole instance – hidden whatever the choice and refused by the server (403) in commands, routes and MCP tools.
+# Features the caller switches off for a calmer interface. For the caller, on all devices: `hidden` lists the features (flashcards, whiteboards, notebooks, journal, dashboards, workflows, drawio, ai, views, forms, meetings, skills, testplans, agents) whose entry points the interface leaves out – the kinds of page in "New page", entries of the "/" menu and the formatting toolbar, quick search commands, sidebar places, home widgets and view types. Only the interface: pages, records and views of a hidden kind stay visible and usable, and nothing about permissions or this API changes. null goes back to the instance's default (what new accounts start with, set by the administration). The bootstrap's `modules` carries the hidden features that apply, whether they are the caller's own choice and the instance's default, and `off` (only when there are any): features the administration switched off for the whole instance – hidden whatever the choice and refused by the server (403) in commands, routes and MCP tools.
 CommandProfileModules = TypedDict("CommandProfileModules", {
     "action": Required[Literal["profile.modules"]],
-    "hidden": Required[Optional[list[Literal["flashcards", "whiteboards", "notebooks", "journal", "dashboards", "workflows", "drawio", "ai", "views", "forms", "meetings", "skills", "testplans"]]]],
+    "hidden": Required[Optional[list[Literal["flashcards", "whiteboards", "notebooks", "journal", "dashboards", "workflows", "drawio", "ai", "views", "forms", "meetings", "skills", "testplans", "agents"]]]],
 }, total=False)
 
 CommandProfileModulesResult = TypedDict("CommandProfileModulesResult", {
@@ -1262,7 +1262,7 @@ CommandPageCreate = TypedDict("CommandPageCreate", {
     "workspaceId": Required[str],
     "spaceId": Required[str],
     "title": str,  # Required unless `templateId` or `starterTemplate` is given: from a template the given title wins, without one the page takes the template's name
-    "kind": Literal["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow"],  # Default: document
+    "kind": Literal["document", "database", "whiteboard", "journal", "dashboard", "notebook", "workflow", "agent"],  # Default: document
     "parentId": str,  # Parent page in the same space
     "parentRowId": str,  # A record of the parent database (`parentId`): the page goes below that record and inherits its access. Needs edit rights on the record
     "databaseKind": Literal["tasks", "documents", "contacts", "empty", "flashcards"],
@@ -2081,6 +2081,132 @@ CommandSkillRestoreResult = TypedDict("CommandSkillRestoreResult", {
     "status": Required[Literal["draft", "active"]],  # As saved: draft with an API token
 }, total=False)
 
+# Create an agent page. A page of kind `agent` in a space, with the same checks as `page.create` (editors of the space). It starts as a draft owned by its creator: a handle made from the title (see `agent.update`), the whole space as context, the runtime's default model, read tools Allowed, change tools Ask first, run tools Off, only chat as its trigger. A title whose handle is taken or reserved is refused with 409, one whose handle would have fewer than 2 characters with 400. Without a title the agent is named "Neuer Agent" ("New agent"); when that handle is taken, name and handle get the next free number ("New agent 2", `new-agent-2`). 403 while the agents module is off.
+CommandAgentCreate = TypedDict("CommandAgentCreate", {
+    "action": Required[Literal["agent.create"]],
+    "workspaceId": Required[str],
+    "spaceId": Required[str],
+    "parentId": str,
+    "title": str,
+}, total=False)
+
+CommandAgentCreateResult = TypedDict("CommandAgentCreateResult", {
+    "id": Required[str],
+}, total=False)
+
+# Change an agent's setup. Editors of the agent page. Every save keeps a version. The mention handle is always made from `name` (the page title) and is not an input (a `handle` sent is ignored): lowercase, ä/ö/ü/ß as ae/oe/ue/ss, other accents dropped, every other character outside a–z and 0–9 a hyphen, at most 40 characters. A new name whose handle is taken by another agent of the workspace or reserved for one is refused with 409, one whose handle would have fewer than 2 characters with 400. Renaming the page (`page.update` with `title`, MCP `update_page`) changes the handle the same way and keeps the agent's status. When the handle of an active or paused agent changes, the old one stays reserved for this agent for 90 days. `context` stays inside the agent's workspace. Read groups (`read`, `tests`) are only `off` or `allowed`. With an API token the agent is always saved as a draft, so an AI client cannot put instructions in front of other people; a person activates it in the browser.
+CommandAgentUpdate = TypedDict("CommandAgentUpdate", {
+    "action": Required[Literal["agent.update"]],
+    "pageId": Required[str],
+    "name": str,  # The page title; the handle is made from it
+    "description": str,
+    "instructions": str,  # Markdown
+    "context": dict[str, Any],
+    "model": Optional[str],  # A model of the runtime's GET /models; null: its default
+    "stepLimit": Union[Literal[5], Literal[10], Literal[25]],
+    "tools": dict[str, Literal["off", "ask", "allowed"]],
+    "triggers": dict[str, Any],
+    "access": dict[str, Any],
+    "baseVersion": int,  # Refused with 409 when the agent has a newer version
+}, total=False)
+
+CommandAgentUpdateResult = TypedDict("CommandAgentUpdateResult", {
+    "pageId": Required[str],
+    "version": Required[int],
+    "status": Required[Literal["draft", "active", "paused"]],
+    "handle": Required[str],
+}, total=False)
+
+# Activate an agent. Editors of the agent page, signed in in the browser; refused for API tokens.
+CommandAgentActivate = TypedDict("CommandAgentActivate", {
+    "action": Required[Literal["agent.activate"]],
+    "pageId": Required[str],
+}, total=False)
+
+CommandAgentActivateResult = TypedDict("CommandAgentActivateResult", {
+    "pageId": Required[str],
+    "version": Required[int],
+    "status": Required[Literal["draft", "active", "paused"]],
+    "handle": Required[str],
+}, total=False)
+
+# Pause an agent. Editors of the agent page. A paused agent answers only its editors and runs on no trigger.
+CommandAgentPause = TypedDict("CommandAgentPause", {
+    "action": Required[Literal["agent.pause"]],
+    "pageId": Required[str],
+}, total=False)
+
+CommandAgentPauseResult = TypedDict("CommandAgentPauseResult", {
+    "pageId": Required[str],
+    "version": Required[int],
+    "status": Required[Literal["draft", "active", "paused"]],
+    "handle": Required[str],
+}, total=False)
+
+# Restore an earlier version of an agent's setup. Saved as a new version; its context is checked again. Restoring never activates an agent; with an API token it is saved as a draft.
+CommandAgentRestoreVersion = TypedDict("CommandAgentRestoreVersion", {
+    "action": Required[Literal["agent.restoreVersion"]],
+    "pageId": Required[str],
+    "version": Required[int],
+}, total=False)
+
+CommandAgentRestoreVersionResult = TypedDict("CommandAgentRestoreVersionResult", {
+    "pageId": Required[str],
+    "version": Required[int],
+    "status": Required[Literal["draft", "active", "paused"]],
+    "handle": Required[str],
+}, total=False)
+
+# Apply a change an agent suggested. The person the run worked for (for scheduled and workflow runs: an editor of the agent). The tool runs again with its stored arguments as that person, with rights and the target checked again; a record changed since the suggestion is refused with 409.
+CommandAgentSuggestionApply = TypedDict("CommandAgentSuggestionApply", {
+    "action": Required[Literal["agent.suggestion.apply"]],
+    "suggestionId": Required[str],
+}, total=False)
+
+CommandAgentSuggestionApplyResult = TypedDict("CommandAgentSuggestionApplyResult", {
+    "ok": Required[bool],
+    "state": Required[Literal["applied"]],
+    "result": Required[Any],
+}, total=False)
+
+# Discard a change an agent suggested. Who may apply it may discard it. Nothing changes.
+CommandAgentSuggestionDiscard = TypedDict("CommandAgentSuggestionDiscard", {
+    "action": Required[Literal["agent.suggestion.discard"]],
+    "suggestionId": Required[str],
+}, total=False)
+
+CommandAgentSuggestionDiscardResult = TypedDict("CommandAgentSuggestionDiscardResult", {
+    "ok": Required[bool],
+    "state": Required[Literal["discarded"]],
+}, total=False)
+
+# Undo a change an agent made with an Allowed tool. Created pages and records go to the trash, a comment is removed, changed pages and records get their previous version.
+CommandAgentUndo = TypedDict("CommandAgentUndo", {
+    "action": Required[Literal["agent.undo"]],
+    "runId": Required[str],
+    "n": Required[int],  # The step of the run
+}, total=False)
+
+CommandAgentUndoResult = TypedDict("CommandAgentUndoResult", {
+    "ok": Required[bool],
+}, total=False)
+
+# Send an edited text comment to the agents it mentions again. After `thread.edit` answered with `resend`, the author confirms which agents get the edited message: one new run per agent replies in the thread, earlier replies stay. `version` is the message's current version; a message changed since is refused with 409. At most 3 agents run; each outcome says whether it was queued or why not.
+CommandAgentMentionResend = TypedDict("CommandAgentMentionResend", {
+    "action": Required[Literal["agent.mention.resend"]],
+    "pageId": Required[str],
+    "rowId": str,
+    "threadId": Required[str],
+    "messageId": Required[str],
+    "version": Required[int],
+    "agentIds": Required[list[str]],
+}, total=False)
+
+CommandAgentMentionResendResult = TypedDict("CommandAgentMentionResendResult", {
+    "ok": Required[bool],
+    "agents": Required[list[dict[str, Any]]],
+}, total=False)
+
 # Create or change an inbound e-mail address. Workspace owners only. Mail to the address becomes a page below `pageId` (a document) or a record in it (a database). Only the listed senders (addresses or domains) get in. Without `id` a new address with a fresh token is created (at most 50 per workspace). `secret` sets a signing key for the HMAC check of the webhook ("" removes it).
 CommandInboundSave = TypedDict("CommandInboundSave", {
     "action": Required[Literal["inbound.save"]],
@@ -2258,7 +2384,7 @@ CommandHomeSaveResult = TypedDict("CommandHomeSaveResult", {
 }, total=False)
 
 # One action of the interface, as sent by POST /api/command.
-Command = Union["CommandStudySettings", "CommandStudyQueue", "CommandStudyReview", "CommandStudyReviews", "CommandStudyReminder", "CommandStudyUndo", "CommandStudyPrefs", "CommandStudyHistory", "CommandStudyParams", "CommandStudyOptimize", "CommandStudyDue", "CommandStudyStats", "CommandWorkspaceCreate", "CommandWorkspaceTheme", "CommandWorkspaceLinkRules", "CommandWorkspacePrintPresets", "CommandProfilePrint", "CommandProfilePlainLook", "CommandProfileTextMenu", "CommandProfilePageIcon", "CommandProfileExternalLinkIcon", "CommandProfileQuoteShortcut", "CommandProfileFormattingToolbar", "CommandProfileToolbarLayout", "CommandProfileMotion", "CommandProfileFullWidthPages", "CommandProfileCommentMargin", "CommandProfileWhiteboardCanvas", "CommandProfileNotificationSound", "CommandProfileStartScreen", "CommandProfileUpdateNotes", "CommandProfileSettingsLevel", "CommandProfileModules", "CommandProfileHtmlScripts", "CommandProfileHtmlScriptsClear", "CommandReleaseNotesList", "CommandSpaceCreate", "CommandSpaceUpdate", "CommandSpaceReorder", "CommandPageCreate", "CommandBlockIds", "CommandPageUpdate", "CommandE2eeAppend", "CommandPageOwner", "CommandPageReview", "CommandPageAliases", "CommandPageProperties", "CommandPagesTag", "CommandTagSave", "CommandCollectionCreate", "CommandCollectionUpdate", "CommandPropertySave", "CommandTagScope", "CommandPropertyScope", "CommandMetaUsage", "CommandPageMoveCheck", "CommandTemplateCopy", "CommandTemplateDependencies", "CommandRowRepeat", "CommandDatabaseSettings", "CommandPageMove", "CommandPageDelete", "CommandPageRestore", "CommandPagePurge", "CommandFileDelete", "CommandFilesDeleteUnused", "CommandFileRestore", "CommandFilePurge", "CommandTemplatePurge", "CommandTrashEmpty", "CommandPageDuplicate", "CommandPageFollow", "CommandPageCollapseProperties", "CommandDatabaseCollapseRecordProperties", "CommandJournalCompletedMine", "CommandSidebarState", "CommandTaskAdd", "CommandTasksSeen", "CommandFavorite", "CommandDatabaseUpdate", "CommandRowCreate", "CommandRowUpdate", "CommandRowDelete", "CommandWhiteboardToRecords", "CommandPageTasksToDatabase", "CommandPageTasksToDatabaseUndo", "CommandRowsImport", "CommandCommentCreate", "CommandCommentResolve", "CommandMemberInvite", "CommandInviteLinkCreate", "CommandInviteLinkRevoke", "CommandCalendarFeed", "CommandCalendarFeedRevoke", "CommandDashboardSave", "CommandNotebookSheetAdd", "CommandWebhookDelete", "CommandTestrunStart", "CommandTestrunRecord", "CommandSkillSave", "CommandSkillDelete", "CommandSkillRestore", "CommandInboundSave", "CommandInboundRotate", "CommandInboundDelete", "CommandIssueSyncConnect", "CommandIssueSyncDisconnect", "CommandIssueSyncMap", "CommandIssueSyncUnmap", "CommandCalendarSyncMap", "CommandCalendarSyncUnmap", "CommandCalendarSyncDisconnect", "CommandMeetingNote", "CommandNotificationWeekly", "CommandShortcutsSave", "CommandHomeSave", "CommandOther"]
+Command = Union["CommandStudySettings", "CommandStudyQueue", "CommandStudyReview", "CommandStudyReviews", "CommandStudyReminder", "CommandStudyUndo", "CommandStudyPrefs", "CommandStudyHistory", "CommandStudyParams", "CommandStudyOptimize", "CommandStudyDue", "CommandStudyStats", "CommandWorkspaceCreate", "CommandWorkspaceTheme", "CommandWorkspaceLinkRules", "CommandWorkspacePrintPresets", "CommandProfilePrint", "CommandProfilePlainLook", "CommandProfileTextMenu", "CommandProfilePageIcon", "CommandProfileExternalLinkIcon", "CommandProfileQuoteShortcut", "CommandProfileFormattingToolbar", "CommandProfileToolbarLayout", "CommandProfileMotion", "CommandProfileFullWidthPages", "CommandProfileCommentMargin", "CommandProfileWhiteboardCanvas", "CommandProfileNotificationSound", "CommandProfileStartScreen", "CommandProfileUpdateNotes", "CommandProfileSettingsLevel", "CommandProfileModules", "CommandProfileHtmlScripts", "CommandProfileHtmlScriptsClear", "CommandReleaseNotesList", "CommandSpaceCreate", "CommandSpaceUpdate", "CommandSpaceReorder", "CommandPageCreate", "CommandBlockIds", "CommandPageUpdate", "CommandE2eeAppend", "CommandPageOwner", "CommandPageReview", "CommandPageAliases", "CommandPageProperties", "CommandPagesTag", "CommandTagSave", "CommandCollectionCreate", "CommandCollectionUpdate", "CommandPropertySave", "CommandTagScope", "CommandPropertyScope", "CommandMetaUsage", "CommandPageMoveCheck", "CommandTemplateCopy", "CommandTemplateDependencies", "CommandRowRepeat", "CommandDatabaseSettings", "CommandPageMove", "CommandPageDelete", "CommandPageRestore", "CommandPagePurge", "CommandFileDelete", "CommandFilesDeleteUnused", "CommandFileRestore", "CommandFilePurge", "CommandTemplatePurge", "CommandTrashEmpty", "CommandPageDuplicate", "CommandPageFollow", "CommandPageCollapseProperties", "CommandDatabaseCollapseRecordProperties", "CommandJournalCompletedMine", "CommandSidebarState", "CommandTaskAdd", "CommandTasksSeen", "CommandFavorite", "CommandDatabaseUpdate", "CommandRowCreate", "CommandRowUpdate", "CommandRowDelete", "CommandWhiteboardToRecords", "CommandPageTasksToDatabase", "CommandPageTasksToDatabaseUndo", "CommandRowsImport", "CommandCommentCreate", "CommandCommentResolve", "CommandMemberInvite", "CommandInviteLinkCreate", "CommandInviteLinkRevoke", "CommandCalendarFeed", "CommandCalendarFeedRevoke", "CommandDashboardSave", "CommandNotebookSheetAdd", "CommandWebhookDelete", "CommandTestrunStart", "CommandTestrunRecord", "CommandSkillSave", "CommandSkillDelete", "CommandSkillRestore", "CommandAgentCreate", "CommandAgentUpdate", "CommandAgentActivate", "CommandAgentPause", "CommandAgentRestoreVersion", "CommandAgentSuggestionApply", "CommandAgentSuggestionDiscard", "CommandAgentUndo", "CommandAgentMentionResend", "CommandInboundSave", "CommandInboundRotate", "CommandInboundDelete", "CommandIssueSyncConnect", "CommandIssueSyncDisconnect", "CommandIssueSyncMap", "CommandIssueSyncUnmap", "CommandCalendarSyncMap", "CommandCalendarSyncUnmap", "CommandCalendarSyncDisconnect", "CommandMeetingNote", "CommandNotificationWeekly", "CommandShortcutsSave", "CommandHomeSave", "CommandOther"]
 
 # ---- Parameters of the operations ----
 
@@ -2736,6 +2862,14 @@ EmbedQuery = TypedDict("EmbedQuery", {
 
 ListWebhooksQuery = TypedDict("ListWebhooksQuery", {
     "workspace": Required[str],  # Workspace ID
+}, total=False)
+
+AskAgentsQuery = TypedDict("AskAgentsQuery", {
+    "page": Required[str],  # The open page
+}, total=False)
+
+AgentRunEventsQuery = TypedDict("AgentRunEventsQuery", {
+    "after": int,  # The last event id seen
 }, total=False)
 
 ListSkillsQuery = TypedDict("ListSkillsQuery", {
@@ -3456,6 +3590,50 @@ class FlowplanClient:
         """Register a webhook — Owners with a write token. At most 20 per workspace. Deliveries are signed and retried up to six times; see the WebhookDelivery schema. Removing: `webhook.delete` via POST /api/command. (POST /api/webhooks)"""
         return self._json("POST", "/api/webhooks", json_body=body, headers=headers, idempotent=True, idempotency_key=idempotency_key)
 
+    def ask_agents(self, query: "AskAgentsQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Agents to ask about a page — The agents the Ask AI panel offers on an open page: active, the caller may use them, their chat is on and their context includes the page (openspec add-agents). `workspaceHasAgents`: whether the page's workspace has any such agent the caller may use at all, also when none works on this page (the panel then explains why the list is empty). Empty and false while the agents module or the AI is off. (GET /api/agents)"""
+        return self._json("GET", "/api/agents", query=dict(query) if query else None, headers=headers)
+
+    def agent_chat(self, page_id: str, body: dict[str, Any], headers: Optional[dict[str, str]] = None) -> bytes:
+        """Send a message to an agent — People who may use the agent (agent pages, openspec add-agents). Checks the agents module, the AI switches, the AI quota, 60 messages per person and agent per hour and one running answer per conversation (429 with `Retry-After`), then starts the run on personal-agents (503 when it is unavailable; nothing is recorded then). Answers with Server-Sent Events: `run` (runId, conversationId), then `step`, `text`, `suggestion`, and `done` or `error`. The run goes on when the connection drops; reattach with GET …/runs/{runId}/events. (POST /api/agents/{pageId}/chat)"""
+        return self._bytes("POST", "/api/agents/" + _p(page_id) + "/chat", json_body=body, headers=headers)
+
+    def agent_run_events(self, page_id: str, run_id: str, query: Optional["AgentRunEventsQuery"] = None, headers: Optional[dict[str, str]] = None) -> bytes:
+        """Follow an agent run again — The person the run worked for, or an editor of the agent. With `Last-Event-ID` (or `after`) the events after that one; a run that ended answers with its stored answer and its end. (GET /api/agents/{pageId}/runs/{runId}/events)"""
+        return self._bytes("GET", "/api/agents/" + _p(page_id) + "/runs/" + _p(run_id) + "/events", query=dict(query) if query else None, headers=headers)
+
+    def agent_conversations(self, page_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Your conversations with an agent — People who may read the agent page; only their own conversations, newest first (at most 50). (GET /api/agents/{pageId}/conversations)"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/conversations", headers=headers)
+
+    def agent_conversation(self, page_id: str, conversation_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """A conversation with an agent — Only the person who started it. Its messages and, per run, the steps, the suggestions with their state and the changes made (with whether they can be undone). (GET /api/agents/{pageId}/conversations/{conversationId})"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/conversations/" + _p(conversation_id), headers=headers)
+
+    def agent_models(self, page_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Models an agent can use — The models personal-agents offers, its default, and `missing`: the agent's model when it is no longer offered (it then answers with the default). `available` is false while personal-agents cannot be reached. (GET /api/agents/{pageId}/models)"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/models", headers=headers)
+
+    def agent_choices(self, page_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """People and groups for an agent's access list — Editors of the agent page: the workspace's members and groups, the directory groups, and the names of the current list. (GET /api/agents/{pageId}/choices)"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/choices", headers=headers)
+
+    def agent_versions(self, page_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Versions of an agent's setup — People who may read the agent page: every saved setup, newest first, with who saved it, when and whether from the browser or an API token. Restore one with the command agent.restoreVersion. (GET /api/agents/{pageId}/versions)"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/versions", headers=headers)
+
+    def agent_activity(self, page_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """An agent's activity — Editors of the agent page: totals of the last 30 days (conversations, changes applied, suggestions waiting, tokens) and the latest 100 runs. (GET /api/agents/{pageId}/activity)"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/activity", headers=headers)
+
+    def agent_run(self, page_id: str, run_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """An agent run with its tool calls — The person the run worked for, or an editor of the agent: each tool call with its input and result; a result from a page or record the caller may not read is left out (`hidden`). (GET /api/agents/{pageId}/runs/{runId})"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/runs/" + _p(run_id), headers=headers)
+
+    def agent_run_stop(self, page_id: str, run_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Stop an agent's answer — The person the run worked for, or an editor of the agent. The run token ends at once, so no further tool is called; changes made and suggestions stay. (POST /api/agents/{pageId}/runs/{runId}/stop)"""
+        return self._json("POST", "/api/agents/" + _p(page_id) + "/runs/" + _p(run_id) + "/stop", headers=headers)
+
     def list_skills(self, query: "ListSkillsQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
         """Skills offered in a workspace — Members see the active skills they may use; owners all skills of the workspace with their access, versions and what they can choose (their workspaces, people and groups). Changed with `skill.save`, `skill.delete` and `skill.restore`. (GET /api/skills)"""
         return self._json("GET", "/api/skills", query=dict(query) if query else None, headers=headers)
@@ -3653,7 +3831,7 @@ class FlowplanClient:
         return self._json("POST", "/api/workflow-approvals/" + _p(approval_id), json_body=body, headers=headers)
 
     def mcp(self, body: "McpRequest", headers: Optional[dict[str, str]] = None) -> "McpResponse":
-        """MCP server (Streamable HTTP, JSON answers) — For AI assistants. Only API tokens sign in; read tokens get the reading tools, write tokens all. 120 calls per person and minute, then 429 with `Retry-After`. Tools: list_workspaces, list_pages, search, list_collections, run_collection, read_page, query_database, get_record, my_tasks, get_meeting_note (reading); create_page, append_to_page, update_page, move_page, trash_page, set_task, create_record, update_record, update_database_properties, trash_record, save_collection, delete_collection, create_meeting_note (writing; nothing is deleted permanently – trash_page and trash_record move to the trash); and the workflow tools. (POST /api/mcp)"""
+        """MCP server (Streamable HTTP, JSON answers) — For AI assistants. Only API tokens sign in; read tokens get the reading tools, write tokens all. 120 calls per person and minute, then 429 with `Retry-After`. Tools: list_workspaces, list_pages, search, list_collections, run_collection, read_page, query_database, get_record, my_tasks, get_meeting_note (reading); create_page, append_to_page, update_page, move_page, trash_page, set_task, create_record, update_record, update_database_properties, trash_record, add_comment, save_collection, delete_collection, create_meeting_note (writing; nothing is deleted permanently – trash_page and trash_record move to the trash); the workflow tools; and the agent tools list_agents, get_agent_run (reading), ask_agent (asks an agent as the token's person and waits up to 60 seconds for its answer; needs the token permission “AI and transcription”; with a read token the agent only reads) and save_agent (writing; always saved as a draft – only a person in the browser activates an agent). Prompts: the built-in ones, the skills you may use, and one per active agent with “Over MCP” on that you may use, named after its handle. (POST /api/mcp)"""
         return self._json("POST", "/api/mcp", json_body=body, headers=headers)
 
 

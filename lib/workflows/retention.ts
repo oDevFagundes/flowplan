@@ -3,9 +3,10 @@
 // FLOWPLAN_WORKFLOW_RUN_DAYS, at most FLOWPLAN_WORKFLOW_RUNS_KEPT runs per
 // workflow (oldest first; open runs are never deleted), dispatched events
 // after a day, undispatched ones after seven (counted). Versions stay as
-// long as the page.
+// long as the page. Agent runs follow their own period (lib/agents/retention.ts).
 import { all, run, sql } from "../db";
 import { workflowLimits } from "./limits";
+import { agentRunRetention } from "../agents/retention";
 
 const BATCH = 500;
 const FINISHED = "('succeeded','failed','cancelled')";
@@ -27,5 +28,7 @@ export async function workflowRetention(now = Date.now()) {
   }
   const dispatched = (await run("DELETE FROM workflow_events WHERE dispatched_at IS NOT NULL AND dispatched_at<?", now - 86_400_000)).changes;
   const stale = (await run("DELETE FROM workflow_events WHERE dispatched_at IS NULL AND created_at<?", now - 7 * 86_400_000)).changes;
-  return { runs, events: dispatched, undispatched: stale };
+  // Agent runs (lib/agents/retention.ts, FLOWPLAN_AGENT_RUN_DAYS).
+  const agentRuns = await agentRunRetention(now);
+  return { runs, events: dispatched, undispatched: stale, agentRuns };
 }
