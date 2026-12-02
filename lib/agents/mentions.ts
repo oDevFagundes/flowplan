@@ -14,7 +14,7 @@
 // The answer is kept in agent_replies, never in the comment's body, so
 // search, exports, webhooks and notifications never carry it; its sources
 // are checked again for each viewer when a thread is read.
-import { all, id, one, run } from "../db";
+import { all, id, one, run, transaction } from "../db";
 import { aiMayRead } from "../ai/access";
 import { modulesOff } from "../instance-modules";
 import { isGuest } from "../permissions";
@@ -136,7 +136,7 @@ export async function mentionAgents(
 ): Promise<MentionOutcome[]> {
   // A comment an agent writes (its add_comment tool, as the person) never
   // starts an agent (agent-triggers "Agents never start agents").
-  if (!agentIds.length || user.agentRun) return [];
+  if (!agentIds.length || user.agentRun || user.viaAgent) return [];
   const off = (await modulesOff()).includes("agents");
   const guest = await isGuest(user, page.workspace_id);
   const outcomes: MentionOutcome[] = [];
@@ -244,6 +244,31 @@ export function sourceChecker() {
   };
 }
 
+export function mergeSources(...all: ReplySources[]): ReplySources {
+  return {
+    pages: [...new Set(all.flatMap((s) => s.pages ?? []))],
+    rows: [...new Set(all.flatMap((s) => s.rows ?? []))],
+    skills: [...new Set(all.flatMap((s) => s.skills ?? []))],
+    untied: all.some((s) => s.untied),
+  };
+}
+// The sources of the agent replies a mention's task may have quoted: the
+// earlier replies of the same thread (text comments) or page or record
+// (page and record comments) that went into the thread.
+async function quotedSources(kind: "comment" | "inline", pageId: string, rowId: string | null, threadId: string): Promise<ReplySources[]> {
+  const rows =
+    kind === "inline"
+      ? await all<{ sources: string }>("SELECT r.sources FROM agent_replies r JOIN inline_messages m ON m.id=r.item_id WHERE r.kind='inline' AND m.thread_id=? AND r.private=0", threadId)
+      : await all<{ sources: string }>("SELECT sources FROM agent_replies WHERE kind='comment' AND page_id=? AND row_id IS NOT DISTINCT FROM ? AND private=0", pageId, rowId);
+  return rows.map((r) => {
+    try {
+      return { pages: [], rows: [], skills: [], untied: false, ...JSON.parse(r.sources) } as ReplySources;
+    } catch {
+      return { pages: [], rows: [], skills: [], untied: true };
+    }
+  });
+}
+
 const READERS_MAX = 5000;
 // Everyone who can read the thread's page (and record): members and guests.
 async function threadReaders(page: Page, rowId: string | null) {
@@ -263,6 +288,7 @@ async function threadReaders(page: Page, rowId: string | null) {
 export async function postMentionReply(runId: string, raw: unknown) {
   const source = raw as Partial<MentionSource>;
   if (!source?.kind || !source.itemId || !source.pageId) return null;
+  const kind = source.kind;
   if (await one("SELECT 1 FROM agent_replies WHERE run_id=?", runId)) return null;
   const runRow = await one<{ page_id: string; acting_user_id: string | null; status: string }>("SELECT page_id,acting_user_id,status FROM agent_runs WHERE id=?", runId);
   if (!runRow?.acting_user_id || runRow.status !== "done") return null;
@@ -277,7 +303,9 @@ export async function postMentionReply(runId: string, raw: unknown) {
       ? await one<{ id: string }>("SELECT t.id FROM inline_threads t JOIN inline_messages m ON m.thread_id=t.id WHERE m.id=? AND t.page_id=?", source.itemId, page.id)
       : await one<{ id: string }>("SELECT id FROM comments WHERE id=? AND page_id=?", source.itemId, page.id);
   if (!thread) return null;
-  const sources = await runSources(runId, runRow.page_id);
+  // The task quoted earlier agent replies of the thread (mentionThread,
+  // plainCommentThread): what they read counts as read by this run as well.
+  const sources = mergeSources(await runSources(runId, runRow.page_id), ...(await quotedSources(source.kind, page.id, rowId, thread.id)));
   const readers = await threadReaders(page, rowId);
   const visibleTo = sourceChecker();
   let open = !!readers;
@@ -286,38 +314,41 @@ export async function postMentionReply(runId: string, raw: unknown) {
   const replyId = id(),
     itemId = id(),
     now = Date.now();
-  const kept = await run(
-    "INSERT INTO agent_replies(id,run_id,agent_page_id,acting_user_id,page_id,row_id,kind,item_id,answer,private,sources,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(run_id) DO NOTHING",
-    replyId,
-    runId,
-    runRow.page_id,
-    runRow.acting_user_id,
-    page.id,
-    rowId,
-    source.kind,
-    itemId,
-    answer,
-    open ? 0 : 1,
-    JSON.stringify(sources),
-    now,
-  );
-  if (!kept.changes) return null;
   const author = await one<{ name: string }>("SELECT name FROM users WHERE id=?", runRow.acting_user_id);
-  if (source.kind === "inline") {
-    await run(
-      "INSERT INTO inline_messages(id,thread_id,author_id,author_name,body,agent_page_id) VALUES(?,?,?,?,'',?)",
-      itemId,
-      thread.id,
-      runRow.acting_user_id,
-      author?.name ?? "",
+  // The reply and its comment together, or neither (a retry posts it then).
+  const posted = await transaction(async () => {
+    const kept = await run(
+      "INSERT INTO agent_replies(id,run_id,agent_page_id,acting_user_id,page_id,row_id,kind,item_id,answer,private,sources,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(run_id) DO NOTHING",
+      replyId,
+      runId,
       runRow.page_id,
+      runRow.acting_user_id,
+      page.id,
+      rowId,
+      kind,
+      itemId,
+      answer,
+      open ? 0 : 1,
+      JSON.stringify(sources),
+      now,
     );
-    await run("UPDATE inline_threads SET version=version+1 WHERE id=?", thread.id);
-    threadsChanged(page.id, rowId);
-  } else {
-    await run("INSERT INTO comments(id,page_id,row_id,author_id,body,agent_page_id) VALUES(?,?,?,?,'',?)", itemId, page.id, rowId, runRow.acting_user_id, runRow.page_id);
-    pagesChanged([page.id]);
-  }
+    if (!kept.changes) return false;
+    if (kind === "inline") {
+      await run(
+        "INSERT INTO inline_messages(id,thread_id,author_id,author_name,body,agent_page_id) VALUES(?,?,?,?,'',?)",
+        itemId,
+        thread.id,
+        runRow.acting_user_id,
+        author?.name ?? "",
+        runRow.page_id,
+      );
+      await run("UPDATE inline_threads SET version=version+1 WHERE id=?", thread.id);
+    } else await run("INSERT INTO comments(id,page_id,row_id,author_id,body,agent_page_id) VALUES(?,?,?,?,'',?)", itemId, page.id, rowId, runRow.acting_user_id, runRow.page_id);
+    return true;
+  });
+  if (!posted) return null;
+  if (source.kind === "inline") threadsChanged(page.id, rowId);
+  else pagesChanged([page.id]);
   if (!open) {
     const agentName = (await loadAgent(runRow.page_id))?.name ?? "";
     await opsNotify([runRow.acting_user_id], runRow.page_id, (tr) =>
@@ -384,12 +415,12 @@ export async function agentReplyViews(viewer: Identity, kind: "comment" | "inlin
 
 // Agent mention nodes with the agent's current handle when read; a deleted
 // agent shows as "@handle (deleted)" without a link.
-export async function currentAgentMentions(content: CommentNode, cache = new Map<string, { handle: string; deleted: boolean } | null>()): Promise<CommentNode> {
+export async function currentAgentMentions(content: CommentNode, workspaceId: string, cache = new Map<string, { handle: string; deleted: boolean } | null>()): Promise<CommentNode> {
   const visit = async (n: CommentNode): Promise<CommentNode> => {
     if (n.type === "mention" && n.attrs?.agentId) {
       const agentId = n.attrs.agentId;
       if (!cache.has(agentId)) {
-        const a = await one<{ handle: string; deleted_at: string | null }>("SELECT a.handle,p.deleted_at FROM agents a JOIN pages p ON p.id=a.page_id WHERE a.page_id=?", agentId);
+        const a = await one<{ handle: string; deleted_at: string | null }>("SELECT a.handle,p.deleted_at FROM agents a JOIN pages p ON p.id=a.page_id WHERE a.page_id=? AND a.workspace_id=?", agentId, workspaceId);
         cache.set(agentId, a ? { handle: a.handle, deleted: !!a.deleted_at } : null);
       }
       const a = cache.get(agentId);

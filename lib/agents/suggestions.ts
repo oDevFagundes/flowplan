@@ -65,7 +65,8 @@ export async function applySuggestion(user: Identity, raw: unknown) {
   }
   if (preview.target.revision && tool.name === "update_page" && args.markdown !== undefined && args.revision === undefined) args.revision = preview.target.revision;
   try {
-    const result = await tool.run(user, args as never);
+    // As the person, but what the agent wrote mentions no agent into a run.
+    const result = await tool.run({ ...user, viaAgent: true }, args as never);
     await decide(user, s, "applied", result);
     await auditAsync(user.id, "agent.suggestion.apply", s.page_id, `${s.tool} (run ${s.run_id})`);
     return { ok: true, state: "applied", result };

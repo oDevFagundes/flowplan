@@ -150,7 +150,7 @@ export async function inlineThreads(
         content:
           m.deleted || (summaries && t.id !== detailId) || !m.rich_body
             ? null
-            : await currentAgentMentions(richCommentSchema.parse(JSON.parse(m.rich_body)), agentCache),
+            : await currentAgentMentions(richCommentSchema.parse(JSON.parse(m.rich_body)), page.workspace_id, agentCache),
         ...(reply && !m.deleted ? { agentReply: reply } : {}),
         author_id: m.author_id,
         name: m.name,

@@ -210,6 +210,23 @@ test("a comment an agent writes with its own tool never starts an agent, even wi
   assert.ok(!(await one("SELECT 1 FROM agent_jobs WHERE page_id=?", target)), "and started nothing");
 });
 
+test("an applied Ask-first comment of an agent with a handle starts no agent either", async () => {
+  const drafter = await newAgent("Drafter", { tools: { comments: "ask" } });
+  const target = await newAgent("Second agent");
+  fake.state.script = async (ctx) => {
+    assert.equal((await callTool(ctx, "add_comment", { pageId: plan, markdown: "@second-agent please check" })).error, false);
+    ctx.emit({ type: "text", text: "Suggested a comment." });
+  };
+  await comment(paulo, plan, "@drafter suggest a note");
+  await drainWorkflows();
+  const runId = (await one<{ id: string }>("SELECT id FROM agent_runs WHERE page_id=?", drafter))!.id;
+  const suggestion = (await one<{ id: string }>("SELECT id FROM agent_suggestions WHERE run_id=?", runId))!.id;
+  await command(paulo, { action: "agent.suggestion.apply", suggestionId: suggestion });
+  assert.ok(await one("SELECT 1 FROM comments WHERE body LIKE '@second-agent please%'"));
+  await drainWorkflows();
+  assert.ok(!(await one("SELECT 1 FROM agent_jobs WHERE page_id=?", target)));
+});
+
 // ---------------------------------------------------------------- 9.2
 
 test("a run that read something a thread reader may not see answers privately: only a note, the conversation, a notification", async () => {
@@ -256,6 +273,17 @@ test("a run that read only what every reader of the thread may read replies in t
   assert.equal(late.agentReply!.answer, null);
   assert.equal(late.body, "");
   assert.equal((await repliesOn(jonas, board))[0].agentReply!.answer, "The budget is 10k.");
+  // A second mention reads nothing itself, but its task quoted the earlier
+  // reply about the budget: what that read counts too – private now.
+  const seen = answering("As I said, 10k.");
+  await comment(paulo, board, "@budget-helper say it again");
+  await drainWorkflows();
+  assert.match(seen[0].task, /The budget is 10k\./, "the earlier reply is in the thread context");
+  const again = (await all<{ private: number; sources: string }>("SELECT private,sources FROM agent_replies WHERE agent_page_id=? ORDER BY created_at", agent)).at(-1)!;
+  assert.equal(again.private, 1);
+  assert.ok(JSON.parse(again.sources).pages.includes(budget));
+  const cleoSees = (await repliesOn(cleo, board, agent)).map((c) => c.agentReply!.answer);
+  assert.deepEqual(cleoSees, [null, null]);
   // A thread Cleo could already read when the run read the budget: private.
   await run("DELETE FROM agent_replies");
   answering("The budget is 10k.", [budget]);

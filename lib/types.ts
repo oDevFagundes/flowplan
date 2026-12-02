@@ -57,6 +57,9 @@ export type Identity = User & {
   // the run, the agent page and its version at the run's start, the token
   // scope and what started it. The MCP handler guards every call by it.
   agentRun?: { runId: string; pageId: string; agentVersion: number; scope: "read" | "write"; trigger: string };
+  // Acting on what an agent wrote (an applied suggestion): its comments start
+  // no agent (openspec add-agents, agent-triggers "Agents never start agents").
+  viaAgent?: boolean;
 };
 export type Workspace = {
   id: string;
