@@ -83,7 +83,12 @@ export async function finishRun(runId: string, done: DoneEvent, text: string, la
 }
 
 export type FollowOptions = {
-  onEvent?: (event: SequencedEvent) => void;
+  // Awaited before the next event (a background run stores its progress).
+  onEvent?: (event: SequencedEvent) => void | Promise<void>;
+  // Resume after this event with the answer so far (a background run taken
+  // up by another worker after a lost lease, design §8).
+  after?: number;
+  text?: string;
   signal?: AbortSignal;
   // Reconnects after a dropped connection before giving up.
   maxReconnects?: number;
@@ -91,11 +96,12 @@ export type FollowOptions = {
 };
 
 // Follows a run to its end. Starts at the first event (the answer is built
-// from all of them) and resumes after the last one it saw when the
-// connection drops; events are passed on once each.
+// from all of them), or after `options.after` with the answer so far, and
+// resumes after the last one it saw when the connection drops; events are
+// passed on once each. `finished`: this call stored the end of the run.
 export async function followRun(runId: string, options: FollowOptions = {}) {
-  let last = 0;
-  let text = "";
+  let last = options.after ?? 0;
+  let text = options.text ?? "";
   let done: DoneEvent | null = null;
   let failures = 0;
   const maxReconnects = options.maxReconnects ?? 20;
@@ -108,7 +114,10 @@ export async function followRun(runId: string, options: FollowOptions = {}) {
         progressed = true;
         if (e.event.type === "text") text += e.event.text;
         if (e.event.type === "done") done = e.event;
-        options.onEvent?.(e);
+        await options.onEvent?.(e);
+        // Detached meanwhile (a background worker that lost its lease):
+        // not one event more, and the end stays for whoever follows now.
+        if (options.signal?.aborted) break;
       }
     } catch (e) {
       if (e instanceof HttpError && e.status === 404) break;
@@ -118,11 +127,11 @@ export async function followRun(runId: string, options: FollowOptions = {}) {
     if (failures > maxReconnects) break;
     await new Promise((r) => setTimeout(r, Math.min(5000, (options.retryMs ?? 250) * 2 ** Math.min(failures, 5))));
   }
-  if (options.signal?.aborted && !done) return { status: "detached" as const, text, last };
+  if (options.signal?.aborted) return { status: "detached" as const, text, last, finished: false };
   // The runtime is gone or forgot the run: the run failed, its token ends.
   done ??= { type: "done", status: "error", steps: 0, usage: { inputTokens: 0, outputTokens: 0 }, error: "The connection to personal-agents was lost." };
-  await finishRun(runId, done, text, last);
-  return { status: done.status, text, last };
+  const finished = await finishRun(runId, done, text, last);
+  return { status: done.status, text, last, finished };
 }
 
 // Stop (agent-conversations "Stop an answer"): the run token ends at once,

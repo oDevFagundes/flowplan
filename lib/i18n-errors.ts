@@ -1661,6 +1661,8 @@ const exact: Record<string, string> = {
   "Kein Beispielbereich vorhanden.": "There is no sample space.",
   // Agents (lib/agents/).
   "Agent nicht gefunden.": "Agent not found.",
+  "Der Zeitplan ist kein gültiger Cron-Ausdruck (Minute Stunde Tag Monat Wochentag).": "The schedule is not a valid cron expression (minute hour day month weekday).",
+  "Gib dem Zeitplan eine Aufgabe.": "Give the schedule a task.",
   // The handle is made from the name (lib/agents/handle.ts, design §15).
   "Dieser Name ergibt keinen Erwähnungsnamen: Er braucht mindestens zwei Buchstaben a–z oder Ziffern.": "This name gives no mention handle: it needs at least two letters a–z or digits.",
   "Ein Agent braucht einen Namen.": "An agent needs a name.",

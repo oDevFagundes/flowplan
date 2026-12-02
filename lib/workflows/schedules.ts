@@ -4,11 +4,16 @@
 // records. Every hit becomes an event with a dedupe key and an
 // automation_runs entry: a leader change may run a tick twice, an event
 // still comes once. Retention runs here once a day as well.
+// Agent schedules (openspec add-agents task 8.2) tick here too: the latest
+// time of an active agent's cron expression in its time zone
+// (latestCronSlot(), the sibling of latestSlot()) queues one background run
+// (lib/agents/jobs.ts) as the agent's owner, deduplicated per slot in
+// automation_runs – a missed slot runs once, a slot never twice.
 import { all, one, run, transaction } from "../db";
 import { leaderDuty } from "../cluster/leader";
 import { workersPaused } from "../instance-read-only";
 import { moduleOff } from "../instance-modules";
-import { latestSlot } from "../automation-schedule";
+import { latestCronSlot, latestSlot } from "../automation-schedule";
 import { databaseSettings } from "../database-settings";
 import { doneRule, isDone } from "../database-settings-schema";
 import { Temporal } from "../date-values";
@@ -17,6 +22,10 @@ import { graphOf } from "./engine";
 import { databaseFields } from "./nodes/data";
 import { workflowRetention } from "./retention";
 import { flushNotices } from "./notices";
+import { enqueueAgentRun, pauseForOwner } from "../agents/jobs";
+import { loadAgent, ownerProblem } from "../agents/store";
+import type { AgentTriggers } from "../agents/types";
+import type { Page } from "../types";
 
 type TriggerRow = { page_id: string; node_id: string; version_id: string; workspace_id: string; config: string; activated_at: number | null };
 
@@ -140,6 +149,44 @@ export async function processWorkflowSchedules(now = Date.now()) {
   return emitted;
 }
 
+// Agent schedules: for each active agent with a schedule, the latest slot
+// since its last save (a schedule saved at 10:00 for 08:00 first runs the
+// next day; slots from before an activation are not made up). Before a slot
+// is queued the owner is checked: one who lost edit access to the space
+// pauses the agent, and the space's owners are told.
+export async function processAgentSchedules(now = Date.now()) {
+  let queued = 0;
+  const agents = await all<{ page_id: string; triggers: string; updated_at: number }>(
+    "SELECT a.page_id,a.triggers,a.updated_at FROM agents a JOIN pages p ON p.id=a.page_id WHERE a.status='active' AND p.deleted_at IS NULL AND a.triggers LIKE '%\"cron\"%'",
+  );
+  for (const a of agents) {
+    let schedule: AgentTriggers["schedule"] = null;
+    try {
+      schedule = (JSON.parse(a.triggers) as Partial<AgentTriggers>).schedule ?? null;
+    } catch {}
+    if (!schedule?.cron || !schedule.task) continue;
+    const slot = latestCronSlot(schedule.cron, schedule.tz || "UTC", Number(a.updated_at), now);
+    if (!slot) continue;
+    const automation = `agent:${a.page_id}`;
+    if (await one("SELECT 1 FROM automation_runs WHERE automation_id=? AND row_id='@schedule' AND key=?", automation, slot.key)) continue;
+    const page = await one<Page>("SELECT * FROM pages WHERE id=?", a.page_id);
+    const agent = page ? await loadAgent(page.id) : undefined;
+    if (!page || !agent) continue;
+    const { owner, problem } = await ownerProblem(agent, page);
+    if (problem || !owner) {
+      if (problem) await pauseForOwner(page, agent, problem);
+      continue;
+    }
+    const task = schedule.task;
+    await transaction(async () => {
+      if (!(await run("INSERT INTO automation_runs(automation_id,row_id,key,at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING", automation, "@schedule", slot.key, now)).changes) return;
+      const job = await enqueueAgentRun({ pageId: page.id, trigger: "schedule", actingUserId: owner.id, task, dedupeKey: `${automation}:schedule:${slot.key}`, source: { slot: slot.key } });
+      if (job) queued++;
+    });
+  }
+  return queued;
+}
+
 const holder = globalThis as { flowplanWorkflowSchedule?: ReturnType<typeof setInterval>; flowplanWorkflowRetentionDay?: string };
 // Whether the schedules' round runs: not while the instance moves, nor
 // while workflows are switched off for it (#386) – no schedule fires; once
@@ -151,6 +198,12 @@ export function startWorkflowSchedules() {
   if (holder.flowplanWorkflowSchedule) return;
   const tick = () => leaderDuty("workflow-schedules", async () => {
     // Cluster mode: the leader only (lib/cluster/leader.ts).
+    // Agent schedules: while the agents module is on, even with workflows off.
+    try {
+      if (!(await workersPaused()) && !(await moduleOff("agents"))) await processAgentSchedules();
+    } catch (error) {
+      console.error("Agent schedules failed", error);
+    }
     if (await workflowSchedulesPaused()) return;
     try {
       await processWorkflowSchedules();

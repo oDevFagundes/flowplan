@@ -247,6 +247,7 @@ export const USER_REFERENCES: Record<string, MergeStrategy> = {
   "agent_runs.acting_user_id": "move",
   "agent_suggestions.decided_by": "move",
   "agent_run_tokens.acting_user_id": "move",
+  "agent_jobs.acting_user_id": "move",
   // Test runs (lib/test-runs.ts): who started a run, tests it and recorded a result.
   "test_runs.tester_id": "move",
   "test_runs.created_by": "move",

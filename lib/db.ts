@@ -41,7 +41,7 @@ function outsideAsyncTransaction(write: boolean) {
 // PRAGMA user_version: a restore refuses a backup from a newer version
 // (lib/setup-restore.ts); older ones are brought up to date by migrate().
 // Raise it together with the "Schema NN" step at the end of migrate().
-export const SCHEMA_VERSION = 124;
+export const SCHEMA_VERSION = 125;
 // Tables with an explicit insertion order (schema 94): `ORDER BY …,seq`
 // (pages have one as well, filled by the trigger pages_created_at).
 // Schema 97 (workflows): tables created with their seq column (and its
@@ -1674,6 +1674,9 @@ function migrate(d: DatabaseSync) {
   // Schema 124 – agents (lib/agents/): a page kind with its setup, versions,
   // conversations, runs, steps, suggestions and run tokens.
   migrateAgents(d);
+  // Schema 125 – background agent runs (lib/agents/jobs.ts): the jobs of
+  // the step kind agent.run on the workflow queue.
+  migrateAgentJobs(d);
   // A database from a newer version keeps its number.
   if (Number((d.prepare("PRAGMA user_version").get() as { user_version: number }).user_version) < SCHEMA_VERSION)
     d.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
@@ -1714,6 +1717,21 @@ function migrateAgents(d: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS agent_handle_history(workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,handle TEXT NOT NULL,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,released_at INTEGER NOT NULL,PRIMARY KEY(workspace_id,handle));
     CREATE TABLE IF NOT EXISTS agent_run_tokens(token_hash TEXT PRIMARY KEY,run_id TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,agent_version INTEGER NOT NULL,acting_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,scope TEXT NOT NULL CHECK(scope IN ('read','write')),trigger TEXT NOT NULL DEFAULT 'chat',created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL,revoked_at INTEGER);
     CREATE INDEX IF NOT EXISTS agent_run_tokens_run ON agent_run_tokens(run_id);`);
+}
+// Schema 125 – background agent runs (openspec add-agents design §8,
+// lib/agents/jobs.ts): one row per queued agent.run (schedules, later
+// mentions and the workflow step), claimed by the workflow queue
+// (lib/workflows/queue.ts) with a lease and a fencing token like a workflow
+// step. run_id is fixed when the job is queued: it is the run's id in
+// agent_runs and its idempotency key on personal-agents, so a retry after a
+// lost lease starts nothing new. started: personal-agents accepted the run;
+// last_event and answer: how far the worker followed its events, so the
+// next worker resumes with Last-Event-ID. dedupe_key: a slot or comment
+// queues one job only.
+function migrateAgentJobs(d: DatabaseSync) {
+  d.exec(`CREATE TABLE IF NOT EXISTS agent_jobs(id TEXT PRIMARY KEY,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,run_id TEXT NOT NULL UNIQUE,trigger TEXT NOT NULL CHECK(trigger IN ('chat','mention','ask','schedule','workflow','mcp')),acting_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,task TEXT NOT NULL DEFAULT '',source TEXT NOT NULL DEFAULT '{}',dedupe_key TEXT UNIQUE,status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','running','done','failed','cancelled')),attempt INTEGER NOT NULL DEFAULT 0,due_at INTEGER NOT NULL,lease_until INTEGER NOT NULL DEFAULT 0,lease_token TEXT,claimed_by TEXT,started INTEGER NOT NULL DEFAULT 0,last_event INTEGER NOT NULL DEFAULT 0,answer TEXT NOT NULL DEFAULT '',error TEXT,created_at INTEGER NOT NULL,finished_at INTEGER);
+    CREATE INDEX IF NOT EXISTS agent_jobs_claim ON agent_jobs(status,due_at);
+    CREATE INDEX IF NOT EXISTS agent_jobs_page ON agent_jobs(page_id,created_at);`);
 }
 // Schema 122 – a limit for the continuation after a used-up AI quota
 // ("Danach: weiter mit <Modell>", after_model):

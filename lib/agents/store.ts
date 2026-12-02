@@ -7,12 +7,13 @@
 // session can activate an agent (design §10, as skills do): a model that read
 // injected text cannot put new instructions in front of other people.
 import { z } from "zod";
+import { scheduleProblem } from "./schedule";
 import { all, one, run } from "../db";
 import { auditAsync } from "../audit";
 import { HttpError } from "../auth";
-import { pageRole, requirePage } from "../permissions";
+import { isGuest, memberRole, pageRole, requirePage, spaceRole } from "../permissions";
 import { personGroupKeys } from "../person-groups";
-import type { Identity, Page } from "../types";
+import type { Identity, Page, Space } from "../types";
 import {
   DEFAULT_TOOL_MODES,
   DEFAULT_TRIGGERS,
@@ -457,7 +458,15 @@ export async function updateAgent(user: Identity, raw: unknown) {
   };
   if (input.context) next.context = await checkContext(input.context, agent.workspaceId);
   if (input.tools) next.tools = checkTools({ ...agent.tools, ...input.tools });
-  if (input.triggers) next.triggers = { ...agent.triggers, ...input.triggers };
+  if (input.triggers) {
+    next.triggers = { ...agent.triggers, ...input.triggers };
+    if (input.triggers.schedule) {
+      const schedule = { cron: input.triggers.schedule.cron.trim().replace(/\s+/g, " "), tz: input.triggers.schedule.tz.trim(), task: input.triggers.schedule.task.trim() };
+      const problem = scheduleProblem(schedule);
+      if (problem) throw new HttpError(400, problem);
+      next.triggers.schedule = schedule;
+    }
+  }
   if (input.access) next.access = { mode: input.access.mode, keys: input.access.mode === "selected" ? [...new Set(input.access.keys)] : [] };
   return await store(user, page, agent, next, "agent.update");
 }
@@ -470,6 +479,9 @@ export async function activateAgent(user: Identity, raw: unknown) {
   if (viaToken(user)) throw new HttpError(403, "Einen Agenten aktiviert nur eine Person im Browser.");
   const { pageId } = pageOnly.parse(raw);
   const { page, agent } = await requireAgent(user, pageId, true);
+  // A schedule runs as the owner: when the owner lost access (the agent
+  // was paused for that), the person activating it becomes its owner.
+  if (agent.ownerId !== user.id && (await ownerProblem(agent, page)).problem) await run("UPDATE agents SET owner_id=? WHERE page_id=?", user.id, page.id);
   return await store(user, page, agent, { ...snapshotOf(agent), status: "active" }, "agent.activate");
 }
 
@@ -478,6 +490,40 @@ export async function pauseAgent(user: Identity, raw: unknown) {
   const { pageId } = pageOnly.parse(raw);
   const { page, agent } = await requireAgent(user, pageId, true);
   return await store(user, page, agent, { ...snapshotOf(agent), status: "paused" }, "agent.pause");
+}
+
+// Whether the agent's owner may still run its schedule (spec agent-triggers
+// "Owner lost access"): loaded fresh through the workflow runner's rules
+// (lib/workflows/runner.ts: no session, no admin rights, no demo), a full
+// member of the workspace and editor or owner of the agent's space and
+// page. The reason in both languages when not.
+export type OwnerProblem = { de: string; en: string };
+export async function ownerProblem(agent: Agent, page: Page): Promise<{ owner: Identity | null; problem: OwnerProblem | null }> {
+  const { runnerIdentity } = await import("../workflows/runner");
+  const owner = await runnerIdentity(agent.ownerId);
+  if (!owner) return { owner, problem: { de: "Die Besitzerin oder den Besitzer gibt es nicht mehr, oder das Konto ist deaktiviert.", en: "its owner no longer exists or their account is disabled." } };
+  const lost = { de: `${owner.name} hat keine Bearbeitungsrechte im Bereich mehr.`, en: `its owner ${owner.name} no longer has edit access to the space.` };
+  if (!(await memberRole(owner, page.workspace_id)) || (await isGuest(owner, page.workspace_id))) return { owner, problem: lost };
+  const space = await one<Space>("SELECT * FROM spaces WHERE id=?", page.space_id);
+  const inSpace = space ? await spaceRole(owner, space) : null;
+  const onPage = await pageRole(owner, page);
+  const edits = (r: string | null) => r === "editor" || r === "owner";
+  if (!edits(inSpace) || !edits(onPage)) return { owner, problem: lost };
+  return { owner, problem: null };
+}
+
+// Paused without a person (a schedule whose owner lost access, spec
+// agent-triggers "Owner lost access"): a new version saved by nobody, so
+// Setup's history shows when it happened. false when it was not active.
+export async function pauseAgentUnattended(pageId: string, reason: string) {
+  const agent = await loadAgent(pageId);
+  if (!agent || agent.status !== "active") return false;
+  const version = agent.version + 1;
+  const changed = await run("UPDATE agents SET status='paused',version=?,updated_at=?,updated_by=NULL WHERE page_id=? AND status='active' AND version=?", version, Date.now(), pageId, agent.version);
+  if (!changed.changes) return false;
+  await keepVersion(pageId, version, { ...snapshotOf(agent), status: "paused" }, null, "browser");
+  await auditAsync("system", "agent.pause", pageId, `@${agent.handle} v${version} (paused: ${reason})`.slice(0, 500));
+  return true;
 }
 
 // An earlier version back, saved as a new one; its context is checked again.

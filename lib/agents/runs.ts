@@ -38,7 +38,7 @@ export function releaseQuota(runId: string) {
   reservations.delete(runId);
 }
 
-function contextDescription(agent: Agent, trigger: AgentTrigger, extra = "") {
+export function contextDescription(agent: Agent, trigger: AgentTrigger, extra = "") {
   return [`Agent "${agent.name}" (@${agent.handle}) in a Flowplan space.`, `Trigger: ${trigger}.`, `Context: ${contextChecker(agent).describe()}`, extra].filter(Boolean).join(" ");
 }
 

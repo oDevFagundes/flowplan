@@ -20,6 +20,9 @@ export async function agentRunRetention(now = Date.now()) {
     runs += (await run(`DELETE FROM agent_runs WHERE id IN ${sql.jsonValues()}`, JSON.stringify(old.map((r) => r.id)))).changes;
     if (old.length < BATCH) break;
   }
+  // Finished background jobs (lib/agents/jobs.ts) after the same time; a
+  // slot's dedupe stays in automation_runs.
+  await run("DELETE FROM agent_jobs WHERE status IN ('done','failed','cancelled') AND COALESCE(finished_at,created_at)<?", now - agentRunDays() * 86_400_000);
   return runs;
 }
 

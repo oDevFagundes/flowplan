@@ -8,6 +8,11 @@
 // instance claims nothing more, lets its running steps finish within the
 // shutdown budget (lib/cluster/runtime.ts) and gives back the leases of
 // those still running then.
+// Background agent runs (openspec add-agents design §8) are the step kind
+// agent.run: rows of agent_jobs (lib/agents/jobs.ts) with the same lease,
+// fencing token, backoff and sweeper, claimed in the same pump while the
+// agents module is on (workflows may be off), with workers of their own
+// (FLOWPLAN_AGENT_WORKERS, default 4) – a run mostly waits on personal-agents.
 import { randomUUID } from "node:crypto";
 import { all, one, run, sql } from "../db";
 import { instanceId } from "../cluster/config";
@@ -21,9 +26,11 @@ import { workersPaused } from "../instance-read-only";
 import { moduleOff } from "../instance-modules";
 import { noteWorkflow } from "./monitoring";
 import { inArea } from "../server-metrics";
+import { agentJobsDue, claimAgentJobs, executeAgentJob, releaseAgentJobs, sweepAgentJobs } from "../agents/jobs";
 
 type State = {
   active: number;
+  agents: number;
   pumping: boolean;
   again: boolean;
   timer: ReturnType<typeof setTimeout> | null;
@@ -35,7 +42,7 @@ type State = {
 };
 const holder = globalThis as { flowplanWorkflowQueue?: State };
 const state = (): State =>
-  (holder.flowplanWorkflowQueue ??= { active: 0, pumping: false, again: false, timer: null, poll: null, sweep: null, started: false, stopping: false, running: new Set() });
+  (holder.flowplanWorkflowQueue ??= { active: 0, agents: 0, pumping: false, again: false, timer: null, poll: null, sweep: null, started: false, stopping: false, running: new Set() });
 
 // Claims up to `limit` due steps of runs that may run (workflow active, or a
 // test), at most `parallel` running runs per workflow.
@@ -87,10 +94,12 @@ export async function sweepLeases(now = Date.now()) {
   if (swept) noteWorkflow("swept", swept);
   return swept;
 }
-// A stopping instance gives its leases back (no attempt used).
+// A stopping instance gives its leases back (no attempt used), agent jobs' too.
 export async function releaseLeases() {
-  return (await run("UPDATE workflow_steps SET status='queued',lease_token=NULL,lease_until=0,claimed_by=NULL WHERE status='running' AND claimed_by=?", instanceId())).changes;
+  const steps = (await run("UPDATE workflow_steps SET status='queued',lease_token=NULL,lease_until=0,claimed_by=NULL WHERE status='running' AND claimed_by=?", instanceId())).changes;
+  return steps + (await releaseAgentJobs());
 }
+const agentWorkers = () => Math.min(64, Math.max(1, Number(process.env.FLOWPLAN_AGENT_WORKERS) || 4));
 
 // Whether anything is due: an undispatched event or a queued or waiting
 // step. One indexed lookup each – an instance without workflows asks
@@ -129,17 +138,34 @@ async function pump() {
     // Workflows switched off for the instance (#386, lib/instance-modules.ts):
     // nothing runs, queued steps and events stay as they are until they are
     // switched on again (checked on every round, also in cluster mode).
-    if (await moduleOff("workflows")) return;
+    // Agent jobs the same with the agents module.
+    const workflowsOn = !(await moduleOff("workflows"));
+    const agentsOn = !(await moduleOff("agents"));
     // Nothing due: only the timer on what comes later.
-    if (await workDue())
+    if ((workflowsOn && (await workDue())) || (agentsOn && (await agentJobsDue())))
       do {
       s.again = false;
       if (rounds++) await yieldLoop();
       if (s.stopping) break;
+      const freeAgents = agentsOn ? agentWorkers() - s.agents : 0;
+      const jobs = freeAgents > 0 ? await claimAgentJobs(freeAgents) : [];
+      for (const job of jobs) {
+        s.agents++;
+        const p = inArea("ai", () => executeAgentJob(job))
+          .catch((error) => console.error("Agent job failed", error))
+          .finally(() => {
+            s.agents--;
+            s.running.delete(p);
+            wake();
+          });
+        s.running.add(p);
+      }
+      if (freeAgents > 0 && jobs.length === freeAgents) s.again = true;
+      if (!workflowsOn) continue;
       await dispatchEvents();
       const workers = (await workflowLimits({ cached: true })).workers;
       const free = workers - s.active;
-      if (free <= 0) break;
+      if (free <= 0) continue;
       const steps = await claimSteps(free);
       for (const step of steps) {
         s.active++;
@@ -172,7 +198,7 @@ async function armTimer() {
   const s = state();
   if (s.stopping || !s.started) return;
   const next = await one<{ at: number | null }>(
-    "SELECT MIN(at) at FROM (SELECT MIN(due_at) at FROM workflow_steps WHERE status IN ('queued','waiting') UNION ALL SELECT MIN(due_at) at FROM workflow_events WHERE dispatched_at IS NULL) x",
+    "SELECT MIN(at) at FROM (SELECT MIN(due_at) at FROM workflow_steps WHERE status IN ('queued','waiting') UNION ALL SELECT MIN(due_at) at FROM workflow_events WHERE dispatched_at IS NULL UNION ALL SELECT MIN(due_at) at FROM agent_jobs WHERE status='queued') x",
   ).catch(() => undefined);
   if (s.timer) clearTimeout(s.timer);
   s.timer = null;
@@ -212,6 +238,7 @@ export function startWorkflowWorker() {
       void workersPaused()
         .then(async (paused) => {
           if (!paused && !(await moduleOff("workflows"))) await sweepLeases();
+          if (!paused && !(await moduleOff("agents"))) await sweepAgentJobs();
         })
         .catch(() => {}),
     Number(process.env.FLOWPLAN_WORKFLOW_SWEEP_MS) || 60_000,
@@ -246,9 +273,10 @@ export async function drainWorkflows(options: { workers?: number; maxRounds?: nu
     const now = options.now?.() ?? Date.now();
     const dispatched = await dispatchEvents(now);
     const steps = await claimSteps(workers, now);
-    if (!steps.length && !dispatched) break;
-    await Promise.all(steps.map((step) => executeStep(step)));
-    total += steps.length;
+    const jobs = await claimAgentJobs(workers, now);
+    if (!steps.length && !jobs.length && !dispatched) break;
+    await Promise.all([...steps.map((step) => executeStep(step)), ...jobs.map((job) => executeAgentJob(job))]);
+    total += steps.length + jobs.length;
   }
   return total;
 }
