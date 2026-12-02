@@ -17,7 +17,7 @@ import { hiddenRowIds } from "./row-access";
 import type { Field, Identity, Page } from "./types";
 import { filterAsync } from "./each-async";
 
-async function asRecipient(userId: string): Promise<Identity | null> {
+export async function asRecipient(userId: string): Promise<Identity | null> {
   const user = await one<Identity>("SELECT * FROM users WHERE id=? AND disabled=0", userId);
   if (!user) return null;
   const groups = (await all<{ group_id: string }>("SELECT group_id FROM group_members WHERE user_id=?", userId)).map((g) => g.group_id);

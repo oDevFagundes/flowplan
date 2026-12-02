@@ -308,6 +308,8 @@ export type Comment = {
   resolved: number;
   created_at: string;
   reactions?: Reaction[];
+  // An agent's reply to a mention (lib/agents/mentions.ts).
+  agentReply?: import("./agents/mentions").AgentReplyView;
 };
 export type Reaction = { emoji: string; count: number; mine: boolean; names: string[] };
 export type PageCounts = {

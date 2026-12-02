@@ -41,7 +41,7 @@ function outsideAsyncTransaction(write: boolean) {
 // PRAGMA user_version: a restore refuses a backup from a newer version
 // (lib/setup-restore.ts); older ones are brought up to date by migrate().
 // Raise it together with the "Schema NN" step at the end of migrate().
-export const SCHEMA_VERSION = 125;
+export const SCHEMA_VERSION = 126;
 // Tables with an explicit insertion order (schema 94): `ORDER BY …,seq`
 // (pages have one as well, filled by the trigger pages_created_at).
 // Schema 97 (workflows): tables created with their seq column (and its
@@ -1677,6 +1677,8 @@ function migrate(d: DatabaseSync) {
   // Schema 125 – background agent runs (lib/agents/jobs.ts): the jobs of
   // the step kind agent.run on the workflow queue.
   migrateAgentJobs(d);
+  // Schema 126 – agent replies to mentions in comments (lib/agents/mentions.ts).
+  migrateAgentReplies(d);
   // A database from a newer version keeps its number.
   if (Number((d.prepare("PRAGMA user_version").get() as { user_version: number }).user_version) < SCHEMA_VERSION)
     d.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
@@ -1717,6 +1719,24 @@ function migrateAgents(d: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS agent_handle_history(workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,handle TEXT NOT NULL,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,released_at INTEGER NOT NULL,PRIMARY KEY(workspace_id,handle));
     CREATE TABLE IF NOT EXISTS agent_run_tokens(token_hash TEXT PRIMARY KEY,run_id TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,agent_version INTEGER NOT NULL,acting_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,scope TEXT NOT NULL CHECK(scope IN ('read','write')),trigger TEXT NOT NULL DEFAULT 'chat',created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL,revoked_at INTEGER);
     CREATE INDEX IF NOT EXISTS agent_run_tokens_run ON agent_run_tokens(run_id);`);
+}
+// Schema 126 – mentions of agents in comments (openspec add-agents design
+// §9, lib/agents/mentions.ts):
+// - comments.agent_page_id, inline_messages.agent_page_id: the comment or
+//   message is an agent's reply (by the person who mentioned it). Such a
+//   comment starts no agent run. Its body stays empty.
+// - agent_replies: the reply's answer, kept apart from the comment so that
+//   search, exports, issue sync, webhooks and notifications never carry it,
+//   one per run (run_id); private: the answer went to the person's
+//   conversation and the thread shows only a note; sources (JSON
+//   {pages,rows,skills}): what the run read, checked again for each viewer.
+// An older version would show empty comments, hence the number.
+function migrateAgentReplies(d: DatabaseSync) {
+  for (const table of ["comments", "inline_messages"])
+    if (!(d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === "agent_page_id"))
+      d.exec(`ALTER TABLE ${table} ADD COLUMN agent_page_id TEXT REFERENCES pages(id) ON DELETE SET NULL`);
+  d.exec(`CREATE TABLE IF NOT EXISTS agent_replies(id TEXT PRIMARY KEY,run_id TEXT NOT NULL UNIQUE,agent_page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,acting_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,row_id TEXT,kind TEXT NOT NULL CHECK(kind IN ('comment','inline')),item_id TEXT NOT NULL,answer TEXT NOT NULL DEFAULT '',private INTEGER NOT NULL DEFAULT 0,sources TEXT NOT NULL DEFAULT '{}',created_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS agent_replies_item ON agent_replies(kind,item_id);`);
 }
 // Schema 125 – background agent runs (openspec add-agents design §8,
 // lib/agents/jobs.ts): one row per queued agent.run (schedules, later

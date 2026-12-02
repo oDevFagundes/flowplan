@@ -126,7 +126,7 @@ export const commandActionNames = [
   "skill.save", "skill.delete", "skill.restore",
   // Agents (lib/agents/store.ts).
   "agent.create", "agent.update", "agent.activate", "agent.pause", "agent.restoreVersion",
-  "agent.suggestion.apply", "agent.suggestion.discard", "agent.undo",
+  "agent.suggestion.apply", "agent.suggestion.discard", "agent.undo", "agent.mention.resend",
   "issueSync.connect", "issueSync.disconnect", "issueSync.map", "issueSync.unmap",
   "calendarSync.map", "calendarSync.unmap", "calendarSync.disconnect", "meeting.note",
   "e2ee.identity.setup", "e2ee.identity.update", "e2ee.identity.reset", "e2ee.member.add", "e2ee.member.remove", "e2ee.rotate",
@@ -1422,6 +1422,14 @@ export const commandActions: ActionDoc[] = [
     description: "Created pages and records go to the trash, a comment is removed, changed pages and records get their previous version.",
     input: z.object({ action: z.literal("agent.undo"), runId: uuid, n: z.number().int().min(1).describe("The step of the run") }),
     result: z.object({ ok: z.boolean() }),
+  },
+  {
+    action: "agent.mention.resend",
+    summary: "Send an edited text comment to the agents it mentions again",
+    description:
+      "After `thread.edit` answered with `resend`, the author confirms which agents get the edited message: one new run per agent replies in the thread, earlier replies stay. `version` is the message's current version; a message changed since is refused with 409. At most 3 agents run; each outcome says whether it was queued or why not.",
+    input: z.object({ action: z.literal("agent.mention.resend"), pageId: uuid, rowId: uuid.optional(), threadId: uuid, messageId: uuid, version: z.number().int().min(1), agentIds: z.array(uuid).min(1).max(10) }),
+    result: z.object({ ok: z.boolean(), agents: z.array(z.object({ pageId: uuid, name: z.string(), handle: z.string(), queued: z.boolean(), reason: z.string().optional() })) }),
   },
   {
     action: "inbound.save",

@@ -152,6 +152,11 @@ export async function executeAgentJob(job: AgentJobRow): Promise<void> {
       if (agent.status !== "active") return await end("cancelled", "The agent is not active.");
       const runner = await jobRunner(job, page, agent);
       if (!runner) return await end("cancelled", "The person it runs as may not run it.");
+      // A mention: the trigger, the page in the context and the AI's access, again.
+      if (job.trigger === "mention") {
+        const { mentionStillAllowed } = await import("./mentions");
+        if (!(await mentionStillAllowed(runner, page, agent, JSON.parse(job.source || "{}")))) return await end("cancelled", "The mention is no longer allowed.");
+      }
       const reason = await aiGate(runner, "agents", { workspaceId: page.workspace_id });
       if (reason) return await failBeforeStart(job, page, agent, runner, AI_REASON_TEXT[reason][1], end);
       const model = await runModel(agent.model);
@@ -173,6 +178,12 @@ export async function executeAgentJob(job: AgentJobRow): Promise<void> {
     const finished = await followJob(job, renew);
     if (finished === null) return; // the lease is lost: the next worker resumes
     if (finished && page && agent && UNATTENDED.has(job.trigger)) await notifyWaiting(job.run_id, page, agent);
+    // A mention's reply, once per run – also when another worker stored the
+    // end of the run (finished false).
+    if (job.trigger === "mention") {
+      const { postMentionReply } = await import("./mentions");
+      await postMentionReply(job.run_id, JSON.parse(job.source || "{}"));
+    }
     await end("done");
   } catch (error) {
     if (error instanceof LeaseLost) return;

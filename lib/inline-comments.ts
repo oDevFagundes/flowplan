@@ -33,6 +33,9 @@ import english from "emojibase-data/en/data.json";
 import { emojiPresentation } from "./emoji-presentation";
 import type { Identity, Page } from "./types";
 import { mapAsync } from "./each-async";
+import type { AgentReplyView } from "./agents/mentions";
+// Loaded when used: lib/agents/ reaches back here through the job queue.
+const agentMentions = () => import("./agents/mentions");
 // The emojis a reaction may be (the picker's, with every skin tone).
 const emojis = new Set((english as { emoji: string; skins?: { emoji: string }[] }[]).flatMap((e) => [e.emoji, ...(e.skins || []).map((s) => s.emoji)]));
 const bodySchema = z.string().trim().min(1).max(5000);
@@ -88,6 +91,19 @@ export async function inlineThreads(
 ): Promise<InlineThread[]> {
   const page = await scope(user, pageId, rowId),
     canEdit = (await pageRole(user, page)) !== "viewer";
+  // Agent replies (openspec add-agents §9) as this viewer may see them, and
+  // agent mentions with the agent's current handle.
+  const { agentReplyViews, currentAgentMentions } = await agentMentions();
+  const replies = await agentReplyViews(
+    user,
+    "inline",
+    (await all<{ id: string }>(
+      "SELECT m.id FROM inline_messages m JOIN inline_threads t ON t.id=m.thread_id WHERE t.page_id=? AND t.row_id IS NOT DISTINCT FROM ? AND m.agent_page_id IS NOT NULL",
+      pageId,
+      rowId || null,
+    )).map((m) => m.id),
+  );
+  const agentCache = new Map();
   return await mapAsync(await all<StoredThread>(
     "SELECT * FROM inline_threads WHERE page_id=? AND row_id IS NOT DISTINCT FROM ? ORDER BY created_at,id",
     pageId,
@@ -128,12 +144,14 @@ export async function inlineThreads(
               names: string[];
             }[])
       ).map((r) => ({ ...r, emoji: emojiPresentation(r.emoji) }));
+      const reply: AgentReplyView | undefined = replies.get(m.id);
       return {
         id: m.id,
         content:
           m.deleted || (summaries && t.id !== detailId) || !m.rich_body
             ? null
-            : richCommentSchema.parse(JSON.parse(m.rich_body)),
+            : await currentAgentMentions(richCommentSchema.parse(JSON.parse(m.rich_body)), agentCache),
+        ...(reply && !m.deleted ? { agentReply: reply } : {}),
         author_id: m.author_id,
         name: m.name,
         body: m.deleted
@@ -175,7 +193,9 @@ export async function inlineMentionCandidates(
 ) {
   const page = await scope(user, pageId, rowId),
     search = z.string().max(100).parse(query).trim().toLocaleLowerCase();
-  const matches: { id: string; name: string; email: string }[] = [];
+  const matches: { id: string; name: string; email: string; kind?: "agent"; handle?: string; renamedFrom?: string }[] = (
+    await (await agentMentions()).agentMentionCandidates(user, page, rowId || null, search)
+  ).map((a) => ({ ...a, email: "", kind: "agent" as const }));
   // Guests see nobody of the workspace but themselves (like bootstrap and
   // the share dialog), so they get no names or addresses here either.
   const guest = await isGuest(user, page.workspace_id);
@@ -191,7 +211,7 @@ export async function inlineMentionCandidates(
       (!rowId || !(await hiddenRowIds({ ...user, id: member.id }, page)).has(rowId))
     )
       matches.push({ ...member, name: member.name.slice(0, 200) });
-    if (matches.length === 100) break;
+    if (matches.length >= 100) break;
   }
   return matches;
 }
@@ -272,6 +292,44 @@ async function notify(
         mentions.includes(uid) ? "mention" : "comment",
       );
     }
+}
+// The thread as the starting context of an agent mention: the passage and
+// the earlier messages; agent replies only as far as this person may see
+// them. The message that mentions the agent is the task, not part of it.
+async function mentionThread(user: Identity, threadId: string, except: string) {
+  const thread = await one<{ anchor: string }>("SELECT anchor FROM inline_threads WHERE id=?", threadId);
+  const messages = await all<{ id: string; name: string; body: string; agent_page_id: string | null; deleted: number }>(
+    "SELECT m.id,COALESCE(u.name,m.author_name) name,m.body,m.agent_page_id,m.deleted FROM inline_messages m LEFT JOIN users u ON u.id=m.author_id WHERE m.thread_id=? ORDER BY m.created_at,m.seq",
+    threadId,
+  );
+  const views = await (await agentMentions()).agentReplyViews(user, "inline", messages.filter((m) => m.agent_page_id).map((m) => m.id));
+  const lines: string[] = [];
+  try {
+    const quote = String(JSON.parse(thread?.anchor || "{}").quote || "");
+    if (quote) lines.push(`Commented passage: "${quote.slice(0, 2000)}"`);
+  } catch {}
+  for (const m of messages) {
+    if (m.deleted || m.id === except) continue;
+    if (m.agent_page_id) {
+      const view = views.get(m.id);
+      if (view?.answer) lines.push(`${view.agent.name} (agent): ${view.answer}`);
+    } else lines.push(`${m.name}: ${m.body}`);
+  }
+  return lines.join("\n\n");
+}
+// Starts the agents a message mentions (lib/agents/mentions.ts).
+async function startMentionedAgents(user: Identity, page: Page, threadId: string, rowId: string | null, messageId: string, version: number, content: CommentNode | null, body: string, chosen?: string[]) {
+  const { mentionAgents, nodeAgentIds } = await agentMentions();
+  const agentIds = chosen ?? nodeAgentIds(content);
+  if (!agentIds.length) return [];
+  return await mentionAgents(
+    user,
+    page,
+    { kind: "inline", itemId: messageId, version, pageId: page.id, rowId, threadId },
+    agentIds,
+    body,
+    await mentionThread(user, threadId, messageId),
+  );
 }
 export async function inlineCommentCommand(
   user: Identity,
@@ -358,7 +416,8 @@ export async function inlineCommentCommand(
       commentMentions(messageInputValue.content),
     );
     await commentEvent(page.id, rowId || null, user.id, { id: messageId, text: body, inline: true });
-    return { id: threadId };
+    const agents = await startMentionedAgents(user, page, threadId, rowId || null, messageId, 1, messageInputValue.content, body);
+    return { id: threadId, ...(agents.length ? { agents } : {}) };
   }
   const threadId = z.uuid().parse(input.threadId),
     thread = await one<StoredThread>(
@@ -462,6 +521,28 @@ export async function inlineCommentCommand(
       commentMentions(messageInputValue.content),
     );
     await commentEvent(page.id, thread.row_id || null, user.id, { id: messageId, text: body, inline: true });
+    const agents = await startMentionedAgents(user, page, thread.id, thread.row_id || null, messageId, 1, messageInputValue.content, body);
+    if (agents.length) return { ok: true, agents };
+  } else if (action === "agent.mention.resend") {
+    // After an edit, the editor confirmed sending the message to these
+    // agents again (agent-triggers "Editing a comment with a mention"): a
+    // new run with the message's current version in its dedupe key.
+    const messageId = z.uuid().parse(input.messageId),
+      message = await one<StoredMessage & { agent_page_id: string | null }>(
+        "SELECT * FROM inline_messages WHERE id=? AND thread_id=?",
+        messageId,
+        thread.id,
+      );
+    if (!message || message.deleted) throw new HttpError(404, "Antwort nicht gefunden.");
+    if (message.author_id !== user.id || message.agent_page_id)
+      throw new HttpError(403, "Nur eigene Kommentare können erneut gesendet werden.");
+    if (message.version !== versionSchema.parse(input.version))
+      throw new HttpError(409, "Dieser Kommentar wurde inzwischen geändert. Dein Entwurf bleibt erhalten.");
+    const content = message.rich_body ? richCommentSchema.parse(JSON.parse(message.rich_body)) : null;
+    const mentioned = (await agentMentions()).nodeAgentIds(content);
+    const chosen = z.array(z.uuid()).max(10).parse(input.agentIds).filter((a) => mentioned.includes(a));
+    const agents = await startMentionedAgents(user, page, thread.id, thread.row_id || null, messageId, message.version, content, message.body, chosen);
+    return { ok: true, agents };
   } else {
     const messageId = z.uuid().parse(input.messageId),
       message = await one<StoredMessage>(
@@ -512,6 +593,9 @@ export async function inlineCommentCommand(
           403,
           "Nur eigene Kommentare können geändert werden.",
         );
+      // An agent's reply can be deleted, not edited.
+      if (action === "thread.edit" && (message as { agent_page_id?: string | null }).agent_page_id)
+        throw new HttpError(403, "Antworten eines Agenten können nicht bearbeitet werden.");
       if (message.version !== versionSchema.parse(input.version))
         throw new HttpError(
           409,
@@ -546,6 +630,23 @@ export async function inlineCommentCommand(
       if (action === "thread.deleteMessage")
         await run("DELETE FROM inline_reactions WHERE message_id=?", messageId);
       await run("UPDATE inline_threads SET version=version+1 WHERE id=?", thread.id);
+      // The edit runs no agent by itself: the editor is asked for each agent
+      // the message mentions whether to send it again (agent.mention.resend).
+      if (action === "thread.edit") {
+        const agents = (await agentMentions()).nodeAgentIds(edited.content);
+        if (agents.length) {
+          const named = await all<{ page_id: string; title: string; handle: string }>(
+            `SELECT a.page_id,p.title,a.handle FROM agents a JOIN pages p ON p.id=a.page_id WHERE p.deleted_at IS NULL AND p.workspace_id=? AND a.page_id IN (${agents.map(() => "?").join(",")})`,
+            page.workspace_id,
+            ...agents,
+          );
+          return {
+            ok: true,
+            version: message.version + 1,
+            resend: agents.flatMap((a) => named.filter((n) => n.page_id === a).map((n) => ({ pageId: n.page_id, name: n.title, handle: n.handle }))),
+          };
+        }
+      }
     } else throw new HttpError(400, "Unbekannte Kommentaraktion.");
   }
   return { ok: true };

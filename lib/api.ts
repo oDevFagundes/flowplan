@@ -625,6 +625,15 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
     pid,
   ))
     .filter((c) => !c.row_id || !hidden.has(c.row_id)), async (c) => ({ ...c, reactions: await commentReactions(user, c.id) }));
+  // Agent replies as this viewer may see them (lib/agents/mentions.ts).
+  {
+    const { agentReplyViews } = await import("./agents/mentions");
+    const replies = await agentReplyViews(user, "comment", comments.map((c) => c.id));
+    for (const c of comments) {
+      const reply = replies.get(c.id);
+      if (reply) Object.assign(c, { agentReply: reply });
+    }
+  }
   const snapshots = await all(
     "SELECT id,title,created_at,kind FROM snapshots WHERE page_id=? ORDER BY created_at DESC,seq DESC LIMIT 50",
     pid,
@@ -3360,7 +3369,8 @@ async function runCommand(
       case "thread.reanchor":
       case "thread.edit":
       case "thread.deleteMessage":
-      case "thread.react": {
+      case "thread.react":
+      case "agent.mention.resend": {
         result = await inlineCommentCommand(user, b);
         // The open editors of the page or record fetch the threads (after the commit).
         const threadPage = String(b.pageId),
@@ -3410,9 +3420,10 @@ async function runCommand(
         await requireUnlocked(user, p);
         if (b.rowId) await requireRow(user, p.id, uuid.parse(b.rowId));
         const body = z.string().trim().min(1).max(5000).parse(b.body);
+        const commentId = id();
         await run(
           "INSERT INTO comments(id,page_id,row_id,author_id,body) VALUES(?,?,?,?,?)",
-          id(),
+          commentId,
           p.id,
           b.rowId ? uuid.parse(b.rowId) : null,
           user.id,
@@ -3440,6 +3451,14 @@ async function runCommand(
           );
           if (mention) await mentionWebhook(p.workspace_id, p.id, commentRow, recipient, user.name, user.id);
         }
+        // "@handle" of agents (openspec add-agents §9): one reply per agent,
+        // each checked on its own; the comment stays saved either way.
+        const { mentionAgents, textAgentIds, plainCommentThread } = await import("./agents/mentions");
+        const agentIds = await textAgentIds(p.workspace_id, body);
+        const agents = agentIds.length
+          ? await mentionAgents(user, p, { kind: "comment", itemId: commentId, version: 1, pageId: p.id, rowId: commentRow }, agentIds, body, await plainCommentThread(user, p.id, commentRow, commentId))
+          : [];
+        result = { id: commentId, ...(agents.length ? { agents } : {}) };
         break;
       }
       case "comment.resolve": {
