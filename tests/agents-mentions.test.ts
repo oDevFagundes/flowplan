@@ -173,6 +173,32 @@ test("a page outside the agent's context, a person who may not use it and the tr
   assert.equal((await inlineMentionCandidates(paulo, doc, undefined, "scoped")).length, 0);
 });
 
+// openspec add-comment-mention-list task 2.4: what the "@" list of page and
+// record comments inserts (lib/mention-trigger.ts) is resolved by the server
+// as it is – no server change: one mention notification for the picked
+// person, one queued run for the picked agent.
+test("the @ list's picks in a plain comment: the person gets one mention, the agent one queued run", async () => {
+  const { insertTextMention, textMentionQuery } = await import("../lib/mention-trigger");
+  const agent = await newAgent("Picked helper");
+  const pick = async (text: string, kind: "agent" | "person", name: string) => {
+    const range = textMentionQuery(text, text.length)!;
+    const choice = (await inlineMentionCandidates(paulo, doc, undefined, range.query)).find((c) => (c.kind || "person") === kind && c.name === name)!;
+    assert.ok(choice, `${name} is offered for "@${range.query}"`);
+    return insertTextMention(text, range, kind === "agent" ? choice.handle! : choice.name).text;
+  };
+  let body = await pick("Can @jon", "person", "Jonas");
+  body = await pick(`${body}and @pick`, "agent", "Picked helper");
+  assert.equal(body, "Can @Jonas and @picked-helper ");
+  const before = await jobCount();
+  const saved = await comment(paulo, doc, `${body}check the notes?`);
+  assert.deepEqual(saved.agents?.map((a) => [a.handle, a.queued]), [["picked-helper", true]]);
+  assert.equal(await jobCount(), before + 1);
+  assert.equal(Number((await one<{ n: number }>("SELECT COUNT(*) n FROM agent_jobs WHERE page_id=?", agent))!.n), 1);
+  const notes = await all<{ user_id: string; kind: string }>("SELECT user_id,kind FROM notifications WHERE page_id=? AND user_id=?", doc, jonas.id);
+  assert.deepEqual(notes.map((n) => n.kind), ["mention"]);
+  await drainWorkflows();
+});
+
 test("two agents reply on their own; a fourth agent is refused because of the limit", async () => {
   const a = await newAgent("Req review"),
     b = await newAgent("Test lead"),

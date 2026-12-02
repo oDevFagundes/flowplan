@@ -16,6 +16,7 @@ import { serverMessage } from "@/lib/server-message";
 import { LOCALE_TAG, tr } from "@/lib/locale-tag";
 import { useLocale, useT, writeLocaleCookie } from "./i18n";
 import { OfflineStatus } from "./offline-status";
+import { MentionField } from "./mention-field";
 import { SaveStatusBadge, useSaveStatusStore } from "./save-status-badge";
 import { BrandMark } from "./brand-mark";
 import { CoverFrame } from "./cover-frame";
@@ -6288,10 +6289,12 @@ export default function WorkspaceApp({
                         else setComment((now) => now || body);
                       }}
                     >
-                      <textarea
+                      <MentionField
+                        multiline
                         required
+                        pageId={data.page.id}
                         value={comment}
-                        onChange={(e) => setComment(e.target.value)}
+                        onChange={setComment}
                         onKeyDown={(e) => {
                           if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !e.nativeEvent.isComposing) {
                             e.preventDefault();

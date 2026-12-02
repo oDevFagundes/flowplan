@@ -10,6 +10,7 @@ import { readModeIds, toggleReadMode } from "@/lib/read-mode";
 import { pinnedColumnLeft, pinnedColumnWidth, SELECTION_COLUMN, tableWidth } from "@/lib/pinned-column";
 import { isLinkField } from "@/lib/cell-links";
 import { LinkCellDisplay, LinkValue } from "./link-cell";
+import { MentionField } from "./mention-field";
 import { type CsvContext, csvImporter, databaseCsv, parseCsvFile, viewCsvFields } from "@/lib/database-csv";
 import { recordsClipboard } from "@/lib/database-clipboard";
 import { suggestedPrefix } from "@/lib/ticket-ids";
@@ -4342,6 +4343,7 @@ export default function DatabaseView({
       )}
       {view.type === "feed" && (
         <DatabaseFeed
+          pageId={page.id}
           key={view.id}
           rows={shown}
           fields={fields}
@@ -6671,9 +6673,13 @@ export default function DatabaseView({
                       }
                     }}
                   >
-                    <input
+                    <MentionField
+                      pageId={page.id}
+                      rowId={selected.id}
                       value={comment}
-                      onChange={(e) => setComment(e.target.value)}
+                      onChange={setComment}
+                      maxLength={5000}
+                      aria-label={t("Kommentar schreiben …", "Write a comment …")}
                       placeholder={t("Kommentar schreiben …", "Write a comment …")}
                     />
                     <button className="button compact">{t("Senden", "Send")}</button>

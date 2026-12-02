@@ -7924,6 +7924,8 @@
   "No permission for this workspace.": "Нет прав на это рабочее пространство.",
   "No permission.": "Нет прав.",
   "No person (search index, counted earlier)": "Без пользователя (поисковый индекс, учтено ранее)",
+  "No person or agent matches “{0}”.": "Нет людей или агентов, подходящих под «{0}».",
+  "No person or agent to mention.": "Некого упомянуть: нет ни людей, ни агентов.",
   "no person property": "нет свойства «Пользователь»",
   "No person with access found.": "Пользователь с доступом не найден.",
   "No personal limit applies to you.": "Для вас не действует личный лимит.",

@@ -70,3 +70,8 @@ test("help: agents over MCP (openspec add-agents task 12) – Ask AI finds how t
   assert.equal(top("en", "how do I ask an agent over mcp from claude code")[0], "agents#Over MCP");
   assert.equal(top("de", "wie frage ich einen agenten über mcp aus claude code")[0], "agents#Über MCP");
 });
+
+test("help: the @ list in page and record comments (openspec add-comment-mention-list task 2.5) – Ask AI finds it", () => {
+  assert.equal(top("en", "how do I pick someone from the mention list in a page comment")[0], "collaboration#Mention list in comments");
+  assert.equal(top("de", "wie wähle ich jemanden aus der erwähnungsliste in einem seitenkommentar")[0], "collaboration#Erwähnungsliste in Kommentaren");
+});

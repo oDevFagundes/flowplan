@@ -41520,3 +41520,87 @@ a.favorite-nav.selected {
   border-radius: 50%;
   background: #3f9a63;
 }
+
+/* The "@" list of page and record comments (components/mention-field.tsx):
+   floats above the comment box, the width of the box, below it when there
+   is no room above (openspec add-comment-mention-list). */
+.mention-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.mention-field > input,
+.mention-field > textarea {
+  width: 100%;
+  min-width: 0;
+}
+.mention-field.multiline > textarea {
+  min-height: 80px;
+}
+.mention-field-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 30;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 6px;
+}
+.mention-field-list.below {
+  bottom: auto;
+  top: calc(100% + 4px);
+}
+.mention-field-list [role="listbox"] {
+  max-height: 240px;
+}
+.mention-field-list [role="group"] {
+  display: grid;
+  gap: 2px;
+}
+.mention-field-list .mention-group {
+  padding: 6px 9px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.comment-mention-picker .mention-option[role="option"] {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+}
+.mention-option-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--blue-light);
+  color: var(--blue);
+}
+.mention-option-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mention-option-text small {
+  color: var(--secondary);
+  font-size: 11px;
+}
+.mention-field-list p {
+  margin: 4px 9px;
+  font-size: 12px;
+  color: var(--secondary);
+}
+@media (pointer: coarse) {
+  .comment-mention-picker .mention-option[role="option"] {
+    min-height: 44px;
+  }
+}
