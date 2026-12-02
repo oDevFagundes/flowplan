@@ -485,8 +485,13 @@
 }
 .agent-aside {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-content: start;
+  min-width: 0;
+}
+.agent-aside > div {
+  min-width: 0;
 }
 .agent-aside h3 {
   margin: 0 0 8px;
@@ -507,11 +512,15 @@
 .agent-conversations,
 .agent-can {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
   font-size: 13px;
+}
+.agent-conversations li {
+  min-width: 0;
 }
 .agent-conversations button {
   display: block;
