@@ -29,6 +29,10 @@
       "en": "Agents in comments: mention an agent with @ and it replies in the thread as you. If it read something not everyone in the thread may see, it answers only you, in your conversation with it."
     },
     {
+      "de": "Erwähnungen in Seiten- und Eintragskommentaren: @ öffnet eine Liste mit den Agenten und Personen, die du dort erwähnen kannst; die Auswahl schreibt @Handle oder @Voller Name, und die gewählte Person wird benachrichtigt.",
+      "en": "Mentions in page and record comments: @ opens a list of the agents and people you can mention there; picking one writes @handle or @Full Name, and the person picked is notified."
+    },
+    {
       "de": "Agenten in „KI fragen“: Auf einer Seite in seinem Kontext wählst du einen Agenten unter „Wer antwortet?“; er antwortet mit seinen Anweisungen und Werkzeugen, und das Gespräch steht danach im Chat des Agenten.",
       "en": "Agents in Ask AI: on a page inside its context, pick an agent under “Who answers?”; it answers with its instructions and tools, and the conversation is then on the agent's Chat tab."
     },

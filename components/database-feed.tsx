@@ -13,6 +13,7 @@ import {
   PencilSimple,
 } from "@phosphor-icons/react";
 import { ReadOnlyDocument } from "./read-only-document";
+import { MentionField } from "./mention-field";
 import { defaultFeed } from "@/lib/database-feed";
 import { cellText } from "@/lib/cell-text";
 import type { Comment, Field, Row, User, View } from "@/lib/types";
@@ -32,7 +33,10 @@ function FeedEntry({
   onEdit,
   editor,
   onComment,
+  pageId,
 }: {
+  // The database page: the "@" list asks who may read its records.
+  pageId: string;
   editing: boolean;
   onEdit?: (editing: boolean) => void;
   // Inline editors provided by the database view (properties and document).
@@ -177,12 +181,14 @@ function FeedEntry({
             }
           }}
         >
-          <input
+          <MentionField
+            pageId={pageId}
+            rowId={row.id}
             aria-label={t(`Kommentar zu ${title}`, `Comment on ${title}`)}
             placeholder={t("Kommentar schreiben …", "Write a comment …")}
             value={comment}
             maxLength={5000}
-            onChange={(e) => setComment(e.target.value)}
+            onChange={setComment}
           />
           <button
             className="button compact"
@@ -209,7 +215,9 @@ export default function DatabaseFeed({
   rowEvents,
   editor,
   onComment,
+  pageId,
 }: {
+  pageId: string;
   editor?: (row: Row) => {
     property: (field: Field) => ReactNode;
     document: ReactNode;
@@ -266,6 +274,7 @@ export default function DatabaseFeed({
           }
           editor={editingRow === row.id ? editor?.(row) : undefined}
           onComment={onComment ? (body) => onComment(row, body) : undefined}
+          pageId={pageId}
         />
       ))}
       {rows.length > limit && (
