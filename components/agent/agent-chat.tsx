@@ -404,7 +404,7 @@ export default function AgentChat({ agent, pages, spaces, me, onOpen, onError }:
             <ul className="agent-conversations">
               {list.slice(0, 12).map((c) => (
                 <li key={c.id}>
-                  <button type="button" aria-current={c.id === current ? "true" : undefined} disabled={running} onClick={() => setCurrent(c.id)}>
+                  <button type="button" aria-current={c.id === current ? "true" : undefined} title={c.title || undefined} disabled={running} onClick={() => setCurrent(c.id)}>
                     {c.title || t("Ohne Titel", "Untitled")}
                   </button>
                 </li>
