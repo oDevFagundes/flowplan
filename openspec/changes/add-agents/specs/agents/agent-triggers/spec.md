@@ -68,6 +68,10 @@ The Ask AI panel SHALL offer the active agents a person may use whose context in
 - **WHEN** a person opens Ask AI on the "Complaints test plan" page and picks "Release QA assistant"
 - **THEN** the answer uses that agent's instructions, tools and context, and the conversation appears on the agent's Chat tab
 
+#### Scenario: No agent for this page
+- **WHEN** the workspace has an active agent the person may use, but its context does not include the open page
+- **THEN** Ask AI shows a short note that no agent works on this page and that the agent's context is set in its Setup, and lists no agent; with no such agent in the workspace, or agents off for the person, it shows neither
+
 ### Requirement: Schedule
 When the schedule trigger is on, an active agent SHALL run at the times set (daily, weekdays, weekly or a cron expression, in the agent's time zone) with a fixed task text. A scheduled run SHALL act as the agent's owner, limited to the agent's context. In a scheduled run, change tools set to Ask first SHALL leave their changes as suggestions waiting in the Activity tab, and only tools set to Allowed SHALL change anything.
 
