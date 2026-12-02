@@ -17,6 +17,11 @@
 //                         sign-in (AUTH_PROXY_USER_HEADER) uses.
 //   MCP_OAUTH_WRITE_SCOPE a scope that gives the write tools (default
 //                         flowplan:write); without it the reading tools only.
+//   MCP_OAUTH_AI_SCOPE    a scope that gives the permission "KI und
+//                         Transkription" (default flowplan:ai), as the
+//                         checkbox does for an API token: ask_agent and the
+//                         other AI tools. The administration's switch for
+//                         tokens (lib/ai/token-access.ts) still applies.
 //
 // Accounts are never created here: the token's user name must belong to an
 // account that already signed in through the browser (proxy sign-in), so
@@ -35,6 +40,7 @@ export type McpOAuthConfig = {
   resource: string;
   userClaim: string;
   writeScope: string;
+  aiScope: string;
 };
 
 // Asymmetric only: a token signed with a shared secret could have been made
@@ -55,6 +61,7 @@ export function mcpOAuthConfig(env: NodeJS.ProcessEnv = process.env): McpOAuthCo
     audience: env.MCP_OAUTH_AUDIENCE?.trim() || resource,
     userClaim: env.MCP_OAUTH_USER_CLAIM?.trim() || "preferred_username",
     writeScope: env.MCP_OAUTH_WRITE_SCOPE?.trim() || "flowplan:write",
+    aiScope: env.MCP_OAUTH_AI_SCOPE?.trim() || "flowplan:ai",
   };
 }
 
@@ -64,7 +71,7 @@ export function protectedResourceMetadata(config: McpOAuthConfig) {
     resource: config.resource,
     authorization_servers: [config.issuer],
     bearer_methods_supported: ["header"],
-    scopes_supported: ["openid", "profile", "email", config.writeScope],
+    scopes_supported: ["openid", "profile", "email", config.writeScope, config.aiScope],
     resource_name: "Flowplan",
   };
 }
@@ -122,12 +129,14 @@ export async function identityFromMcpOAuth(header: string | null, config = mcpOA
   if (!userId) return null;
   const user = await db.one<User>("SELECT * FROM users WHERE id=? AND disabled=0 AND demo_until IS NULL", userId);
   if (!user) return null;
+  const granted = scopes(payload);
   return {
     ...user,
     demo_until: null,
     demo: false,
     groups: [],
     isAdmin: false,
-    apiScope: scopes(payload).includes(config.writeScope) ? "write" : "read",
+    apiScope: granted.includes(config.writeScope) ? "write" : "read",
+    ...(granted.includes(config.aiScope) ? { apiAi: true } : {}),
   };
 }

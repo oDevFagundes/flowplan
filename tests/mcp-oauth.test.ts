@@ -108,6 +108,23 @@ test("a valid token signs in the account that signed in through the proxy", asyn
     config,
   );
   assert.equal(writer?.apiScope, "write");
+  assert.equal(writer?.apiAi, undefined);
+});
+
+test("the AI scope gives the permission “AI and transcription”, like the API token checkbox", async () => {
+  assert.equal(config.aiScope, "flowplan:ai");
+  assert.ok(oauth.protectedResourceMetadata(config).scopes_supported.includes("flowplan:ai"));
+  const plain = await oauth.identityFromMcpOAuth(bearer(await token({ preferred_username: "alice" })), config);
+  assert.equal(plain?.apiAi, undefined);
+  const ai = await oauth.identityFromMcpOAuth(
+    bearer(await token({ preferred_username: "alice", scope: "openid flowplan:write flowplan:ai" })),
+    config,
+  );
+  assert.equal(ai?.apiAi, true);
+  assert.equal(ai?.apiScope, "write");
+  const renamed = oauth.mcpOAuthConfig({ MCP_OAUTH_ISSUER: ISSUER, MCP_OAUTH_AI_SCOPE: "fp:ai" } as unknown as NodeJS.ProcessEnv)!;
+  const custom = await oauth.identityFromMcpOAuth(bearer(await token({ preferred_username: "alice", scope: "openid fp:ai" })), renamed);
+  assert.equal(custom?.apiAi, true);
 });
 
 test("bad tokens and unknown or disabled accounts sign in nobody", async () => {
