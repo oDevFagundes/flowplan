@@ -5409,10 +5409,35 @@ export class FlowplanClient {
     return this.json<WebhookCreated>("POST", `/api/webhooks`, { json: body, idempotent: true }, options);
   }
 
+  /** Agents to ask about a page — The agents the Ask AI panel offers on an open page: active, the caller may use them, their chat is on and their context includes the page (openspec add-agents). Empty while the agents module or the AI is off. (GET /api/agents) */
+  async askAgents(query: { page: string }, options?: RequestOptions): Promise<{
+    agents?: {
+      id?: string;
+      name?: string;
+      handle?: string;
+      description?: string;
+      icon?: string;
+    }[];
+  }> {
+    return this.json<{
+    agents?: {
+      id?: string;
+      name?: string;
+      handle?: string;
+      description?: string;
+      icon?: string;
+    }[];
+  }>("GET", `/api/agents`, { query }, options);
+  }
+
   /** Send a message to an agent — People who may use the agent (agent pages, openspec add-agents). Checks the agents module, the AI switches, the AI quota, 60 messages per person and agent per hour and one running answer per conversation (429 with `Retry-After`), then starts the run on personal-agents (503 when it is unavailable; nothing is recorded then). Answers with Server-Sent Events: `run` (runId, conversationId), then `step`, `text`, `suggestion`, and `done` or `error`. The run goes on when the connection drops; reattach with GET …/runs/{runId}/events. (POST /api/agents/{pageId}/chat) */
   async agentChat(pageId: string, body: {
     message: string;
     conversationId?: string;
+    /** From the Ask AI panel: the run is recorded with the trigger `ask`. */
+    via?: "ask";
+    /** With `via: ask`: the page open beside the panel; it must lie inside the agent's context. */
+    openPageId?: string;
   }, options?: RequestOptions): Promise<Response> {
     return this.request("POST", `/api/agents/${encodeURIComponent(pageId)}/chat`, { json: body }, options);
   }

@@ -2864,6 +2864,10 @@ ListWebhooksQuery = TypedDict("ListWebhooksQuery", {
     "workspace": Required[str],  # Workspace ID
 }, total=False)
 
+AskAgentsQuery = TypedDict("AskAgentsQuery", {
+    "page": Required[str],  # The open page
+}, total=False)
+
 AgentRunEventsQuery = TypedDict("AgentRunEventsQuery", {
     "after": int,  # The last event id seen
 }, total=False)
@@ -3585,6 +3589,10 @@ class FlowplanClient:
     def create_webhook(self, body: "WebhookCreate", headers: Optional[dict[str, str]] = None, idempotency_key: Optional[str] = None) -> "WebhookCreated":
         """Register a webhook — Owners with a write token. At most 20 per workspace. Deliveries are signed and retried up to six times; see the WebhookDelivery schema. Removing: `webhook.delete` via POST /api/command. (POST /api/webhooks)"""
         return self._json("POST", "/api/webhooks", json_body=body, headers=headers, idempotent=True, idempotency_key=idempotency_key)
+
+    def ask_agents(self, query: "AskAgentsQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Agents to ask about a page — The agents the Ask AI panel offers on an open page: active, the caller may use them, their chat is on and their context includes the page (openspec add-agents). Empty while the agents module or the AI is off. (GET /api/agents)"""
+        return self._json("GET", "/api/agents", query=dict(query) if query else None, headers=headers)
 
     def agent_chat(self, page_id: str, body: dict[str, Any], headers: Optional[dict[str, str]] = None) -> bytes:
         """Send a message to an agent — People who may use the agent (agent pages, openspec add-agents). Checks the agents module, the AI switches, the AI quota, 60 messages per person and agent per hour and one running answer per conversation (429 with `Retry-After`), then starts the run on personal-agents (503 when it is unavailable; nothing is recorded then). Answers with Server-Sent Events: `run` (runId, conversationId), then `step`, `text`, `suggestion`, and `done` or `error`. The run goes on when the connection drops; reattach with GET …/runs/{runId}/events. (POST /api/agents/{pageId}/chat)"""
