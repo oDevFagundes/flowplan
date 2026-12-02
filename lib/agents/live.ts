@@ -65,16 +65,16 @@ export async function startAgentTurn(user: Identity, raw: unknown): Promise<Star
     onEvent: (e) => {
       const event = chatEvent(e.event);
       if (event) push(started.runId, event);
-      if (e.event.type === "done" && e.event.status === "error") push(started.runId, { type: "error", message: e.event.error || "The agent could not answer." });
+      if (e.event.type === "done" && e.event.status === "error") push(started.runId, { type: "error", message: e.event.error || "Der Agent konnte nicht antworten." });
     },
   })
     .then((result) => {
       // Ended without a done from the runtime (connection lost).
-      if (!live.get(started.runId)?.done) push(started.runId, result.status === "error" ? { type: "error", message: "The connection to the agent was lost." } : { type: "done", status: String(result.status) });
+      if (!live.get(started.runId)?.done) push(started.runId, result.status === "error" ? { type: "error", message: "Die Verbindung zum Agenten ist abgebrochen." } : { type: "done", status: String(result.status) });
     })
     .catch((error) => {
       console.error("Agent run follower failed", error);
-      push(started.runId, { type: "error", message: "The agent could not answer." });
+      push(started.runId, { type: "error", message: "Der Agent konnte nicht antworten." });
     });
   return started;
 }
@@ -94,7 +94,7 @@ export function subscribeRun(runId: string, after: number, listener: (e: Sequenc
   const poll = async () => {
     while (!stopped) {
       const row = await one<{ status: string; tokens_in: number; tokens_out: number; error: string | null }>("SELECT status,tokens_in,tokens_out,error FROM agent_runs WHERE id=?", runId);
-      if (!row) return listener({ seq: after + 1, event: { type: "error", message: "Run not found." } });
+      if (!row) return listener({ seq: after + 1, event: { type: "error", message: "Lauf nicht gefunden." } });
       if (row.status !== "running") {
         const answer = await one<{ content: string }>("SELECT content FROM agent_messages WHERE run_id=? AND role='assistant'", runId);
         // The stored answer as a whole, and the end.
@@ -102,7 +102,7 @@ export function subscribeRun(runId: string, after: number, listener: (e: Sequenc
         if (answer) listener({ seq: base + 1, event: { type: "text", text: answer.content, full: true } });
         listener(
           row.status === "error"
-            ? { seq: base + 2, event: { type: "error", message: row.error || "The agent could not answer." } }
+            ? { seq: base + 2, event: { type: "error", message: row.error || "Der Agent konnte nicht antworten." } }
             : { seq: base + 2, event: { type: "done", status: row.status, usage: { inputTokens: Number(row.tokens_in), outputTokens: Number(row.tokens_out) } } },
         );
         return;
@@ -110,7 +110,7 @@ export function subscribeRun(runId: string, after: number, listener: (e: Sequenc
       await new Promise((r) => setTimeout(r, 1000));
     }
   };
-  void poll().catch(() => listener({ seq: after + 1, event: { type: "error", message: "The agent could not answer." } }));
+  void poll().catch(() => listener({ seq: after + 1, event: { type: "error", message: "Der Agent konnte nicht antworten." } }));
   return () => {
     stopped = true;
   };

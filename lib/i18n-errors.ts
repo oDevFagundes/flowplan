@@ -1680,6 +1680,8 @@ const exact: Record<string, string> = {
   "Dieser Lauf ist beendet.": "This run has ended.",
   "Dieser Agent antwortet nicht im Chat.": "This agent does not answer in the chat.",
   "Unterhaltung nicht gefunden.": "Conversation not found.",
+  "Der Agent konnte nicht antworten.": "The agent could not answer.",
+  "Die Verbindung zum Agenten ist abgebrochen.": "The connection to the agent was lost.",
   "Dein KI-Kontingent ist aufgebraucht.": "Your AI quota is used up.",
   "Der Agent antwortet in dieser Unterhaltung noch. Warte, bis die Antwort fertig ist.": "The agent is still answering in this conversation. Wait until the answer is finished.",
   "Vorschlag nicht gefunden.": "Suggestion not found.",

@@ -41,7 +41,7 @@ The agent loop runs in personal-agents (repository `oDevFagundes/personal-agents
 
 - [x] 6.1 Build `components/agent/agent-setup.tsx` with the sections Identity, Instructions, Context, Model, Tools (Off / Ask first / Allowed per group; read groups Off / Allowed; groups of switched-off modules hidden; "Connected services" shown as coming later), Where it works (only Chat active in phase 1), Who can use it, Save and Test in chat. Show the model warning when its provider is gone, and the "came from an API client" note on drafts. Verify: the browser spec changes tool modes and context, saves, reloads and sees them; a member outside the access list sees Setup read only and a disabled chat box.
 - [x] 6.2 Add version history to Setup (list, view, restore) and Activate / Pause. Verify: the browser spec restores a version and activates a draft.
-- [ ] 6.3 Add strings for groups 5–7 to every locale and German errors with English text to `lib/i18n-errors.ts`. Verify: `npm run i18n` reports no missing keys and the i18n-errors test passes.
+- [x] 6.3 Add strings for groups 5–7 to every locale and German errors with English text to `lib/i18n-errors.ts`. Verify: `npm run i18n` reports no missing keys and the i18n-errors test passes.
 
 ## 7. Activity tab, audit and retention (phase 1)
 
