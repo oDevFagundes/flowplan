@@ -13,13 +13,9 @@ import type { AgentReplyView } from "@/lib/agents/mentions";
 import "@/app/agent.css";
 import { flowplanLink } from "./model";
 import dynamic from "next/dynamic";
-import type { T } from "./mention-notice";
 
 // The suggestions' card of the agent chat, loaded only for the person's own replies.
 const RunChanges = dynamic(() => import("./agent-chat").then((m) => m.RunChanges), { ssr: false });
-
-export const agentReplyAuthor = (reply: AgentReplyView, t: T) =>
-  t(`${reply.agent.name} für ${reply.personName}`, `${reply.agent.name} for ${reply.personName}`);
 
 const open = (pageId: string, rowId?: string) => {
   location.hash = pageLocationHash({ pageId, ...(rowId ? { rowId } : {}) });

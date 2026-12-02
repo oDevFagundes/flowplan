@@ -1,5 +1,5 @@
 "use client";
-import { AgentReplyContent, agentReplyAuthor } from "./agent/agent-reply";
+import { AgentReplyContent, agentReplyAuthor } from "./agent/agent-reply-lazy";
 import { useFullWidthPages } from "@/lib/page-width-pref-client";
 import { rowChanges } from "@/lib/row-queue";
 import { patchBase } from "@/lib/row-patch";

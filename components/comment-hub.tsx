@@ -6,7 +6,7 @@ import { ChatCircle, Quotes } from "@phosphor-icons/react";
 import { api, Avatar } from "./ui";
 import { Reactions } from "./reactions";
 import { CommentQuote } from "./comment-quote";
-import { AgentReplyContent, agentReplyAuthor } from "./agent/agent-reply";
+import { AgentReplyContent, agentReplyAuthor } from "./agent/agent-reply-lazy";
 import { pageLocationHash } from "@/lib/page-location";
 import type { Comment } from "@/lib/types";
 import type { InlineThread } from "@/lib/inline-comment-types";

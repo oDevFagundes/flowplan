@@ -15,7 +15,7 @@ import { CommentComposer, CommentBody } from "./comment-composer";
 import { CommentQuote } from "./comment-quote";
 import { useT } from "./i18n";
 import { Avatar } from "./ui";
-import { AgentReplyContent, agentReplyAuthor } from "./agent/agent-reply";
+import { AgentReplyContent, agentReplyAuthor } from "./agent/agent-reply-lazy";
 import { THREADS_EVENT, threadsKey } from "@/lib/live-state";
 
 export type ThreadEditing = { message: InlineMessage; body: string; content?: CommentNode | null };
