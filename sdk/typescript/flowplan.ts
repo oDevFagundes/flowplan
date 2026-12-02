@@ -5400,6 +5400,63 @@ export class FlowplanClient {
     return this.request("GET", `/api/agents/${encodeURIComponent(pageId)}/runs/${encodeURIComponent(runId)}/events`, { query }, options);
   }
 
+  /** Your conversations with an agent — People who may read the agent page; only their own conversations, newest first (at most 50). (GET /api/agents/{pageId}/conversations) */
+  async agentConversations(pageId: string, options?: RequestOptions): Promise<{
+    conversations?: {
+      id?: string;
+      title?: string;
+      updatedAt?: number;
+    }[];
+  }> {
+    return this.json<{
+    conversations?: {
+      id?: string;
+      title?: string;
+      updatedAt?: number;
+    }[];
+  }>("GET", `/api/agents/${encodeURIComponent(pageId)}/conversations`, {}, options);
+  }
+
+  /** A conversation with an agent — Only the person who started it. Its messages and, per run, the steps, the suggestions with their state and the changes made (with whether they can be undone). (GET /api/agents/{pageId}/conversations/{conversationId}) */
+  async agentConversation(pageId: string, conversationId: string, options?: RequestOptions): Promise<Record<string, unknown>> {
+    return this.json<Record<string, unknown>>("GET", `/api/agents/${encodeURIComponent(pageId)}/conversations/${encodeURIComponent(conversationId)}`, {}, options);
+  }
+
+  /** Models an agent can use — The models personal-agents offers, its default, and `missing`: the agent's model when it is no longer offered (it then answers with the default). `available` is false while personal-agents cannot be reached. (GET /api/agents/{pageId}/models) */
+  async agentModels(pageId: string, options?: RequestOptions): Promise<{
+    available?: boolean;
+    models?: Record<string, unknown>[];
+    defaultModel?: string;
+    missing?: string;
+  }> {
+    return this.json<{
+    available?: boolean;
+    models?: Record<string, unknown>[];
+    defaultModel?: string;
+    missing?: string;
+  }>("GET", `/api/agents/${encodeURIComponent(pageId)}/models`, {}, options);
+  }
+
+  /** People and groups for an agent's access list — Editors of the agent page: the workspace's members and groups, the directory groups, and the names of the current list. (GET /api/agents/{pageId}/choices) */
+  async agentChoices(pageId: string, options?: RequestOptions): Promise<Record<string, unknown>> {
+    return this.json<Record<string, unknown>>("GET", `/api/agents/${encodeURIComponent(pageId)}/choices`, {}, options);
+  }
+
+  /** Versions of an agent's setup — People who may read the agent page: every saved setup, newest first, with who saved it, when and whether from the browser or an API token. Restore one with the command agent.restoreVersion. (GET /api/agents/{pageId}/versions) */
+  async agentVersions(pageId: string, options?: RequestOptions): Promise<Record<string, unknown>> {
+    return this.json<Record<string, unknown>>("GET", `/api/agents/${encodeURIComponent(pageId)}/versions`, {}, options);
+  }
+
+  /** An agent's activity — Editors of the agent page: totals of the last 30 days (conversations, changes applied, suggestions waiting, tokens) and the latest 100 runs. (GET /api/agents/{pageId}/activity) */
+  async agentActivity(pageId: string, options?: RequestOptions): Promise<Record<string, unknown>> {
+    return this.json<Record<string, unknown>>("GET", `/api/agents/${encodeURIComponent(pageId)}/activity`, {}, options);
+  }
+
+  /** An agent run with its tool calls — The person the run worked for, or an editor of the agent: each tool call with its input and result; a result from a page or record the caller may not read is left out (`hidden`). (GET /api/agents/{pageId}/runs/{runId}) */
+  async agentRun(pageId: string, runId: string, options?: RequestOptions): Promise<Record<string, unknown>> {
+    return this.json<Record<string, unknown>>("GET", `/api/agents/${encodeURIComponent(pageId)}/runs/${encodeURIComponent(runId)}`, {}, options);
+  }
+
   /** Stop an agent's answer — The person the run worked for, or an editor of the agent. The run token ends at once, so no further tool is called; changes made and suggestions stay. (POST /api/agents/{pageId}/runs/{runId}/stop) */
   async agentRunStop(pageId: string, runId: string, options?: RequestOptions): Promise<{
     status?: string;

@@ -5,7 +5,7 @@ import type { Page } from "@playwright/test";
 export const STATE_FILE = join(process.cwd(), "test-results", "visual-state.json");
 export const STORAGE_FILE = join(process.cwd(), "test-results", "visual-storage.json");
 
-export type VisualState = { origin: string; workspaceId: string; documentId: string; databaseId: string };
+export type VisualState = { origin: string; dataDir: string; workspaceId: string; spaceId: string; documentId: string; databaseId: string };
 export const visualState = (): VisualState => JSON.parse(readFileSync(STATE_FILE, "utf8"));
 
 // Every screen sees the same moment: Thursday, 15 October 2026, 09:30 in

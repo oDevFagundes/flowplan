@@ -41452,45 +41452,12 @@ a.favorite-nav.selected {
   padding: 6px 12px;
   font-size: 13px;
 }
-/* Agent pages (components/agent/, openspec add-agents). */
-.agent-page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 8px 0 24px;
-}
-.agent-page-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--text);
-}
-.agent-page-handle {
-  font-family: var(--font-mono);
-  color: var(--muted);
-}
-.agent-page-status {
-  display: inline-block;
-  margin-top: 2px;
-  padding: 1px 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 12px;
-  color: var(--secondary);
-}
-.agent-page-status-active {
-  border-color: var(--blue);
-  color: var(--blue);
-}
-.agent-page-description {
-  margin: 0;
-  color: var(--secondary);
-}
-.agent-page-note {
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--secondary);
+/* The dot of an active agent in the page tree (openspec add-agents). */
+.agent-live-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #3f9a63;
 }

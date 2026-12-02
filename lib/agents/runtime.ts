@@ -82,11 +82,12 @@ async function errorText(res: Response) {
 }
 
 // The model a run uses: the agent's own, or the runtime's default when none is
-// chosen (agent-pages "Model and limits"). personal-agents requires a model
+// chosen or the chosen one is no longer offered (agent-pages "Model and
+// limits"; Setup shows a warning then). personal-agents requires a model
 // name in every run request, so it is resolved here, before anything starts.
 export async function runModel(chosen: string | null): Promise<string> {
-  if (chosen) return chosen;
   const models = await runtimeModels();
+  if (chosen && models.some((m) => m.id === chosen)) return chosen;
   const model = (models.find((m) => m.default) ?? models[0])?.id;
   if (!model) throw unavailable();
   return model;

@@ -1,6 +1,6 @@
 import { currentRequestId, serverError } from "@/lib/request-context";
 import { requireModule } from "@/lib/instance-modules";
-import { agentChatResponse, agentEventsResponse, agentStopResponse } from "@/lib/agents/http";
+import { agentChatResponse, agentEventsResponse, agentGet, agentStopResponse } from "@/lib/agents/http";
 import { LimitError } from "@/lib/action-limits";
 import { e2eBuild } from "@/lib/e2e-build";
 import { e2eFailure, failForE2e } from "@/lib/e2e-failure";
@@ -295,6 +295,13 @@ async function handleGET(
     // An agent run's events, to reattach after a disconnect (lib/agents/http.ts).
     if (path.length === 5 && path[0] === "agents" && path[2] === "runs" && path[4] === "events")
       return await agentEventsResponse(user, z.uuid().parse(path[1]), path[3], req.headers.get("last-event-id") ?? url.searchParams.get("after"), req.signal);
+    // What the agent page's tabs read (lib/agents/views.ts): the person's
+    // conversations, the models, the access choices, the versions, and for
+    // editors the activity and a run's tool calls.
+    if (path[0] === "agents" && path.length >= 3) {
+      const answer = await agentGet(user, z.uuid().parse(path[1]), path.slice(2));
+      if (answer !== undefined) return NextResponse.json(answer, { headers: { "Cache-Control": "no-store" } });
+    }
     // A test plan's pipeline connection, without its token (lib/test-pipelines.ts).
     if (path.length === 1 && path[0] === "test-pipeline") {
       await requireModule("testplans");

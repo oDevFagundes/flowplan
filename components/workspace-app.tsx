@@ -764,6 +764,7 @@ export default function WorkspaceApp({
   // first bootstrap before anything renders, later ones in the effect. The
   // entry points ask `featureShown`; with the AI off its status is left out of
   // the interface (the AI settings still see it in `boot`).
+  const activeAgents = useMemo(() => new Set(boot.activeAgents ?? []), [boot.activeAgents]);
   primeFeatureModules(boot.modules);
   useEffect(() => setFeatureModulesFromServer(boot.modules), [boot.modules]);
   const { effective: hiddenModules, off: offModules } = useFeatureModules();
@@ -3856,6 +3857,7 @@ export default function WorkspaceApp({
               >
                 <PageIcon name={shownPageIcon(p.icon, p.kind)} size={17} />
                 <span className="page-nav-label">{p.title}</span>
+                {p.kind === "agent" && activeAgents.has(p.id) && <span className="agent-live-dot" aria-hidden="true" title={t("Aktiv", "Active")} />}
                 {place.today && <span className="nav-badge">{t("Heute", "Today")}</span>}
                 {p.locked === 1 && <Lock size={12} />}
                 {p.offline && <OfflineMark state={p.offline} />}
@@ -5787,7 +5789,7 @@ export default function WorkspaceApp({
               <div className={`page-layout ${comments && !recordFull ? "with-comments" : ""}`}>
                 <article
                   data-revalidating={revalidating ? "true" : undefined}
-                  className={`page-content ${data.page.kind === "database" ? "database-page" : ""} ${data.page.kind === "whiteboard" ? "whiteboard-page" : ""} ${data.page.kind === "notebook" ? "notebook-page" : ""} ${data.page.kind === "workflow" ? "workflow-page-content" : ""} ${showsFullWidth(data.page.full_width, allPagesWide) ? "full-width" : ""}${recordFull ? " record-full-page" : ""}${data.journalDay ? " journal-day-page" : ""} font-${data.page.font}`}
+                  className={`page-content ${data.page.kind === "database" ? "database-page" : ""} ${data.page.kind === "whiteboard" ? "whiteboard-page" : ""} ${data.page.kind === "notebook" ? "notebook-page" : ""} ${data.page.kind === "workflow" ? "workflow-page-content" : ""} ${data.page.kind === "agent" ? "agent-page-content" : ""} ${showsFullWidth(data.page.full_width, allPagesWide) ? "full-width" : ""}${recordFull ? " record-full-page" : ""}${data.journalDay ? " journal-day-page" : ""} font-${data.page.font}`}
                 >
                   {/* A record as a page of its own (#231): only the record. */}
                   {!recordFull && (<>
@@ -6006,7 +6008,19 @@ export default function WorkspaceApp({
                   ) : data.page.kind === "dashboard" && data.dashboard ? (
                     <DashboardView key={data.page.id} pageId={data.page.id} dashboard={data.dashboard} editable={editable} userId={boot.user.id} members={boot.members} pages={activePages} onRefresh={refresh} onError={notifyError} />
                   ) : data.page.kind === "agent" && data.agent ? (
-                    <AgentPage key={data.page.id} agent={data.agent} />
+                    <AgentPage
+                      key={data.page.id}
+                      agent={data.agent}
+                      editable={editable && !data.page.locked}
+                      pages={activePages.map((p) => ({ id: p.id, title: p.title, kind: p.kind, icon: p.icon, space_id: p.space_id, parent_id: p.parent_id }))}
+                      spaces={boot.spaces.map((s) => ({ id: s.id, name: s.name }))}
+                      me={{ id: boot.user.id, name: boot.user.name }}
+                      onOpen={(id, rowId) => (rowId ? (location.hash = pageLocationHash({ pageId: id, rowId })) : void openPage(id))}
+                      onReload={async () => {
+                        await refresh();
+                      }}
+                      onError={notifyError}
+                    />
                   ) : data.page.kind === "workflow" && data.workflow ? (
                     <WorkflowView
                       key={`${data.page.id}-${data.workflow.draft?.generation || ""}`}
@@ -7312,7 +7326,8 @@ export default function WorkspaceApp({
             setAiCreate(false);
             setAiProposal(null);
             focusTitleOf.current = String(result.id);
-            void openPage(String(result.id));
+            // A new agent opens on its Setup tab (openspec add-agents).
+            void openPage(String(result.id), newKind === "agent" ? { pageId: String(result.id), tab: "setup" } : undefined);
           }
         }}
       />

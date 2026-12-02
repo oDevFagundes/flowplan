@@ -3579,6 +3579,34 @@ class FlowplanClient:
         """Follow an agent run again — The person the run worked for, or an editor of the agent. With `Last-Event-ID` (or `after`) the events after that one; a run that ended answers with its stored answer and its end. (GET /api/agents/{pageId}/runs/{runId}/events)"""
         return self._bytes("GET", "/api/agents/" + _p(page_id) + "/runs/" + _p(run_id) + "/events", query=dict(query) if query else None, headers=headers)
 
+    def agent_conversations(self, page_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Your conversations with an agent — People who may read the agent page; only their own conversations, newest first (at most 50). (GET /api/agents/{pageId}/conversations)"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/conversations", headers=headers)
+
+    def agent_conversation(self, page_id: str, conversation_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """A conversation with an agent — Only the person who started it. Its messages and, per run, the steps, the suggestions with their state and the changes made (with whether they can be undone). (GET /api/agents/{pageId}/conversations/{conversationId})"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/conversations/" + _p(conversation_id), headers=headers)
+
+    def agent_models(self, page_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Models an agent can use — The models personal-agents offers, its default, and `missing`: the agent's model when it is no longer offered (it then answers with the default). `available` is false while personal-agents cannot be reached. (GET /api/agents/{pageId}/models)"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/models", headers=headers)
+
+    def agent_choices(self, page_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """People and groups for an agent's access list — Editors of the agent page: the workspace's members and groups, the directory groups, and the names of the current list. (GET /api/agents/{pageId}/choices)"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/choices", headers=headers)
+
+    def agent_versions(self, page_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Versions of an agent's setup — People who may read the agent page: every saved setup, newest first, with who saved it, when and whether from the browser or an API token. Restore one with the command agent.restoreVersion. (GET /api/agents/{pageId}/versions)"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/versions", headers=headers)
+
+    def agent_activity(self, page_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """An agent's activity — Editors of the agent page: totals of the last 30 days (conversations, changes applied, suggestions waiting, tokens) and the latest 100 runs. (GET /api/agents/{pageId}/activity)"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/activity", headers=headers)
+
+    def agent_run(self, page_id: str, run_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """An agent run with its tool calls — The person the run worked for, or an editor of the agent: each tool call with its input and result; a result from a page or record the caller may not read is left out (`hidden`). (GET /api/agents/{pageId}/runs/{runId})"""
+        return self._json("GET", "/api/agents/" + _p(page_id) + "/runs/" + _p(run_id), headers=headers)
+
     def agent_run_stop(self, page_id: str, run_id: str, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
         """Stop an agent's answer — The person the run worked for, or an editor of the agent. The run token ends at once, so no further tool is called; changes made and suggestions stay. (POST /api/agents/{pageId}/runs/{runId}/stop)"""
         return self._json("POST", "/api/agents/" + _p(page_id) + "/runs/" + _p(run_id) + "/stop", headers=headers)

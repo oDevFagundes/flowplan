@@ -446,11 +446,19 @@ export async function agentView(user: Identity, page: Page) {
   const off = await moduleOff("agents");
   const use = await mayUseAgent(user, page, agent);
   const role = await pageRole(user, page);
+  const editable = role === "owner" || role === "editor";
+  const views = await import("./views");
+  const owner = agent.ownerId ? await one<{ name: string }>("SELECT name FROM users WHERE id=?", agent.ownerId) : undefined;
   return {
     ...agent,
-    editable: role === "owner" || role === "editor",
+    editable,
     usable: use.ok && !off,
     unusableReason: use.ok ? (off ? "Agenten sind auf dieser Instanz ausgeschaltet." : null) : use.reason,
     modulesOff: off,
+    ownerName: owner?.name ?? null,
+    // Who may use it, by name, for the note of people outside the list.
+    accessNames: agent.access.mode === "selected" ? await views.agentAccessNames(agent.access.keys) : [],
+    // Runs of the last 30 days (the Activity tab's count), for editors.
+    runCount: editable ? await views.agentRunCount(page.id) : 0,
   };
 }

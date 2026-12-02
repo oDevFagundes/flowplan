@@ -468,6 +468,9 @@ export async function bootstrap(user: Identity, wid?: string, agent?: string | n
     settingsLevel: await userSettingsLevel(user.id),
     // The features the person switched off (#378, lib/feature-modules.ts).
     modules: await userFeatureModules(user.id),
+    // Active agents of the workspace: their pages get a dot in the tree
+    // (openspec add-agents task 5.3).
+    activeAgents: (await all<{ page_id: string }>("SELECT page_id FROM agents WHERE workspace_id=? AND status='active'", workspace.id)).map((a) => a.page_id),
     pages,
     // The records pages sit under (#231, lib/record-pages.ts): the sidebar
     // shows them in their database, the breadcrumb and the record its pages.

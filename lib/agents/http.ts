@@ -82,3 +82,16 @@ export async function agentStopResponse(user: Identity, pageId: string, runId: s
   await requireRunAccess(user, pageId, runId);
   return Response.json(await stopAgentRun(user, runId), { headers: { "Cache-Control": "no-store" } });
 }
+
+// GET /api/agents/{pageId}/… for the agent page's tabs (lib/agents/views.ts).
+export async function agentGet(user: Identity, pageId: string, rest: string[]): Promise<unknown> {
+  const views = await import("./views");
+  if (rest.length === 1 && rest[0] === "conversations") return await views.agentConversations(user, pageId);
+  if (rest.length === 2 && rest[0] === "conversations") return await views.agentConversation(user, pageId, rest[1]);
+  if (rest.length === 1 && rest[0] === "models") return await views.agentModels(user, pageId);
+  if (rest.length === 1 && rest[0] === "choices") return await views.agentChoices(user, pageId);
+  if (rest.length === 1 && rest[0] === "versions") return await views.agentVersionList(user, pageId);
+  if (rest.length === 1 && rest[0] === "activity") return await views.agentActivity(user, pageId);
+  if (rest.length === 2 && rest[0] === "runs") return await views.agentRunDetail(user, pageId, rest[1]);
+  return undefined;
+}

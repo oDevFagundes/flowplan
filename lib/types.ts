@@ -356,6 +356,8 @@ export type Bootstrap = {
   settingsLevel?: import("./settings-level").SettingsLevelBoot;
   // The features the person switched off (#378, lib/feature-modules.ts).
   modules?: import("./feature-modules").FeatureModulesBoot;
+  // Pages of the workspace's active agents (a dot in the tree, openspec add-agents).
+  activeAgents?: string[];
   // "Animationen" (#260, lib/motion-pref.ts).
   motion?: import("./motion-pref").MotionPref;
   // "Seiten in voller Breite anzeigen" (#257, lib/page-width-pref.ts).

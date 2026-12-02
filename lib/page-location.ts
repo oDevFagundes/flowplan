@@ -22,15 +22,20 @@ export type PageLocation = {
   // A book or chapter of a library opened in the editor to change its own
   // text ("&edit=1"), not as its overview (#329, lib/library.ts). Only alone.
   edit?: boolean;
+  // A tab of an agent page ("&tab=setup", openspec add-agents): Chat (the
+  // default), Setup or Activity. Only alone.
+  tab?: AgentTab;
 };
+export const AGENT_TABS = ["chat", "setup", "activity"] as const;
+export type AgentTab = (typeof AGENT_TABS)[number];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function parsePageLocation(hash: string): PageLocation | null {
   const params = new URLSearchParams(hash.replace(/^#/, ""));
   if (
-    [...params.keys()].some((key) => !["page", "row", "thread", "item", "block", "full", "view", "study", "edit", "run", "report"].includes(key))
+    [...params.keys()].some((key) => !["page", "row", "thread", "item", "block", "full", "view", "study", "edit", "run", "report", "tab"].includes(key))
   )
     return null;
-  if (["page", "row", "thread", "item", "block", "full", "view", "study", "edit", "run", "report"].some((key) => params.getAll(key).length > 1))
+  if (["page", "row", "thread", "item", "block", "full", "view", "study", "edit", "run", "report", "tab"].some((key) => params.getAll(key).length > 1))
     return null;
   const pageId = params.get("page"),
     rowId = params.get("row"),
@@ -42,7 +47,8 @@ export function parsePageLocation(hash: string): PageLocation | null {
     study = params.get("study"),
     edit = params.get("edit"),
     runId = params.get("run"),
-    report = params.get("report");
+    report = params.get("report"),
+    tab = params.get("tab");
   if (
     !pageId ||
     !uuid.test(pageId) ||
@@ -55,7 +61,8 @@ export function parsePageLocation(hash: string): PageLocation | null {
     (study !== null && (study !== "1" || viewId === null)) ||
     (edit !== null && (edit !== "1" || [rowId, threadId, itemId, blockId, viewId].some((v) => v !== null))) ||
     (runId !== null && (!uuid.test(runId) || viewId === null || study !== null)) ||
-    (report !== null && (report !== "1" || runId === null))
+    (report !== null && (report !== "1" || runId === null)) ||
+    (tab !== null && (!(AGENT_TABS as readonly string[]).includes(tab) || [rowId, threadId, itemId, blockId, viewId, edit].some((v) => v !== null)))
   )
     return null;
   return {
@@ -70,6 +77,7 @@ export function parsePageLocation(hash: string): PageLocation | null {
     ...(edit ? { edit: true } : {}),
     ...(runId ? { runId } : {}),
     ...(report ? { report: true } : {}),
+    ...(tab ? { tab: tab as AgentTab } : {}),
   };
 }
 export function pageLocationHash(target: PageLocation): string {
@@ -88,6 +96,7 @@ export function pageLocationHash(target: PageLocation): string {
     }
   }
   if (target.edit && [...params].length === 1) params.set("edit", "1");
+  if (target.tab && [...params].length === 1) params.set("tab", target.tab);
   const hash = `#${params}`;
   return parsePageLocation(hash) ? hash : "#inbox";
 }

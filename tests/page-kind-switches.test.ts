@@ -21,6 +21,7 @@ const NOT_FOR_AGENTS: Record<string, string> = {
   "lib/bootstrap-pages.ts": "the guest filter for workflows",
   "lib/library-server.ts": "the guest filter for workflows",
   "lib/page-share.ts": "workflows are shared with full members only; agents like other pages",
+  "components/agent/model.ts": "the trigger of an agent run (\"workflow\" step), not a page kind",
 };
 const SWITCH = /kind\s*(===|!==)\s*"workflow"|"notebook",\s*"workflow"|\bworkflow:\s*"workflow"|case\s+"workflow":/;
 
