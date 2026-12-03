@@ -83,7 +83,9 @@ test("workflows switched off for the instance: no workflow in new page, an exist
     const own = page.locator("#modules");
     await expect(own).toBeVisible({ timeout: 30_000 });
     await expect(own.getByRole("switch", { name: "Workflows" })).toBeDisabled();
-    await expect(own.getByText("Von der Administration für diese Instanz ausgeschaltet.")).toBeVisible();
+    // Its own row: Agents shows the same reason while no personal-agents is configured.
+    const row = own.locator(".setting-row").filter({ has: page.getByRole("switch", { name: "Workflows" }) });
+    await expect(row.getByText("Von der Administration für diese Instanz ausgeschaltet.")).toBeVisible();
   } finally {
     await command({ action: "admin.settings", settings: { modulesOff: [] } });
     await context.close();
