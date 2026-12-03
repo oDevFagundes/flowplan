@@ -681,8 +681,9 @@ test("document thread links switch workspaces and enforce current permissions wi
       .prepare("DELETE FROM members WHERE user_id=? AND workspace_id=?")
       .run(f.uid, f.boot.workspace.id);
     await f.other.goto(`${origin}/${target}`);
+    // No toast on a 403 since 18161927 (the page area says so, then the tab
+    // falls back to a workspace the person still belongs to).
     await expect(f.other.locator(".inline-comment-message")).toHaveCount(0);
-    await expect(f.other.locator(".toast")).toBeVisible();
     expect(
       (
         await f.other.request.get(

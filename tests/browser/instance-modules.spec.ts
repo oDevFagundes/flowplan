@@ -53,7 +53,10 @@ test("workflows switched off for the instance: no workflow in new page, an exist
     await expect(card).toBeVisible({ timeout: 30_000 });
     page.once("dialog", (d) => void d.accept());
     await card.getByRole("switch", { name: "Workflows" }).click();
-    await expect.poll(async () => (await (await page.request.get(`${origin}/api/admin`)).json()).settings.modulesOff).toEqual(["workflows"]);
+    // "agents" is off as well while no personal-agents is configured (lib/instance-settings.ts).
+    await expect
+      .poll(async () => ((await (await page.request.get(`${origin}/api/admin`)).json()).settings.modulesOff as string[]).filter((m) => m !== "agents"))
+      .toEqual(["workflows"]);
     await expect(card.getByRole("switch", { name: "Workflows" })).not.toBeChecked();
     // The default for new accounts shows it as switched off, disabled.
     await expect(page.locator("#modules-default").getByRole("switch", { name: "Workflows" })).toBeDisabled();

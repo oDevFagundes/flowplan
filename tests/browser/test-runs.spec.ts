@@ -236,6 +236,8 @@ test("automated results: an imported report shows CI and flaky; a pipeline conne
     await page.goto(`${origin}/#page=${plan.id}&view=runs`);
     await expect(page.locator(".testrun-ci", { hasText: "CI" })).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Nightly · abc123" }).click();
+    // A completed run opens its report; the case list is in the run view.
+    await page.getByRole("group", { name: "Ansicht des Testlaufs" }).getByRole("button", { name: "Ausführen" }).click();
     const cases = page.getByRole("navigation", { name: "Testfälle dieses Laufs" });
     await expect(cases.locator(".testrun-flaky", { hasText: "Wackelig" })).toHaveCount(1);
     await page.getByRole("group", { name: "Ansicht des Testlaufs" }).getByRole("button", { name: "Bericht" }).click();

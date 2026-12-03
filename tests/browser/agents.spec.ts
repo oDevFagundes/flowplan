@@ -440,7 +440,9 @@ test("Ask AI: an agent picked on a page of its context answers, and the conversa
   const { command, where } = await signIn(page);
   const suffix = randomUUID().slice(0, 6);
   const plan = (await command({ action: "page.create", ...where, title: `Complaints test plan ${suffix}` })).id as string;
-  const other = (await command({ action: "page.create", ...where, title: `Marketing ${suffix}` })).id as string;
+  // Its own space: agents of earlier tests (context: their whole space) do not work there.
+  const elsewhere = (await command({ action: "space.create", workspaceId: where.workspaceId, name: `Elsewhere ${suffix}`, private: true })).id as string;
+  const other = (await command({ action: "page.create", workspaceId: where.workspaceId, spaceId: elsewhere, title: `Marketing ${suffix}` })).id as string;
   const name = `Release QA ${suffix}`;
   const agent = (await command({ action: "agent.create", ...where, title: name })).id as string;
   await command({ action: "agent.update", pageId: agent, context: { mode: "pages", pageIds: [plan], spaceIds: [] } });

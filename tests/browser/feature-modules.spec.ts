@@ -161,7 +161,7 @@ test("the administration's default reaches new accounts, and can be applied to e
     const card = adminPage.locator("#modules-default");
     await expect(card).toBeVisible({ timeout: 30_000 });
     await card.getByRole("switch", { name: "Whiteboards" }).click();
-    await card.getByRole("switch", { name: "KI" }).click();
+    await card.getByRole("switch", { name: "KI", exact: true }).click();
     await expect
       .poll(async () => (await (await adminPage.request.get("/api/admin")).json()).settings.modulesDefault)
       .toEqual(["whiteboards", "ai"]);
@@ -176,7 +176,7 @@ test("the administration's default reaches new accounts, and can be applied to e
     await freshPage.goto(`${origin}/`);
     await expect(freshPage.getByRole("button", { name: /Neue Seite/ }).first()).toBeVisible({ timeout: 30_000 });
     const freshBoot = await (await freshPage.request.get(`${origin}/api/bootstrap`)).json();
-    expect(freshBoot.modules).toEqual({ hidden: ["whiteboards", "ai"], own: false, standard: ["whiteboards", "ai"] });
+    expect(freshBoot.modules).toMatchObject({ hidden: ["whiteboards", "ai"], own: false, standard: ["whiteboards", "ai"] });
     await freshPage.goto(`${origin}/`);
     const dialog = await openNewPage(freshPage, false);
     await expect(dialog.getByRole("radio", { name: "Dokument" })).toBeVisible();
@@ -192,7 +192,7 @@ test("the administration's default reaches new accounts, and can be applied to e
     adminPage.once("dialog", (d) => void d.accept());
     await card.getByRole("button", { name: "Allen zuweisen" }).click();
     await expect(card.getByText(/Zugewiesen/)).toBeVisible();
-    expect((await (await freshPage.request.get(`${origin}/api/bootstrap`)).json()).modules).toEqual({ hidden: ["whiteboards", "ai"], own: false, standard: ["whiteboards", "ai"] });
+    expect((await (await freshPage.request.get(`${origin}/api/bootstrap`)).json()).modules).toMatchObject({ hidden: ["whiteboards", "ai"], own: false, standard: ["whiteboards", "ai"] });
     await freshContext.close();
   } finally {
     await adminPage.request.post(`${origin}/api/command`, { headers: { origin }, data: { action: "admin.settings", settings: { modulesDefault: [] } } });

@@ -104,6 +104,11 @@ const PAGES = [
   // list, the group chip with one-tap choices, the kind of a new database
   // as a select) and the limits notice in the shell. Measured: database
   // 920.3, settings section 884.3 KB; both budgets are about 3 % above.
+  // 2026-12-02: the agents (OpenSpec add-agents), the MCP sign-in scope and
+  // the comment @ list (add-comment-mention-list, components/mention-field.tsx
+  // in the shell). Measured (Full checks 46967603023): home 790.3, settings
+  // 804.4, administration 811.8, monitoring 839.6, push status 820.1,
+  // workflow 1036.1 KB; those budgets are about 2 KB above.
   { path: (ids) => `/#page=${ids.databaseId}`, name: "database", signedIn: true, jsKb: 948 },
   // A workflow page with its canvas (@xyflow/react, components/workflow):
   // at most a database page + 120 KB (docs/specs/workflows.md §10.1);
@@ -116,19 +121,19 @@ const PAGES = [
   // the margin the other pages have). 1035 since 2026-11-27: the test plans
   // (the database kind, its feature switch and the run in the page
   // address) put the workflow page at 1028.3 KB (desktop), 0.3 KB over.
-  { path: (ids) => `/#page=${ids.workflowId}`, name: "workflow", signedIn: true, jsKb: 1035, ready: ".react-flow__node, .wf-list-node" },
+  { path: (ids) => `/#page=${ids.workflowId}`, name: "workflow", signedIn: true, jsKb: 1038, ready: ".react-flow__node, .wf-list-node" },
   // The landing pages of the settings and the administration (tiles), and a
   // settings section on a phone (components/settings/shell.tsx).
   // The start page with its widgets; customizing loads on demand
   // (components/home/home-editor.tsx).
-  { path: "/#home", name: "home", signedIn: true, jsKb: 788, ready: ".home-grid" },
-  { path: "/#settings", name: "settings", signedIn: true, jsKb: 801, ready: ".settings-tile" },
+  { path: "/#home", name: "home", signedIn: true, jsKb: 792, ready: ".home-grid" },
+  { path: "/#settings", name: "settings", signedIn: true, jsKb: 806, ready: ".settings-tile" },
   { path: "/#settings/account", name: "settings section", signedIn: true, jsKb: 911, ready: ".settings-detail .setting-group" },
-  { path: "/#admin", name: "administration", signedIn: true, jsKb: 809, ready: ".live-strip .kpi-grid:not(.placeholder)" },
+  { path: "/#admin", name: "administration", signedIn: true, jsKb: 814, ready: ".live-strip .kpi-grid:not(.placeholder)" },
   // The live dashboard with every chart (components/settings/admin/monitoring.tsx).
-  { path: "/#admin/monitoring", name: "monitoring", signedIn: true, jsKb: 837, ready: ".mon-health" },
+  { path: "/#admin/monitoring", name: "monitoring", signedIn: true, jsKb: 842, ready: ".mon-health" },
   // The push relay's state (components/settings/admin/push.tsx).
-  { path: "/#admin/push", name: "push status", signedIn: true, jsKb: 818, ready: "#relay" },
+  { path: "/#admin/push", name: "push status", signedIn: true, jsKb: 822, ready: "#relay" },
 ];
 const BUDGET = { jsKb: 255, lcpMs: 2500 };
 const LOCALE = "de-DE";

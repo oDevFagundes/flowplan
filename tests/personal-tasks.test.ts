@@ -88,6 +88,17 @@ test("a private space that exists is used; a date picked wins over the text", as
   assert.deepEqual((await myTasks(ben, wid)).filter((t) => t.own).map((t) => t.due), [shift(3)]);
 });
 
+test("a private library shelf is passed over: the page goes into a space that is not a library", async () => {
+  const lia = await account("Lia");
+  await run("INSERT INTO members VALUES(?,?,?)", wid, lia.id, "editor");
+  const shelf = (await act({ action: "space.create", workspaceId: wid, name: "Notizen", private: true }, lia)).id as string;
+  await run("UPDATE spaces SET library=1 WHERE id=?", shelf);
+  const result = await add("Zahnarzt anrufen", lia);
+  const space = (await pageOf(result.pageId)).space_id;
+  assert.notEqual(space, shelf);
+  assert.equal((await one<{ library: number }>("SELECT library FROM spaces WHERE id=?", space))!.library, 0);
+});
+
 test("@name: only for someone who may open the page, else it stays text and the answer names them", async () => {
   const result = await add("Ben fragen @ben");
   assert.equal(result.unassigned, "Ben");
