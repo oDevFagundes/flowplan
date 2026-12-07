@@ -43,6 +43,19 @@ services:
       - traefik.http.routers.flowplan-testimport.tls.certresolver=letsencrypt
       - traefik.http.routers.flowplan-testimport.middlewares=sso-strip-identity@file
       - traefik.http.routers.flowplan-testimport.service=flowplan-mcp
+      # Inbound workflow webhooks outside the login wall too (other services
+      # such as a Google Apps Script can't sign in with Keycloak). Each address
+      # holds a random 32-byte token and, by default, every call must carry an
+      # HMAC signature with the webhook's secret (lib/workflows/inbound.ts);
+      # wrong ones get 401 and a security event. No session or proxy sign-in is
+      # used on this path; sso-strip-identity removes X-Auth-Request-* anyway.
+      - traefik.http.routers.flowplan-hooks.rule=Host(`flowplan.odevfagundes.com`) && PathPrefix(`/api/workflow-hooks/`)
+      - traefik.http.routers.flowplan-hooks.priority=1000
+      - traefik.http.routers.flowplan-hooks.entrypoints=https
+      - traefik.http.routers.flowplan-hooks.tls=true
+      - traefik.http.routers.flowplan-hooks.tls.certresolver=letsencrypt
+      - traefik.http.routers.flowplan-hooks.middlewares=sso-strip-identity@file
+      - traefik.http.routers.flowplan-hooks.service=flowplan-mcp
     environment:
       FLOWPLAN_DATA_DIR: /app/data
       # Public address, e.g. https://flowplan.odevfagundes.com (no trailing slash).
