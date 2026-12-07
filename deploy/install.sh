@@ -21,14 +21,14 @@
 #   FLOWPLAN_ACME_EMAIL=you@example.com  e-mail for Let's Encrypt notices
 #   FLOWPLAN_AUTO_UPDATE=weekly          pull and restart the image weekly
 #                                        (default off: you update by hand)
-#   FLOWPLAN_VERSION=latest              image tag (latest, 0.9, 0.9.1, beta)
+#   FLOWPLAN_VERSION=main                image tag (main, or sha-<commit> to pin a build)
 #   FLOWPLAN_FIREWALL=off                leave the firewall alone
 #   FLOWPLAN_DIR=/opt/flowplan           installation folder
 #
 # Docs: https://docs.flowplan.org/en/one-click-deploy#any-server-cloud-init-or-install-script
 set -euo pipefail
 
-IMAGE=ghcr.io/yannicschuller/flowplan
+IMAGE=ghcr.io/odevfagundes/flowplan
 DIR="${FLOWPLAN_DIR:-/opt/flowplan}"
 README=/root/flowplan-README.txt
 
@@ -93,7 +93,7 @@ write_files() {
 # Update by hand: docker compose pull && docker compose up -d
 services:
   flowplan:
-    image: ghcr.io/yannicschuller/flowplan:${FLOWPLAN_VERSION:-latest}
+    image: ghcr.io/odevfagundes/flowplan:${FLOWPLAN_VERSION:-main}
     env_file: .env
     environment:
       FLOWPLAN_DATA_DIR: /app/data
@@ -153,7 +153,7 @@ FLOWPLAN_SETUP_TOKEN=$(openssl rand -hex 24)
 FLOWPLAN_ENCRYPTION_KEY=$(openssl rand -base64 32)
 # Caddy is the one proxy in front of Flowplan.
 FLOWPLAN_TRUSTED_PROXIES=1
-FLOWPLAN_VERSION=${FLOWPLAN_VERSION:-latest}
+FLOWPLAN_VERSION=${FLOWPLAN_VERSION:-main}
 # E-mail for invitations and forgotten passwords:
 SMTP_HOST=
 SMTP_PORT=587
@@ -314,7 +314,7 @@ main() {
   if [ -n "$email" ] && ! printf '%s' "$email" | grep -Eq '^[^[:space:]@{}]+@[^[:space:]@{}]+$'; then
     die "FLOWPLAN_ACME_EMAIL \"$email\" is not an e-mail address."
   fi
-  case "${FLOWPLAN_VERSION:-latest}" in *[!A-Za-z0-9._-]*) die "FLOWPLAN_VERSION must be an image tag like latest or 0.9.1." ;; esac
+  case "${FLOWPLAN_VERSION:-main}" in *[!A-Za-z0-9._-]*) die "FLOWPLAN_VERSION must be an image tag like main or sha-<commit>." ;; esac
 
   export DEBIAN_FRONTEND=noninteractive
   log "Installing the basics"

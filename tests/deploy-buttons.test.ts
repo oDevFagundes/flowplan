@@ -57,7 +57,7 @@ test("install.sh: generated secrets in a private .env, Caddy in front, the data 
   assert.match(install, /FLOWPLAN_SETUP_TOKEN=\$\(openssl rand -hex 24\)/);
   assert.match(install, /FLOWPLAN_ENCRYPTION_KEY=\$\(openssl rand -base64 32\)/);
   assert.match(install, /chmod 600 "\$DIR\/\.env"/);
-  assert.match(install, /image: ghcr\.io\/yannicschuller\/flowplan:\$\{FLOWPLAN_VERSION:-latest\}/);
+  assert.match(install, /image: ghcr\.io\/odevfagundes\/flowplan:\$\{FLOWPLAN_VERSION:-main\}/);
   assert.match(install, /- flowplan-data:\/app\/data/);
   assert.match(install, /reverse_proxy flowplan:3000/);
   assert.match(install, /fetch\('http:\/\/127\.0\.0\.1:3000\/api\/health'\)/);
