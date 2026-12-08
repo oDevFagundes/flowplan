@@ -43,6 +43,19 @@ services:
       - traefik.http.routers.flowplan-testimport.tls.certresolver=letsencrypt
       - traefik.http.routers.flowplan-testimport.middlewares=sso-strip-identity@file
       - traefik.http.routers.flowplan-testimport.service=flowplan-mcp
+      # Inbound workflow webhooks outside the login wall too (other services
+      # such as a Google Apps Script can't sign in with Keycloak). Each address
+      # holds a random 32-byte token and, by default, every call must carry an
+      # HMAC signature with the webhook's secret (lib/workflows/inbound.ts);
+      # wrong ones get 401 and a security event. No session or proxy sign-in is
+      # used on this path; sso-strip-identity removes X-Auth-Request-* anyway.
+      - traefik.http.routers.flowplan-hooks.rule=Host(`flowplan.odevfagundes.com`) && PathPrefix(`/api/workflow-hooks/`)
+      - traefik.http.routers.flowplan-hooks.priority=1000
+      - traefik.http.routers.flowplan-hooks.entrypoints=https
+      - traefik.http.routers.flowplan-hooks.tls=true
+      - traefik.http.routers.flowplan-hooks.tls.certresolver=letsencrypt
+      - traefik.http.routers.flowplan-hooks.middlewares=sso-strip-identity@file
+      - traefik.http.routers.flowplan-hooks.service=flowplan-mcp
     environment:
       FLOWPLAN_DATA_DIR: /app/data
       # Public address, e.g. https://flowplan.odevfagundes.com (no trailing slash).
@@ -50,6 +63,12 @@ services:
       # Secrets, set per environment with set_env_vars.
       FLOWPLAN_ENCRYPTION_KEY: ${FLOWPLAN_ENCRYPTION_KEY}
       FLOWPLAN_SETUP_TOKEN: ${FLOWPLAN_SETUP_TOKEN}
+      # AI limits, set per environment in Coolify. Defaults as in the code.
+      # Requests per person and hour (lib/action-limits.ts).
+      FLOWPLAN_AI_REQUESTS_PER_HOUR: ${FLOWPLAN_AI_REQUESTS_PER_HOUR:-300}
+      # Tokens per workflow and day (lib/workflows/limits.ts); a value an
+      # administrator stored (admin.workflowLimits) takes precedence over this one.
+      FLOWPLAN_WORKFLOW_AI_TOKENS_PER_DAY: ${FLOWPLAN_WORKFLOW_AI_TOKENS_PER_DAY:-100000}
 
       # Sign-in only through the login wall: no password form, no local accounts.
       FLOWPLAN_LOCAL_LOGIN: ${FLOWPLAN_LOCAL_LOGIN:-false}
