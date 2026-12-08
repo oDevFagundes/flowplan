@@ -63,6 +63,12 @@ services:
       # Secrets, set per environment with set_env_vars.
       FLOWPLAN_ENCRYPTION_KEY: ${FLOWPLAN_ENCRYPTION_KEY}
       FLOWPLAN_SETUP_TOKEN: ${FLOWPLAN_SETUP_TOKEN}
+      # AI limits, set per environment in Coolify. Defaults as in the code.
+      # Requests per person and hour (lib/action-limits.ts).
+      FLOWPLAN_AI_REQUESTS_PER_HOUR: ${FLOWPLAN_AI_REQUESTS_PER_HOUR:-300}
+      # Tokens per workflow and day (lib/workflows/limits.ts); a value an
+      # administrator stored (admin.workflowLimits) takes precedence over this one.
+      FLOWPLAN_WORKFLOW_AI_TOKENS_PER_DAY: ${FLOWPLAN_WORKFLOW_AI_TOKENS_PER_DAY:-100000}
 
       # Sign-in only through the login wall: no password form, no local accounts.
       FLOWPLAN_LOCAL_LOGIN: ${FLOWPLAN_LOCAL_LOGIN:-false}
