@@ -97,6 +97,12 @@ services:
       # which Flowplan refuses on requests through Traefik. Empty: agents stay off.
       AGENTS_URL: ${AGENTS_URL:-}
       AGENTS_SERVICE_TOKEN: ${AGENTS_SERVICE_TOKEN:-}
+      # Speech to text for voice notes and meetings (lib/transcribe.ts): the whisper
+      # service below, by its service name. Without WHISPER_URL the record buttons of
+      # the meeting block stay hidden. "auto" lets Whisper detect the spoken language
+      # (Flowplan's own default is German).
+      WHISPER_URL: ${WHISPER_URL:-http://whisper:8080}
+      WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-auto}
     # Coolify's internal network, shared with personal-agents: both reach each other by
     # service name (http://personal-agents:8080, http://flowplan:3000). Nothing is
     # published; default keeps the network Coolify gives the resource.
@@ -118,6 +124,30 @@ services:
       interval: 30s
       timeout: 5s
       start_period: 20s
+      retries: 3
+
+  # Whisper (whisper.cpp's server), compiled on the server at each deploy from
+  # docker/whisper/Dockerfile – a small C++ build, unlike Flowplan's own. Private: no
+  # label, no domain and no `expose`, so nothing routes to it; Flowplan reaches port 8080
+  # over the app's own network. It has no sign-in of its own, so it must stay that way.
+  whisper:
+    build:
+      context: ./docker/whisper
+      args:
+        # The model inside the image (see the Dockerfile for sizes). Changing it needs
+        # a new deploy.
+        WHISPER_CPP_MODEL: ${WHISPER_CPP_MODEL:-small}
+    environment:
+      WHISPER_THREADS: ${WHISPER_THREADS:-4}
+    # A long meeting is held in memory as a whole; the limit keeps a runaway
+    # transcription from taking the server down with it.
+    mem_limit: ${WHISPER_MEM_LIMIT:-3g}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
       retries: 3
 
 volumes:
